@@ -1,0 +1,124 @@
+# CLAUDE.md — Unified Music Player
+
+A local web app that plays **local files and streaming tracks from one queue and one library**.
+Node/Fastify server (library index, providers, streaming proxy) + React/Vite UI (playback).
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env            # set MUSIC_DIR (and optionally SUBSONIC_*)
+npm run fixtures -- demo-music  # optional: generate a small tagged demo library (needs ffmpeg)
+npm run dev                     # API on :4000 + Vite UI on :5173 (proxies /api) → open http://localhost:5173
+```
+
+Production-style: `npm run build && npm start` → UI + API both on http://127.0.0.1:4000.
+
+Requirements: **Node ≥ 22.13** (uses built-in `node:sqlite`, no native addons), ffmpeg only for generating test fixtures.
+Node prints an `ExperimentalWarning` for `node:sqlite`; it is harmless.
+
+## Commands
+
+| Command | What |
+|---|---|
+| `npm run dev` | server (tsx watch) + Vite dev server together |
+| `npm run dev:server` / `npm run dev:web` | either half alone |
+| `npm test` | all Vitest projects (core, server, web) |
+| `npx vitest run --project server` | one project; also `core`, `web` |
+| `npx vitest run -t "gapless"` | tests by name |
+| `npm run typecheck` | `tsc` for all three packages |
+| `npm run build` | build UI to `packages/web/dist` |
+| `npm run fixtures -- <dir>` | write ffmpeg-generated MP3/FLAC/OGG/WAV/M4A fixtures |
+
+Server tests generate their audio fixtures with **ffmpeg** at runtime (libmp3lame, flac, libvorbis, aac encoders).
+
+## Architecture
+
+```
+packages/
+  core/    Pure TS, no I/O. Shared by server and web.
+           track.ts    Track model; global id "<providerId>:<sourceId>"
+           queue.ts    Immutable queue reducer: set/enqueue/playNext/remove/move/jump/next/previous,
+                       shuffle (seeded mulberry32, current track pinned), repeat off/all/one,
+                       peekNext() for gapless preload. `order` = play order of item uids.
+           playlist.ts Playlist/provider DTOs, supported extensions
+  server/  Fastify API
+           config.ts           env → Config (the ONLY place credentials are read)
+           db.ts               node:sqlite, migrations, transaction()
+           library/repository  tracks table for ALL providers + FTS5 (bm25, diacritic-insensitive), artwork blobs
+           library/scanner     recursive walk, music-metadata tags, incremental (mtime+size), prune via scan_gen
+           library/service     serializes/coalesces refreshes, exposes progress
+           providers/types     MusicProvider interface + StreamSource union (file | remote | buffer)
+           providers/local     LocalFileProvider (scanner-backed; refuses paths outside MUSIC_DIR)
+           providers/mock      MockStreamingProvider: fixed catalog, synthesized WAV, SVG covers, outage toggle
+           providers/subsonic  SubsonicProvider: salted-token auth, search3 sync (+album-walk fallback), stream/cover proxy
+           routes/stream       sends any StreamSource with HTTP Range (206/416/HEAD); proxies remote Range
+           playlists.ts        playlists reference tracks by global id (no FK) + title/artist snapshot
+           app.ts              buildApp(config, ctx) — routes; createContext wires providers from config
+  web/     React 19 + Vite
+           player/engine.ts     PlaybackEngine: two <audio> elements (active/standby) → gapless preload swap
+           player/controller.ts PlayerController: queue reducer + engine, auto-advance, error skip, persistence
+           player/PlayerContext useSyncExternalStore binding + Media Session API
+           AppData.tsx          providers/stats/playlists, refresh polling, toasts
+           components/          LibraryView, PlaylistView, QueueView, NowPlayingBar, TrackTable, TrackActions
+```
+
+### Key design decisions
+- **One catalog table for every source.** Local files are written by the scanner, streaming catalogs by
+  `provider.refresh()`. "All / Local / Streaming" filters and search are single indexed queries.
+- **The browser only ever plays `/api/tracks/:id/stream`.** The server resolves the provider and streams
+  a file, an in-memory buffer or a proxied upstream response, always with Range support. Provider URLs
+  and tokens never reach the client, and the engine never branches on source type.
+- **Queue logic is a pure reducer in `core`.** It is exhaustively unit-tested; the controller is thin glue.
+- **Gapless:** the controller preloads `peekNext()` on the standby element and swaps on `ended`. This is
+  near-gapless (no network or decoder start-up gap), not sample-accurate: true sample-accurate gapless
+  would need Web Audio decoding of whole files, which doesn't work for long or remote streams.
+  With shuffle + repeat-all, the track after a wrap is unknown (reshuffle), so no preload happens there.
+- **Playlists survive source outages:** entries keep the global id and a title/artist snapshot, and show
+  as "unavailable" instead of being deleted.
+- **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
+  track in the queue has failed. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
+  never wipes the local index.
+
+### Adding a provider
+1. Implement `MusicProvider` in `packages/server/src/providers/<name>.ts` (`refresh` upserts `CatalogRecord`s
+   with `repo.upsertMany(records, repo.nextGeneration(id))`, then `repo.prune(id, gen)`).
+2. Read its config/credentials in `config.ts` (env only), register it in `createContext()` in `app.ts`.
+3. Add a label in `web/src/components/common.tsx` `PROVIDER_LABEL`.
+4. Add tests next to `test/providers.test.ts` (use a fake HTTP server like `test/fake-subsonic.ts`).
+
+## Environment variables
+See `.env.example`. Summary:
+
+| Var | Default | Notes |
+|---|---|---|
+| `PORT`, `HOST` | `4000`, `127.0.0.1` | Vite proxies `/api` to `PORT` (or `API_URL`) |
+| `MUSIC_DIR` | `~/Music` | scanned recursively; hidden dirs skipped |
+| `DB_PATH` | `data/library.db` | `:memory:` allowed |
+| `SCAN_ON_START` | `true` | refresh all providers at boot |
+| `MOCK_STREAMING` | `true` | demo streaming provider |
+| `SUBSONIC_URL`, `SUBSONIC_USER`, `SUBSONIC_PASSWORD` | unset | all three required to enable |
+| `SUBSONIC_TRANSCODE`, `SUBSONIC_MAX_BITRATE`, `SUBSONIC_MAX_TRACKS` | unset | optional |
+| `WEB_DIST` | `packages/web/dist` | empty string disables static UI serving |
+
+## API
+`GET /api/tracks?q&source=all|local|streaming&provider&artist&album&limit&offset` ·
+`GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
+`GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
+`GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
+`DELETE /api/playlists/:id/entries/:position`. Track ids contain `:`, so URL-encode them.
+
+## Tests
+- `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).
+- `server/test/library.test.ts`: real ffmpeg fixtures in all 5 formats, covering tags, artwork (embedded and folder),
+  path fallback, incremental rescans, symlink loops, FTS ranking and escaping.
+- `server/test/providers.test.ts`: Local/Mock/Subsonic adapters against `fake-subsonic.ts` (checks token auth).
+- `server/test/api.test.ts`: Fastify `inject` integration covering Range streaming for each source type,
+  mixed playlists, error mapping and SPA serving.
+- `web/test/player.test.ts`: engine and controller with `FakeAudio`, covering gapless swap, auto-advance across
+  sources, error skipping and persistence.
+
+## Conventions
+- TypeScript everywhere, ESM, no build step for server/core (tsx/Vite/Vitest consume TS sources directly).
+- Never put credentials in `packages/web` or in API responses. `api.test.ts` asserts the Subsonic password never leaks.
+- Keep `core` free of I/O and DOM so it stays trivially testable.

@@ -1,0 +1,42 @@
+# Unified Music Player
+
+Play your **local music files** and **streaming sources** from a single library, queue and playlist.
+
+- One library with **All / Local / Streaming** filters and fast full-text search (SQLite FTS5)
+- Recursive local scanning of MP3, FLAC, WAV, OGG/Opus and M4A/AAC with tags and cover art
+- Streaming via **Subsonic/Navidrome** (and a built-in **demo stream** that needs no setup)
+- One queue mixing both: shuffle, repeat (off/all/one), seek, volume, near-gapless preloaded transitions
+- Playlists that mix local and streaming tracks, with drag-and-drop ordering
+- A persistent now-playing bar with source badges, keyboard shortcuts and OS media keys
+
+```bash
+npm install && cp .env.example .env    # set MUSIC_DIR
+npm run dev                            # open http://localhost:5173
+```
+
+See **[CLAUDE.md](CLAUDE.md)** for architecture, configuration, API and testing.
+
+Keyboard: `Space` play/pause · `←/→` seek ±5s · `Shift+←/→` previous/next · `S` shuffle · `R` repeat · `M` mute · `/` search.
+
+## DRM & commercial services
+
+This project **does not** play full tracks from Spotify, Apple Music, Tidal, Amazon Music, YouTube Music or
+Deezer, and it doesn't pretend to. Here is why:
+
+- **The audio is DRM-protected.** These services deliver encrypted streams (Widevine/FairPlay/PlayReady via EME).
+  You can't fetch the audio and play it in a plain `<audio>` element or proxy it through a server, and getting
+  around the encryption would break their terms and, in many places, the law.
+- **Playback has to go through their own SDKs**, each with its own rules:
+  - *Spotify*: the Web Playback SDK requires a **Premium** account and OAuth. It plays inside Spotify's own player,
+    which we can't feed into our audio engine, so there's no gapless handoff and no shared volume control. The Web
+    API only returns 30-second previews, and many tracks no longer have one.
+  - *Apple Music*: MusicKit JS requires an Apple Developer token (a paid developer account) plus a user subscription.
+  - *Tidal / Amazon / YouTube Music / Deezer*: no general-purpose public full-playback SDK for third-party web apps.
+- **What integrating one would look like:** a provider whose `resolveStream` returns a "delegated playback" handle
+  instead of a URL, plus a second engine on the client that drives the vendor SDK. Queue, library and playlists would
+  work unchanged, because they only deal in global track ids. Its credentials would go in `.env` (placeholders in
+  `.env.example`), server side only.
+
+**Supported instead:** your own files, any Subsonic-compatible server you run (Navidrome, Gonic, Airsonic-Advanced…),
+and the demo provider. Formats your browser can't decode (e.g. ALAC, WMA) can be transcoded by the Subsonic server
+via `SUBSONIC_TRANSCODE=mp3`. A local file in such a format will show an error and be skipped.
