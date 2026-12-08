@@ -1,0 +1,125 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * SQLite storage via Node's built-in `node:sqlite` (no native addon to compile).
+ *
+ * One `tracks` table holds the catalog for *every* provider (local files are written by the
+ * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
+ * and FTS5 search are single indexed queries.
+ */
+const SCHEMA_VERSION = 1;
+
+const MIGRATIONS: Record<number, string> = {
+  1: `
+    CREATE TABLE tracks (
+      id            TEXT PRIMARY KEY,           -- "<providerId>:<sourceId>"
+      provider_id   TEXT NOT NULL,
+      source_id     TEXT NOT NULL,
+      kind          TEXT NOT NULL CHECK (kind IN ('local','streaming')),
+      title         TEXT NOT NULL,
+      artist        TEXT NOT NULL,
+      album         TEXT NOT NULL,
+      album_artist  TEXT,
+      track_no      INTEGER,
+      disc_no       INTEGER,
+      year          INTEGER,
+      genre         TEXT,
+      duration_sec  REAL,
+      format        TEXT,
+      artwork_hash  TEXT,                       -- local: key into artwork table
+      artwork_ref   TEXT,                       -- streaming: provider-specific cover id
+      path          TEXT,                       -- local only, absolute
+      mtime_ms      INTEGER,
+      size          INTEGER,
+      scan_gen      INTEGER NOT NULL DEFAULT 0, -- last scan/sync generation that saw this row
+      added_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    CREATE INDEX tracks_provider ON tracks(provider_id, scan_gen);
+    CREATE INDEX tracks_kind_sort ON tracks(kind, artist COLLATE NOCASE, album COLLATE NOCASE, disc_no, track_no);
+    CREATE UNIQUE INDEX tracks_path ON tracks(path) WHERE path IS NOT NULL;
+
+    CREATE VIRTUAL TABLE tracks_fts USING fts5(
+      title, artist, album, album_artist, genre,
+      content='tracks', content_rowid='rowid',
+      tokenize='unicode61 remove_diacritics 2'
+    );
+    CREATE TRIGGER tracks_ai AFTER INSERT ON tracks BEGIN
+      INSERT INTO tracks_fts(rowid, title, artist, album, album_artist, genre)
+      VALUES (new.rowid, new.title, new.artist, new.album, new.album_artist, new.genre);
+    END;
+    CREATE TRIGGER tracks_ad AFTER DELETE ON tracks BEGIN
+      INSERT INTO tracks_fts(tracks_fts, rowid, title, artist, album, album_artist, genre)
+      VALUES ('delete', old.rowid, old.title, old.artist, old.album, old.album_artist, old.genre);
+    END;
+    CREATE TRIGGER tracks_au AFTER UPDATE OF title, artist, album, album_artist, genre ON tracks BEGIN
+      INSERT INTO tracks_fts(tracks_fts, rowid, title, artist, album, album_artist, genre)
+      VALUES ('delete', old.rowid, old.title, old.artist, old.album, old.album_artist, old.genre);
+      INSERT INTO tracks_fts(rowid, title, artist, album, album_artist, genre)
+      VALUES (new.rowid, new.title, new.artist, new.album, new.album_artist, new.genre);
+    END;
+
+    CREATE TABLE artwork (
+      hash  TEXT PRIMARY KEY,
+      mime  TEXT NOT NULL,
+      data  BLOB NOT NULL
+    );
+
+    CREATE TABLE playlists (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT NOT NULL,
+      created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+      updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+    -- Entries reference tracks by global id WITHOUT a foreign key: a playlist keeps
+    -- streaming/removed tracks even when their source is offline, and shows them as unavailable.
+    CREATE TABLE playlist_entries (
+      playlist_id     INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+      position        INTEGER NOT NULL,
+      track_id        TEXT NOT NULL,
+      title_snapshot  TEXT,
+      artist_snapshot TEXT,
+      PRIMARY KEY (playlist_id, position)
+    );
+
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
+};
+
+export type DB = DatabaseSync;
+
+export function openDatabase(dbPath: string): DB {
+  if (dbPath !== ':memory:') fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;');
+  migrate(db);
+  return db;
+}
+
+function migrate(db: DB) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)');
+  const row = db.prepare('SELECT version FROM schema_version').get() as { version: number } | undefined;
+  let v = row?.version ?? 0;
+  if (!row) db.prepare('INSERT INTO schema_version (version) VALUES (0)').run();
+  while (v < SCHEMA_VERSION) {
+    v += 1;
+    transaction(db, () => {
+      db.exec(MIGRATIONS[v]);
+      db.prepare('UPDATE schema_version SET version = ?').run(v);
+    });
+  }
+}
+
+/** Run fn inside a transaction (node:sqlite has no built-in helper). Not re-entrant. */
+export function transaction<T>(db: DB, fn: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}

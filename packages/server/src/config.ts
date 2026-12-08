@@ -1,0 +1,47 @@
+import path from 'node:path';
+import os from 'node:os';
+
+/**
+ * All configuration comes from environment variables (see .env.example).
+ * Streaming credentials live ONLY here (server side) and are never sent to the browser.
+ */
+export interface Config {
+  port: number;
+  host: string;
+  /** Local music root to scan recursively. */
+  musicDir: string;
+  /** SQLite database file (":memory:" allowed in tests). */
+  dbPath: string;
+  scanOnStart: boolean;
+  mockStreaming: boolean;
+  subsonic: { url: string; user: string; password: string; clientName: string } | null;
+  /** Directory of the built web UI to serve in production. */
+  webDist: string | null;
+}
+
+function bool(v: string | undefined, dflt: boolean): boolean {
+  if (v == null || v === '') return dflt;
+  return /^(1|true|yes|on)$/i.test(v);
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const root = path.resolve(import.meta.dirname, '../../..');
+  const resolveFromRoot = (p: string) => (path.isAbsolute(p) || p === ':memory:' ? p : path.resolve(root, p));
+  const subsonicUrl = env.SUBSONIC_URL?.trim();
+  const subsonicUser = env.SUBSONIC_USER?.trim();
+  const subsonicPass = env.SUBSONIC_PASSWORD;
+  const musicDir = env.MUSIC_DIR?.trim() ? env.MUSIC_DIR.trim().replace(/^~(?=$|\/)/, os.homedir()) : path.join(os.homedir(), 'Music');
+  return {
+    port: Number(env.PORT ?? 4000),
+    host: env.HOST ?? '127.0.0.1',
+    musicDir: resolveFromRoot(musicDir),
+    dbPath: resolveFromRoot(env.DB_PATH ?? 'data/library.db'),
+    scanOnStart: bool(env.SCAN_ON_START, true),
+    mockStreaming: bool(env.MOCK_STREAMING, true),
+    subsonic:
+      subsonicUrl && subsonicUser && subsonicPass
+        ? { url: subsonicUrl.replace(/\/+$/, ''), user: subsonicUser, password: subsonicPass, clientName: env.SUBSONIC_CLIENT ?? 'unified-music-player' }
+        : null,
+    webDist: env.WEB_DIST === '' ? null : resolveFromRoot(env.WEB_DIST ?? 'packages/web/dist'),
+  };
+}
