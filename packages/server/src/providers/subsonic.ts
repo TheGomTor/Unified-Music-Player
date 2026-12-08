@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { LibraryRepository, CatalogRecord } from '../library/repository';
-import { ProviderError, MIME_BY_EXT, type Artwork, type MusicProvider, type ProviderStatus, type RefreshResult, type StreamSource } from './types';
+import { ProviderError, MIME_BY_EXT, type Artwork, type ArtworkOptions, type MusicProvider, type ProviderStatus, type RefreshResult, type StreamSource } from './types';
 
 /**
  * Subsonic API adapter (Navidrome, Airsonic-Advanced, Gonic, Ampache's Subsonic API, ...).
@@ -160,10 +160,10 @@ export class SubsonicProvider implements MusicProvider {
     return { type: 'remote', url, mimeType };
   }
 
-  async getArtwork(sourceId: string, size = 300, coverArtId?: string): Promise<Artwork | null> {
+  async getArtwork(sourceId: string, opts: ArtworkOptions = {}): Promise<Artwork | null> {
     let res: Response;
     try {
-      res = await this.fetchImpl(this.buildUrl('getCoverArt', { id: coverArtId ?? sourceId, size }), { signal: AbortSignal.timeout(this.cfg.timeoutMs ?? 15000) });
+      res = await this.fetchImpl(this.buildUrl('getCoverArt', { id: opts.artworkRef ?? sourceId, size: opts.size ?? 300 }), { signal: AbortSignal.timeout(this.cfg.timeoutMs ?? 15000) });
     } catch { return null; }
     const mime = res.headers.get('content-type') ?? '';
     // Subsonic returns errors as JSON/XML with 200 status.

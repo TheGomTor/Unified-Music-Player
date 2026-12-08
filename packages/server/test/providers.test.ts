@@ -190,8 +190,8 @@ describe('SubsonicProvider', () => {
   });
 
   it('fetches cover art and returns null for Subsonic error payloads', async () => {
-    expect((await p.getArtwork('song-1', 300, 'al-1'))?.mime).toBe('image/png');
-    expect(await p.getArtwork('x', 300, 'missing')).toBeNull();
+    expect((await p.getArtwork('song-1', { artworkRef: 'al-1' }))?.mime).toBe('image/png');
+    expect(await p.getArtwork('x', { artworkRef: 'missing' })).toBeNull();
   });
 });
 

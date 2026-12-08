@@ -1,0 +1,148 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import { parseTrackId } from '@ump/core';
+import type { Config } from './config';
+import { openDatabase, type DB } from './db';
+import { LibraryRepository, type SourceFilter } from './library/repository';
+import { LibraryService } from './library/service';
+import { PlaylistRepository } from './playlists';
+import { ProviderRegistry } from './providers/registry';
+import { LocalFileProvider } from './providers/local';
+import { MockStreamingProvider } from './providers/mock';
+import { SubsonicProvider } from './providers/subsonic';
+import { ProviderError } from './providers/types';
+import { sendStream } from './routes/stream';
+
+export interface AppContext {
+  db: DB;
+  library: LibraryRepository;
+  playlists: PlaylistRepository;
+  providers: ProviderRegistry;
+  service: LibraryService;
+}
+
+/** Wire providers from config. Credentials are read here and never leave the server. */
+export function createContext(config: Config, db: DB = openDatabase(config.dbPath), extra: { providers?: ProviderRegistry } = {}): AppContext {
+  const library = new LibraryRepository(db);
+  const providers = extra.providers ?? new ProviderRegistry();
+  if (!extra.providers) {
+    providers.register(new LocalFileProvider(config.musicDir, library));
+    if (config.mockStreaming) providers.register(new MockStreamingProvider());
+    if (config.subsonic) {
+      providers.register(new SubsonicProvider({
+        ...config.subsonic,
+        transcodeFormat: process.env.SUBSONIC_TRANSCODE || undefined,
+        maxBitRate: Number(process.env.SUBSONIC_MAX_BITRATE) || undefined,
+        maxTracks: Number(process.env.SUBSONIC_MAX_TRACKS) || undefined,
+      }));
+    }
+  }
+  return { db, library, providers, playlists: new PlaylistRepository(db, library), service: new LibraryService(library, providers) };
+}
+
+const idsBody = (body: unknown): string[] => {
+  const ids = (body as { trackIds?: unknown })?.trackIds;
+  if (ids === undefined) return [];
+  if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) throw Object.assign(new Error('trackIds must be an array of strings'), { statusCode: 400 });
+  return ids;
+};
+
+export async function buildApp(config: Config, ctx: AppContext = createContext(config), opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: opts.logger ?? false });
+  const { library, playlists, providers, service } = ctx;
+
+  app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
+    const code = err instanceof ProviderError ? err.statusCode : err.statusCode ?? 500;
+    if (code >= 500) app.log.error(err);
+    reply.code(code).send({ error: err.message });
+  });
+
+  // ---------- health & providers ----------
+  app.get('/api/health', async () => ({ ok: true }));
+
+  app.get('/api/providers', async () => ({ providers: await providers.info(), stats: library.stats(), refresh: service.status }));
+
+  app.post<{ Params: { id: string } }>('/api/providers/:id/refresh', async (req) => service.refresh(req.params.id));
+
+  app.post<{ Querystring: { wait?: string } }>('/api/library/refresh', async (req, reply) => {
+    const run = service.refreshAll();
+    if (req.query.wait === 'false') { run.catch(() => {}); return reply.code(202).send({ started: true }); }
+    return { results: await run };
+  });
+
+  app.get('/api/library/status', async () => service.status);
+
+  // ---------- tracks ----------
+  app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; limit?: string; offset?: string } }>(
+    '/api/tracks', async (req) => {
+      const q = req.query;
+      const source = (['all', 'local', 'streaming'].includes(q.source ?? '') ? q.source : 'all') as SourceFilter;
+      return library.query({
+        q: q.q, source, providerId: q.provider || undefined, artist: q.artist || undefined, album: q.album || undefined,
+        limit: q.limit ? Number(q.limit) : undefined, offset: q.offset ? Number(q.offset) : undefined,
+      });
+    });
+
+  const lookup = (id: string) => {
+    let parsed;
+    try { parsed = parseTrackId(id); } catch { throw Object.assign(new Error('invalid track id'), { statusCode: 400 }); }
+    const track = library.getTrack(id);
+    const provider = providers.get(parsed.providerId);
+    if (!track) throw Object.assign(new Error('track not found'), { statusCode: 404 });
+    if (!provider) throw Object.assign(new Error(`provider "${parsed.providerId}" is not configured`), { statusCode: 503 });
+    return { track, provider };
+  };
+
+  app.get<{ Params: { id: string } }>('/api/tracks/:id', async (req) => lookup(req.params.id).track);
+
+  const streamHandler = async (req: any, reply: any) => {
+    const { track, provider } = lookup(req.params.id);
+    const src = await provider.resolveStream(track.sourceId);
+    return sendStream(req, reply, src);
+  };
+  // Explicit HEAD so we can answer without reading/proxying the body.
+  app.route({ method: ['GET', 'HEAD'], url: '/api/tracks/:id/stream', exposeHeadRoute: false, handler: streamHandler });
+
+  app.get<{ Params: { id: string }; Querystring: { size?: string } }>('/api/tracks/:id/artwork', async (req, reply) => {
+    const { track, provider } = lookup(req.params.id);
+    const rec = library.getRecord(track.id);
+    const art = track.hasArtwork ? await provider.getArtwork(track.sourceId, { size: Number(req.query.size) || 300, artworkRef: rec?.artwork_ref }) : null;
+    if (!art) return reply.code(404).send({ error: 'no artwork' });
+    return reply.type(art.mime).header('Cache-Control', 'public, max-age=86400').send(Buffer.from(art.data));
+  });
+
+  // ---------- playlists ----------
+  const pid = (raw: string) => {
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n <= 0) throw Object.assign(new Error('invalid playlist id'), { statusCode: 400 });
+    return n;
+  };
+  const found = <T>(v: T | null): T => { if (!v) throw Object.assign(new Error('playlist not found'), { statusCode: 404 }); return v; };
+  const nameOf = (body: unknown) => {
+    const name = (body as { name?: unknown })?.name;
+    if (typeof name !== 'string' || !name.trim()) throw Object.assign(new Error('name is required'), { statusCode: 400 });
+    return name.slice(0, 200);
+  };
+
+  app.get('/api/playlists', async () => ({ playlists: playlists.list() }));
+  app.post('/api/playlists', async (req, reply) => reply.code(201).send(playlists.create(nameOf(req.body), idsBody(req.body))));
+  app.get<{ Params: { id: string } }>('/api/playlists/:id', async (req) => found(playlists.get(pid(req.params.id))));
+  app.patch<{ Params: { id: string } }>('/api/playlists/:id', async (req) => found(playlists.rename(pid(req.params.id), nameOf(req.body))));
+  app.put<{ Params: { id: string } }>('/api/playlists/:id/entries', async (req) => found(playlists.setEntries(pid(req.params.id), idsBody(req.body))));
+  app.post<{ Params: { id: string } }>('/api/playlists/:id/entries', async (req) => found(playlists.append(pid(req.params.id), idsBody(req.body))));
+  app.delete<{ Params: { id: string; pos: string } }>('/api/playlists/:id/entries/:pos', async (req) => found(playlists.removeAt(pid(req.params.id), Number(req.params.pos))));
+  app.delete<{ Params: { id: string } }>('/api/playlists/:id', async (req, reply) => { found(playlists.delete(pid(req.params.id)) || null); return reply.code(204).send(); });
+
+  // ---------- production: serve built UI ----------
+  if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {
+    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not found' });
+      return reply.sendFile('index.html');
+    });
+  }
+
+  return app;
+}

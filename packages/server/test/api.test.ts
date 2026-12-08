@@ -1,0 +1,234 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import fs from 'node:fs';
+import { buildApp, createContext, type AppContext } from '../src/app';
+import { loadConfig } from '../src/config';
+import { openDatabase } from '../src/db';
+import { parseRange } from '../src/http-range';
+import { ProviderRegistry } from '../src/providers/registry';
+import { LocalFileProvider } from '../src/providers/local';
+import { MockStreamingProvider, MOCK_CATALOG } from '../src/providers/mock';
+import { SubsonicProvider } from '../src/providers/subsonic';
+import { LibraryRepository } from '../src/library/repository';
+import { fixtureLibrary } from './helpers';
+import { startFakeSubsonic } from './fake-subsonic';
+
+let app: FastifyInstance;
+let ctx: AppContext;
+let fake: Awaited<ReturnType<typeof startFakeSubsonic>>;
+let mock: MockStreamingProvider;
+const enc = encodeURIComponent;
+
+beforeAll(async () => {
+  fake = await startFakeSubsonic();
+  const config = loadConfig({ MUSIC_DIR: fixtureLibrary(), DB_PATH: ':memory:', WEB_DIST: '' });
+  const db = openDatabase(':memory:');
+  const lib = new LibraryRepository(db);
+  mock = new MockStreamingProvider();
+  const providers = new ProviderRegistry()
+    .register(new LocalFileProvider(config.musicDir, lib))
+    .register(mock)
+    .register(new SubsonicProvider({ url: fake.url, user: fake.user, password: fake.password }));
+  ctx = createContext(config, db, { providers });
+  app = await buildApp(config, ctx);
+});
+afterAll(async () => { await app.close(); await fake.close(); });
+
+const json = async (method: string, url: string, payload?: object) => {
+  const r = await app.inject({ method: method as any, url, payload });
+  return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+};
+
+describe('library API', () => {
+  it('refreshes all providers into one library', async () => {
+    const { status, body } = await json('POST', '/api/library/refresh');
+    expect(status).toBe(200);
+    const totals = Object.fromEntries(body.results.map((r: any) => [r.providerId, r.total]));
+    expect(totals).toEqual({ local: 5, mock: MOCK_CATALOG.length, subsonic: 7 });
+  });
+
+  it('lists providers with availability and stats', async () => {
+    const { body } = await json('GET', '/api/providers');
+    expect(body.providers.map((p: any) => [p.id, p.kind, p.available])).toEqual([
+      ['local', 'local', true], ['mock', 'streaming', true], ['subsonic', 'streaming', true],
+    ]);
+    expect(body.stats).toMatchObject({ total: 5 + MOCK_CATALOG.length + 7, local: 5, streaming: MOCK_CATALOG.length + 7 });
+    expect(JSON.stringify(body)).not.toContain(fake.password);
+  });
+
+  it('filters by source and searches across sources', async () => {
+    expect((await json('GET', '/api/tracks?source=local')).body.total).toBe(5);
+    expect((await json('GET', '/api/tracks?source=streaming')).body.total).toBe(MOCK_CATALOG.length + 7);
+    const hits = (await json('GET', '/api/tracks?q=aurora')).body.tracks;
+    expect(new Set(hits.map((t: any) => t.providerId))).toEqual(new Set(['local', 'mock', 'subsonic']));
+    expect((await json('GET', '/api/tracks?source=bogus')).body.total).toBe(5 + MOCK_CATALOG.length + 7);
+    expect((await json('GET', '/api/tracks?provider=subsonic&limit=2')).body.tracks).toHaveLength(2);
+  });
+
+  it('validates track ids', async () => {
+    expect((await json('GET', '/api/tracks/garbage')).status).toBe(400);
+    expect((await json('GET', `/api/tracks/${enc('local:nope')}`)).status).toBe(404);
+  });
+});
+
+describe('stream API', () => {
+  const firstId = async (q: string) => (await json('GET', `/api/tracks?${q}`)).body.tracks[0].id as string;
+
+  it('serves local files with full and ranged responses', async () => {
+    const id = await firstId('q=neon&provider=local');
+    const full = await app.inject({ url: `/api/tracks/${enc(id)}/stream` });
+    expect(full.statusCode).toBe(200);
+    expect(full.headers['content-type']).toBe('audio/mpeg');
+    expect(full.headers['accept-ranges']).toBe('bytes');
+    const size = Number(full.headers['content-length']);
+    expect(full.rawPayload.length).toBe(size);
+
+    const part = await app.inject({ url: `/api/tracks/${enc(id)}/stream`, headers: { range: 'bytes=100-199' } });
+    expect(part.statusCode).toBe(206);
+    expect(part.headers['content-range']).toBe(`bytes 100-199/${size}`);
+    expect(part.rawPayload).toEqual(full.rawPayload.subarray(100, 200));
+
+    const bad = await app.inject({ url: `/api/tracks/${enc(id)}/stream`, headers: { range: `bytes=${size + 10}-` } });
+    expect(bad.statusCode).toBe(416);
+
+    const head = await app.inject({ method: 'HEAD', url: `/api/tracks/${enc(id)}/stream` });
+    expect(head.statusCode).toBe(200);
+    expect(head.headers['content-length']).toBe(String(size));
+  });
+
+  it('serves synthesized mock streams with ranges', async () => {
+    const r = await app.inject({ url: `/api/tracks/${enc('mock:' + MOCK_CATALOG[0].sourceId)}/stream`, headers: { range: 'bytes=0-11' } });
+    expect(r.statusCode).toBe(206);
+    expect(r.headers['content-type']).toBe('audio/wav');
+    expect(r.rawPayload.subarray(0, 4).toString()).toBe('RIFF');
+  });
+
+  it('proxies Subsonic streams, forwarding Range and hiding credentials', async () => {
+    const r = await app.inject({ url: `/api/tracks/${enc('subsonic:song-3')}/stream`, headers: { range: 'bytes=5-9' } });
+    expect(r.statusCode).toBe(206);
+    expect(r.headers['content-range']).toBe('bytes 5-9/1000');
+    expect([...r.rawPayload]).toEqual([5, 6, 7, 8, 9]);
+    expect(JSON.stringify(r.headers)).not.toContain(fake.password);
+    const last = fake.state.requests.at(-1)!;
+    expect(last.pathname).toBe('/rest/stream.view');
+  });
+
+  it('maps provider outages and upstream errors to HTTP errors', async () => {
+    mock.online = false;
+    const r = await json('GET', `/api/tracks/${enc('mock:' + MOCK_CATALOG[0].sourceId)}/stream`);
+    mock.online = true;
+    expect(r.status).toBe(503);
+
+    // Song present in our index but deleted upstream -> Subsonic JSON error with HTTP 200 -> 502
+    ctx.library.upsertMany([{ providerId: 'subsonic', sourceId: 'gone', kind: 'streaming', title: 'Gone', artist: 'x', album: 'x', durationSec: 1 }], 999);
+    const gone = await json('GET', `/api/tracks/${enc('subsonic:gone')}/stream`);
+    expect(gone.status).toBe(502);
+  });
+
+  it('returns 503 for tracks of providers that are no longer configured', async () => {
+    ctx.library.upsertMany([{ providerId: 'spotify', sourceId: 'x', kind: 'streaming', title: 'x', artist: 'x', album: 'x', durationSec: 1 }], 1);
+    expect((await json('GET', `/api/tracks/${enc('spotify:x')}/stream`)).status).toBe(503);
+  });
+
+  it('serves artwork from every provider type', async () => {
+    const local = await app.inject({ url: `/api/tracks/${enc(await firstId('q=neon&provider=local'))}/artwork` });
+    expect(local.statusCode).toBe(200);
+    expect(local.headers['content-type']).toBe('image/png');
+    const m = await app.inject({ url: `/api/tracks/${enc('mock:' + MOCK_CATALOG[0].sourceId)}/artwork` });
+    expect(m.headers['content-type']).toContain('image/svg+xml');
+    const s = await app.inject({ url: `/api/tracks/${enc('subsonic:song-1')}/artwork` });
+    expect(s.statusCode).toBe(200);
+    expect(fake.state.requests.at(-1)!.searchParams.get('id')).toBe('al-1'); // used coverArt id, not song id
+    const none = await app.inject({ url: `/api/tracks/${enc(await firstId('q=field'))}/artwork` });
+    expect(none.statusCode).toBe(404);
+  });
+});
+
+describe('playlist API (mixed sources)', () => {
+  it('supports full CRUD with local + streaming entries', async () => {
+    const local = (await json('GET', '/api/tracks?source=local&limit=2')).body.tracks.map((t: any) => t.id);
+    const ids = [local[0], `mock:${MOCK_CATALOG[0].sourceId}`, 'subsonic:song-1', local[1]];
+
+    const created = await json('POST', '/api/playlists', { name: '  Mixed  ', trackIds: ids });
+    expect(created.status).toBe(201);
+    expect(created.body.name).toBe('Mixed');
+    expect(created.body.entries.map((e: any) => e.trackId)).toEqual(ids);
+    const id = created.body.id;
+
+    const list = (await json('GET', '/api/playlists')).body.playlists;
+    expect(list[0]).toMatchObject({ name: 'Mixed', trackCount: 4, localCount: 2, streamingCount: 2 });
+
+    const appended = await json('POST', `/api/playlists/${id}/entries`, { trackIds: ['subsonic:song-2'] });
+    expect(appended.body.entries).toHaveLength(5);
+
+    const reordered = await json('PUT', `/api/playlists/${id}/entries`, { trackIds: [...ids].reverse() });
+    expect(reordered.body.entries.map((e: any) => e.trackId)).toEqual([...ids].reverse());
+
+    const removed = await json('DELETE', `/api/playlists/${id}/entries/0`);
+    expect(removed.body.entries).toHaveLength(3);
+    expect(removed.body.entries.map((e: any) => e.position)).toEqual([0, 1, 2]);
+
+    expect((await json('PATCH', `/api/playlists/${id}`, { name: 'Renamed' })).body.name).toBe('Renamed');
+    expect((await app.inject({ method: 'DELETE', url: `/api/playlists/${id}` })).statusCode).toBe(204);
+    expect((await json('GET', `/api/playlists/${id}`)).status).toBe(404);
+  });
+
+  it('keeps entries whose source disappeared, with a snapshot for display', async () => {
+    const pl = (await json('POST', '/api/playlists', { name: 'Fragile', trackIds: ['subsonic:song-7'] })).body;
+    fake.state.songs = fake.state.songs.filter((s) => s.id !== 'song-7');
+    await json('POST', '/api/providers/subsonic/refresh');
+    const after = (await json('GET', `/api/playlists/${pl.id}`)).body;
+    expect(after.entries[0]).toMatchObject({ trackId: 'subsonic:song-7', track: null, missing: { title: 'Remote Song 7' } });
+  });
+
+  it('validates input', async () => {
+    expect((await json('POST', '/api/playlists', { name: '' })).status).toBe(400);
+    expect((await json('POST', '/api/playlists', { name: 'x', trackIds: 'nope' })).status).toBe(400);
+    expect((await json('POST', '/api/playlists', { name: 'x', trackIds: ['local:doesnotexist'] })).status).toBe(400);
+    expect((await json('GET', '/api/playlists/abc')).status).toBe(400);
+    expect((await json('PUT', '/api/playlists/9999/entries', { trackIds: [] })).status).toBe(404);
+  });
+});
+
+describe('refresh service', () => {
+  it('coalesces concurrent refreshes of the same provider', async () => {
+    const [a, b] = await Promise.all([ctx.service.refresh('local'), ctx.service.refresh('local')]);
+    expect(a).toBe(b);
+    expect(ctx.service.status.running).toBe(false);
+    expect((await json('POST', '/api/providers/nope/refresh')).status).toBe(404);
+  });
+});
+
+describe('parseRange', () => {
+  it.each([
+    [undefined, 100, null],
+    ['bytes=0-9', 100, { start: 0, end: 9 }],
+    ['bytes=90-', 100, { start: 90, end: 99 }],
+    ['bytes=-10', 100, { start: 90, end: 99 }],
+    ['bytes=-500', 100, { start: 0, end: 99 }],
+    ['bytes=50-5000', 100, { start: 50, end: 99 }],
+    ['bytes=100-', 100, 'invalid'],
+    ['bytes=9-3', 100, 'invalid'],
+    ['bytes=-0', 100, 'invalid'],
+    ['bytes=0-1,5-6', 100, null],
+    ['items=0-1', 100, null],
+  ])('%s of %i', (h, size, out) => expect(parseRange(h as string | undefined, size)).toEqual(out));
+});
+
+describe('config', () => {
+  it('only enables Subsonic when URL, user and password are all set', () => {
+    expect(loadConfig({ SUBSONIC_URL: 'http://x' }).subsonic).toBeNull();
+    expect(loadConfig({ SUBSONIC_URL: 'http://x/', SUBSONIC_USER: 'u', SUBSONIC_PASSWORD: 'p' }).subsonic).toMatchObject({ url: 'http://x' });
+    expect(loadConfig({ MOCK_STREAMING: 'false' }).mockStreaming).toBe(false);
+  });
+
+  it('serves the built UI with SPA fallback when WEB_DIST exists', async () => {
+    const dist = fs.mkdtempSync('/tmp/ump-dist-');
+    fs.writeFileSync(`${dist}/index.html`, '<html>ui</html>');
+    const config = loadConfig({ MUSIC_DIR: '/nope', DB_PATH: ':memory:', WEB_DIST: dist, MOCK_STREAMING: 'false' });
+    const a = await buildApp(config, createContext(config));
+    expect((await a.inject({ url: '/playlists/3' })).body).toContain('ui');
+    expect((await a.inject({ url: '/api/nope' })).statusCode).toBe(404);
+    await a.close();
+  });
+});

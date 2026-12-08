@@ -6,6 +6,8 @@ export interface PlaylistEntry {
   trackId: string;
   /** Resolved track; null when the source is currently unavailable (e.g. streaming server offline, file deleted). */
   track: Track | null;
+  /** When `track` is null: title/artist captured when the entry was added, for display. */
+  missing?: { title: string | null; artist: string | null };
 }
 
 export interface PlaylistSummary {

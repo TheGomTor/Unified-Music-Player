@@ -13,6 +13,12 @@ export type StreamSource =
 
 export interface Artwork { mime: string; data: Uint8Array }
 
+export interface ArtworkOptions {
+  size?: number;
+  /** The provider's own cover id stored at sync time (tracks.artwork_ref). */
+  artworkRef?: string | null;
+}
+
 export interface ProviderStatus { available: boolean; message?: string }
 
 export interface RefreshResult {
@@ -37,7 +43,7 @@ export interface MusicProvider {
   /** Pull this provider's catalog into the shared library index. */
   refresh(repo: LibraryRepository): Promise<RefreshResult>;
   resolveStream(sourceId: string): Promise<StreamSource>;
-  getArtwork(sourceId: string, size?: number): Promise<Artwork | null>;
+  getArtwork(sourceId: string, opts?: ArtworkOptions): Promise<Artwork | null>;
 }
 
 export class ProviderError extends Error {
