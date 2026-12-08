@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { backend } from './backend';
 import { AppDataProvider, useAppData } from './AppData';
 import { PlayerProvider } from './player/PlayerContext';
 import { LibraryView } from './components/LibraryView';
 import { PlaylistView } from './components/PlaylistView';
 import { QueueView } from './components/QueueView';
 import { NowPlayingBar } from './components/NowPlayingBar';
+import { SettingsView } from './components/SettingsView';
 
-type Route = { kind: 'library' } | { kind: 'queue' } | { kind: 'playlist'; id: number };
+type Route = { kind: 'library' } | { kind: 'queue' } | { kind: 'settings' } | { kind: 'playlist'; id: number };
 
 function parseHash(h: string): Route {
   const m = h.match(/^#\/playlist\/(\d+)/);
   if (m) return { kind: 'playlist', id: Number(m[1]) };
   if (h.startsWith('#/queue')) return { kind: 'queue' };
+  if (h.startsWith('#/settings')) return { kind: 'settings' };
   return { kind: 'library' };
 }
 
@@ -31,7 +33,7 @@ function Sidebar({ route, go }: { route: Route; go: (h: string) => void }) {
   const newPlaylist = async () => {
     const name = window.prompt('Playlist name');
     if (!name?.trim()) return;
-    const p = await api.createPlaylist(name);
+    const p = await backend.createPlaylist(name);
     await reloadPlaylists();
     toast(`Created ${p.name}`);
     go(`#/playlist/${p.id}`);
@@ -42,6 +44,7 @@ function Sidebar({ route, go }: { route: Route; go: (h: string) => void }) {
       <div className="brand">♪ Unified Player</div>
       <a href="#/library" className={route.kind === 'library' ? 'on' : ''}>📚 Library</a>
       <a href="#/queue" className={route.kind === 'queue' ? 'on' : ''}>☰ Queue</a>
+      <a href="#/settings" className={route.kind === 'settings' ? 'on' : ''}>⚙ Settings</a>
 
       <div className="side-section">
         <div className="side-head"><span>Playlists</span><button className="icon-btn" title="New playlist" aria-label="New playlist" onClick={newPlaylist}>＋</button></div>
@@ -81,6 +84,7 @@ function Shell() {
         {serverError && <div className="notice error">{serverError}</div>}
         {route.kind === 'library' && <LibraryView />}
         {route.kind === 'queue' && <QueueView />}
+        {route.kind === 'settings' && <SettingsView />}
         {route.kind === 'playlist' && <PlaylistView key={route.id} id={route.id} onDeleted={() => go('#/library')} />}
       </main>
       <NowPlayingBar onOpenQueue={() => go(route.kind === 'queue' ? '#/library' : '#/queue')} />

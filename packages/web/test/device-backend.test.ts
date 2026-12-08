@@ -1,0 +1,212 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { DEMO_CATALOG } from '@ump/core';
+import { DeviceBackend, nativeToRecord, type DeviceDeps, type NativeAudioTrack, type PermissionResult } from '../src/backend/device';
+import { MemoryKV } from '../src/backend/kv';
+import { startFakeSubsonic } from '../../server/test/fake-subsonic';
+
+const row = (id: number, over: Partial<NativeAudioTrack> = {}): NativeAudioTrack => ({
+  id: String(id), title: `Song ${id}`, artist: 'Phone Artist', album: 'Phone Album', albumId: '77', track: id,
+  durationMs: 180500, mimeType: 'audio/mpeg', uri: `content://media/external/audio/media/${id}`, displayName: `song${id}.mp3`, ...over,
+});
+
+function makeDeps(over: Partial<DeviceDeps> = {}) {
+  const state = { perm: 'granted' as PermissionResult, rows: [row(1), row(2, { title: 'Déjà Vu', artist: 'Café Strings' })], revoked: [] as string[], secrets: new Map<string, string>(), objectUrls: 0 };
+  const deps: DeviceDeps = {
+    kv: new MemoryKV(),
+    mediaLibrary: { permission: async () => state.perm, list: async () => state.rows },
+    secrets: { get: async (k) => state.secrets.get(k) ?? null, set: async (k, v) => void state.secrets.set(k, v), remove: async (k) => void state.secrets.delete(k) },
+    fileSrc: (u) => `https://localhost/_capacitor_content_/${u.replace('content://', '')}`,
+    objectUrl: () => `blob:demo-${++state.objectUrls}`,
+    revokeObjectUrl: (u) => void state.revoked.push(u),
+    ...over,
+  };
+  return { deps, state };
+}
+
+describe('nativeToRecord (MediaStore → catalog)', () => {
+  it('decodes disc/track numbers, durations and formats', () => {
+    expect(nativeToRecord(row(1, { track: 2005, durationMs: 61234, mimeType: 'audio/flac' }))).toMatchObject({
+      providerId: 'local', sourceId: '1', kind: 'local', trackNo: 5, discNo: 2, durationSec: 61.234, format: 'flac', artworkRef: '77', uri: 'content://media/external/audio/media/1',
+    });
+    expect(nativeToRecord(row(1, { track: 3 }))).toMatchObject({ trackNo: 3, discNo: null });
+    expect(nativeToRecord(row(1, { track: 0, durationMs: 0 }))).toMatchObject({ trackNo: null, durationSec: null });
+  });
+  it('cleans MediaStore placeholders and falls back to the file name', () => {
+    const r = nativeToRecord(row(9, { title: null, artist: '<unknown>', album: null, mimeType: null, displayName: 'Voice Memo 3.m4a' }));
+    expect(r).toMatchObject({ title: 'Voice Memo 3', artist: 'Unknown Artist', album: 'Unknown Album', format: 'm4a' });
+  });
+});
+
+describe('DeviceBackend', () => {
+  it('syncs phone music + demo stream into one searchable library', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats).toMatchObject({ total: 2 + DEMO_CATALOG.length, local: 2, streaming: DEMO_CATALOG.length });
+    expect(providers.map((p) => [p.id, p.available])).toEqual([['local', true], ['mock', true]]);
+    expect((await b.tracks({ q: 'deja cafe' })).tracks.map((t) => t.title)).toEqual(['Déjà Vu']);
+    expect((await b.tracks({ source: 'local' })).total).toBe(2);
+    const t = (await b.tracks({ source: 'local' })).tracks[0] as unknown as Record<string, unknown>;
+    expect(t).not.toHaveProperty('uri');
+  });
+
+  it('persists catalog and playlists across restarts', async () => {
+    const { deps } = makeDeps();
+    const b1 = new DeviceBackend(deps);
+    await b1.refreshAll();
+    const pl = await b1.createPlaylist('Mixed', ['local:1', `mock:${DEMO_CATALOG[0].sourceId}`]);
+    const b2 = new DeviceBackend({ ...deps, mediaLibrary: null });
+    expect((await b2.tracks({})).total).toBe(2 + DEMO_CATALOG.length);
+    expect((await b2.playlist(pl.id)).entries.map((e) => e.track?.title)).toEqual(['Song 1', DEMO_CATALOG[0].title]);
+  });
+
+  it('keeps the previous phone catalog and explains when permission is denied', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    state.perm = 'denied';
+    await b.refreshAll();
+    const { providers, refresh, stats } = await b.providers();
+    expect(providers[0]).toMatchObject({ id: 'local', available: false, status: expect.stringMatching(/Permissions/) });
+    expect(refresh.lastResults.local.errors[0]).toMatch(/denied/);
+    expect(stats.local).toBe(2);
+    expect(refresh.lastResults.mock.errors).toEqual([]);
+  });
+
+  it('removes deleted songs on rescan; playlists keep them as unavailable', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const pl = await b.createPlaylist('P', ['local:2']);
+    state.rows = [row(1)];
+    await b.refreshAll();
+    expect((await b.providers()).stats.local).toBe(1);
+    expect((await b.playlist(pl.id)).entries[0]).toMatchObject({ track: null, missing: { title: 'Déjà Vu' } });
+  });
+
+  it('coalesces concurrent refreshes', async () => {
+    const { deps } = makeDeps();
+    let calls = 0;
+    deps.mediaLibrary = { permission: async () => 'granted', list: async () => { calls++; await new Promise((r) => setTimeout(r, 20)); return [row(1)]; } };
+    const b = new DeviceBackend(deps);
+    await Promise.all([b.refreshAll(), b.refreshAll(), b.refreshAll()]);
+    expect(calls).toBe(1);
+  });
+
+  it('builds playable URLs per source (content URI, cached demo blobs)', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const local = (await b.tracks({ source: 'local' })).tracks.find((t) => t.id === 'local:1')!;
+    expect(b.streamUrl(local)).toBe('https://localhost/_capacitor_content_/media/external/audio/media/1');
+    expect(b.artworkUrl(local)).toBe('https://localhost/_capacitor_content_/media/external/audio/albumart/77');
+
+    const demo = (await b.tracks({ provider: 'mock', limit: 100 })).tracks;
+    const u1 = b.streamUrl(demo[0]);
+    expect(b.streamUrl(demo[0])).toBe(u1); // cached, not re-synthesized
+    for (const t of demo.slice(1, 7)) b.streamUrl(t);
+    expect(state.revoked).toEqual([u1]); // LRU keeps 6
+    expect(b.artworkUrl(demo[0])).toMatch(/^data:image\/svg\+xml/);
+    expect(b.streamUrl({ ...local, providerId: 'spotify', id: 'spotify:x' })).toMatch(/^about:invalid/);
+  });
+
+  it('maps playlist errors like the server (404 / 400)', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await expect(b.playlist(99)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(b.createPlaylist('x', ['local:nope'])).rejects.toMatchObject({ statusCode: 400 });
+    await expect(b.createPlaylist('  ')).rejects.toThrow(/name/);
+  });
+
+  it('works without the native library (browser preview): demo only', async () => {
+    const { deps } = makeDeps({ mediaLibrary: null });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const { providers, stats } = await b.providers();
+    expect(providers[0]).toMatchObject({ id: 'local', available: false, status: expect.stringMatching(/Android app/) });
+    expect(stats.total).toBe(DEMO_CATALOG.length);
+  });
+});
+
+describe('DeviceBackend + Subsonic', () => {
+  let fake: Awaited<ReturnType<typeof startFakeSubsonic>>;
+  beforeEach(async () => { fake = await startFakeSubsonic(); });
+  afterEach(() => fake.close());
+
+  it('validates and tests the connection before saving', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    expect(await b.settings.saveSubsonic({ url: 'not a url', user: 'a', password: 'b' })).toMatchObject({ ok: false, message: /full server address/ });
+    expect(await b.settings.saveSubsonic({ url: 'ftp://x', user: 'a', password: 'b' })).toMatchObject({ ok: false });
+    expect(await b.settings.saveSubsonic({ url: fake.url, user: fake.user, password: 'wrong' })).toMatchObject({ ok: false, message: /40/ });
+    expect(await b.settings.getSubsonic()).toBeNull();
+    expect(state.secrets.size).toBe(0);
+  });
+
+  it('saves the password only in secure storage, syncs, streams with token auth, and disconnects', async () => {
+    const { deps, state } = makeDeps();
+    const kv = deps.kv as MemoryKV;
+    const b = new DeviceBackend(deps);
+    const r = await b.settings.saveSubsonic({ url: `${fake.url}/`, user: fake.user, password: fake.password, transcodeFormat: 'mp3' });
+    expect(r).toMatchObject({ ok: true, message: /Connected/ });
+    expect(state.secrets.get('subsonic.password')).toBe(fake.password);
+    expect(JSON.stringify([...kv.data])).not.toContain(fake.password);
+    expect(await b.settings.getSubsonic()).toEqual({ url: fake.url, user: fake.user, transcodeFormat: 'mp3', hasPassword: true });
+
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats.byProvider.subsonic).toBe(7);
+    expect(providers.find((p) => p.id === 'subsonic')).toMatchObject({ available: true });
+    const song = (await b.tracks({ provider: 'subsonic', limit: 1 })).tracks[0];
+    const url = new URL(b.streamUrl(song));
+    expect(url.pathname).toBe('/rest/stream.view');
+    expect(url.searchParams.get('format')).toBe('mp3');
+    expect(url.toString()).not.toContain(fake.password);
+    const res = await fetch(url, { headers: { range: 'bytes=0-3' } });
+    expect(res.status).toBe(206);
+    expect(new URL(b.artworkUrl(song)!).searchParams.get('id')).toMatch(/^al-/);
+
+    // restart: settings and password come back
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.settings.getSubsonic())?.hasPassword).toBe(true);
+    expect(new URL(b2.streamUrl(song)).searchParams.get('u')).toBe(fake.user);
+
+    const pl = await b.createPlaylist('S', [song.id]);
+    await b.settings.removeSubsonic();
+    expect(state.secrets.size).toBe(0);
+    expect((await b.providers()).stats.byProvider.subsonic).toBeUndefined();
+    expect((await b.playlist(pl.id)).entries[0].track).toBeNull();
+  });
+
+  it('keeps the Subsonic catalog when the server is down during a rescan', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.settings.saveSubsonic({ url: fake.url, user: fake.user, password: fake.password });
+    await b.refreshAll();
+    await fake.close();
+    await b.refreshAll();
+    const { stats, providers, refresh } = await b.providers();
+    expect(stats.byProvider.subsonic).toBe(7);
+    expect(providers.find((p) => p.id === 'subsonic')!.available).toBe(false);
+    expect(refresh.lastResults.subsonic.errors[0]).toMatch(/unreachable/);
+    fake = await startFakeSubsonic(); // for afterEach
+  });
+});
+
+describe('DeviceBackend change notifications', () => {
+  it('notifies subscribers when a refresh starts, progresses and ends', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    const seen: boolean[] = [];
+    const off = b.subscribe(() => { b.providers().then((p) => seen.push(p.refresh.running)); });
+    await b.refreshAll();
+    await new Promise((r) => setTimeout(r, 0));
+    off();
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(seen.at(-1)).toBe(false);
+    await b.refreshAll();
+    expect(seen.length).toBeLessThan(10); // unsubscribed
+  });
+});

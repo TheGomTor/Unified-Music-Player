@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Track } from '@ump/core';
-import { artworkUrl } from '../api';
+import { backend } from '../backend';
 
 const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic' };
 
@@ -16,7 +16,7 @@ export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'ki
 
 export function Artwork({ track, size = 40, className = '' }: { track: Track | null; size?: number; className?: string }) {
   const [failed, setFailed] = useState(false);
-  const url = track && !failed ? artworkUrl(track, size > 100 ? 512 : 160) : null;
+  const url = track && !failed ? backend.artworkUrl(track, size > 100 ? 512 : 160) : null;
   useEffect(() => setFailed(false), [track?.id]);
   return (
     <div className={`art ${className}`} style={{ width: size, height: size }}>

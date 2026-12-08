@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Track } from '@ump/core';
-import { api, type SourceFilter } from '../api';
+import { backend, type SourceFilter } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { useDebounced } from './common';
@@ -26,7 +26,7 @@ export function LibraryView() {
   useEffect(() => {
     const ac = new AbortController();
     setLoading(true);
-    api.tracks({ q, source, limit: PAGE }, ac.signal)
+    backend.tracks({ q, source, limit: PAGE }, ac.signal)
       .then((p) => { setTracks(p.tracks); setTotal(p.total); setError(null); })
       .catch((e) => { if (e.name !== 'AbortError') setError(e.message); })
       .finally(() => { if (!ac.signal.aborted) setLoading(false); });
@@ -44,7 +44,7 @@ export function LibraryView() {
 
   const loadMore = async () => {
     setLoading(true);
-    try { const p = await api.tracks({ q, source, limit: PAGE, offset: tracks.length }); setTracks((t) => [...t, ...p.tracks]); }
+    try { const p = await backend.tracks({ q, source, limit: PAGE, offset: tracks.length }); setTracks((t) => [...t, ...p.tracks]); }
     finally { setLoading(false); }
   };
 
@@ -78,7 +78,7 @@ export function LibraryView() {
       <TrackTable
         rows={tracks.map((t) => ({ key: t.id, track: t }))}
         onPlay={(i) => player.playTracks(tracks, i)}
-        empty={q ? `No matches for "${q}".` : source === 'local' ? 'No local tracks. Set MUSIC_DIR and click "Rescan".' : 'Library is empty — click "Rescan" in the sidebar.'}
+        empty={q ? `No matches for "${q}".` : source === 'local' ? (backend.kind === 'device' ? 'No songs found on this phone. Allow music access, then tap "Rescan".' : 'No local tracks. Set MUSIC_DIR and click "Rescan".') : 'Library is empty — click "Rescan".'}
       />
       {tracks.length < total && <div className="more"><button className="btn" onClick={loadMore} disabled={loading}>Load more ({total - tracks.length} remaining)</button></div>}
     </section>

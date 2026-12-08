@@ -174,3 +174,20 @@ input[type=range].volume { width: 110px; height: 4px; border-radius: 4px; backgr
   .c-act { opacity: 1; }
   .view-head h1 { font-size: 22px; }
 }
+
+/* ---------- settings ---------- */
+.settings .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 16px; max-width: 620px; display: flex; flex-direction: column; gap: 12px; }
+.settings h2 { margin: 0; font-size: 16px; }
+.settings label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.settings input, .settings select { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 10px 12px; font: inherit; }
+.settings input:focus, .settings select:focus { border-color: var(--accent); outline: none; }
+.settings code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.source-line { display: flex; gap: 10px; align-items: center; }
+.source-line .dot { margin-top: 2px; }
+.strong { font-weight: 600; }
+.notice.ok { background: #12301f; color: #86efac; }
+
+/* ---------- Android app: respect status/navigation bars ---------- */
+.app { padding-top: env(safe-area-inset-top); }
+.nowbar { padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 760px) { :root { --bar-h: calc(132px + env(safe-area-inset-bottom)); } }

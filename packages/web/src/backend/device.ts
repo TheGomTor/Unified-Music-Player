@@ -1,0 +1,349 @@
+import {
+  CatalogStore, PlaylistStore, SubsonicClient, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  type CatalogInput, type PlaylistStoreData, type ProviderInfo, type Track, type CatalogEntry,
+} from '@ump/core';
+import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
+import type { KeyValueStore } from './kv';
+
+/** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
+export interface NativeAudioTrack {
+  id: string;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  albumArtist?: string | null;
+  albumId: string | null;
+  /** MediaStore TRACK: disc * 1000 + track number (0 = unknown). */
+  track?: number | null;
+  year?: number | null;
+  genre?: string | null;
+  durationMs: number | null;
+  mimeType?: string | null;
+  /** content:// URI of the audio file. */
+  uri: string;
+  displayName?: string | null;
+}
+
+export type PermissionResult = 'granted' | 'denied' | 'prompt';
+
+export interface MediaLibrary {
+  permission(request: boolean): Promise<PermissionResult>;
+  list(): Promise<NativeAudioTrack[]>;
+}
+
+export interface SecretStore {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+  remove(key: string): Promise<void>;
+}
+
+export interface DeviceDeps {
+  kv: KeyValueStore;
+  /** null when not running inside the Android app (e.g. web preview). */
+  mediaLibrary: MediaLibrary | null;
+  secrets: SecretStore;
+  /** Map a content:// URI to a URL the WebView can load (Capacitor.convertFileSrc). */
+  fileSrc: (uri: string) => string;
+  /** Create a playable URL for in-memory audio (URL.createObjectURL). */
+  objectUrl: (data: Uint8Array, mime: string) => string;
+  revokeObjectUrl?: (url: string) => void;
+  fetch?: typeof fetch;
+  now?: () => number;
+}
+
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1' };
+const PASSWORD_KEY = 'subsonic.password';
+const UNKNOWN_ARTIST = /^<unknown>$/i;
+
+const MIME_EXT: Record<string, string> = {
+  'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/x-flac': 'flac', 'audio/ogg': 'ogg', 'audio/opus': 'opus',
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/wav': 'wav', 'audio/x-wav': 'wav',
+};
+
+/** Convert a MediaStore row to a catalog record (pure; unit-tested). */
+export function nativeToRecord(n: NativeAudioTrack): CatalogInput {
+  const clean = (s: string | null | undefined) => (s && !UNKNOWN_ARTIST.test(s.trim()) ? s.trim() : null);
+  const fallbackTitle = n.displayName ? n.displayName.replace(/\.[^.]+$/, '') : 'Untitled';
+  const raw = n.track ?? 0;
+  const trackNo = raw > 0 ? raw % 1000 || null : null;
+  const discNo = raw >= 1000 ? Math.floor(raw / 1000) : null;
+  return {
+    providerId: 'local', sourceId: n.id, kind: 'local',
+    title: clean(n.title) ?? fallbackTitle,
+    artist: clean(n.artist) ?? clean(n.albumArtist) ?? 'Unknown Artist',
+    album: clean(n.album) ?? 'Unknown Album',
+    albumArtist: clean(n.albumArtist),
+    trackNo, discNo,
+    year: n.year && n.year > 0 ? n.year : null,
+    genre: clean(n.genre),
+    durationSec: n.durationMs && n.durationMs > 0 ? Math.round(n.durationMs) / 1000 : null,
+    format: (n.mimeType && MIME_EXT[n.mimeType.toLowerCase()]) ?? (n.displayName?.split('.').pop()?.toLowerCase() || null),
+    artworkRef: n.albumId ?? null,
+    uri: n.uri,
+  };
+}
+
+export function demoRecords(): CatalogInput[] {
+  return DEMO_CATALOG.map((d) => ({
+    providerId: 'mock', sourceId: d.sourceId, kind: 'streaming', title: d.title, artist: d.artist, album: d.album,
+    trackNo: d.trackNo, durationSec: d.durationSec, genre: d.genre, year: d.year, format: 'wav', artworkRef: d.sourceId,
+  }));
+}
+
+function httpError(message: string, statusCode: number) { return Object.assign(new Error(message), { statusCode }); }
+
+/**
+ * On-device backend for the Android app. Same contract as the Node server API, built on the
+ * shared @ump/core CatalogStore/PlaylistStore/SubsonicClient and persisted in IndexedDB.
+ */
+export class DeviceBackend implements Backend {
+  readonly kind = 'device' as const;
+  private catalog = new CatalogStore();
+  private playlistStore!: PlaylistStore;
+  private subsonicCfg: { url: string; user: string; transcodeFormat: string } | null = null;
+  private subsonic: SubsonicClient | null = null;
+  private status: Record<string, { available: boolean; message?: string }> = {};
+  private refreshState: RefreshStatus = { running: false, providerId: null, progress: null, lastResults: {} };
+  private inflight: Promise<void> | null = null;
+  private demoUrls = new Map<string, string>();
+  readonly ready: Promise<void>;
+  private listeners = new Set<() => void>();
+
+  subscribe(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
+  private emit() { for (const l of this.listeners) { try { l(); } catch { /* listener error */ } } }
+
+  constructor(private deps: DeviceDeps) {
+    this.ready = this.load();
+  }
+
+  private now() { return (this.deps.now ?? Date.now)(); }
+
+  private async load() {
+    const [entries, pls, sub] = await Promise.all([
+      this.deps.kv.get<CatalogEntry[]>(K.catalog),
+      this.deps.kv.get<PlaylistStoreData>(K.playlists),
+      this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
+    ]);
+    this.catalog = new CatalogStore(entries ?? []);
+    this.playlistStore = new PlaylistStore((ids) => this.catalog.getMany(ids), pls);
+    if (sub) await this.connectSubsonic(sub);
+    this.status.local = this.deps.mediaLibrary
+      ? { available: false, message: 'Not scanned yet' }
+      : { available: false, message: 'Phone music is only available in the Android app' };
+    this.status.mock = { available: true, message: `${DEMO_CATALOG.length} demo tracks (synthesized on the phone)` };
+  }
+
+  private async connectSubsonic(cfg: { url: string; user: string; transcodeFormat: string }) {
+    const password = await this.deps.secrets.get(PASSWORD_KEY);
+    this.subsonicCfg = cfg;
+    this.subsonic = password
+      ? new SubsonicClient({ url: cfg.url, user: cfg.user, password, transcodeFormat: cfg.transcodeFormat || undefined }, this.deps.fetch)
+      : null;
+    this.status.subsonic = password ? { available: false, message: 'Not synced yet' } : { available: false, message: 'Password missing — open Settings' };
+  }
+
+  private persistCatalog() { return this.deps.kv.set(K.catalog, this.catalog.toJSON()); }
+  private persistPlaylists() { return this.deps.kv.set(K.playlists, this.playlistStore.toJSON()); }
+
+  // ---------- library ----------
+
+  async tracks(q: TracksQuery): Promise<TrackPage> {
+    await this.ready;
+    return this.catalog.query({ q: q.q, source: q.source, providerId: q.provider, limit: q.limit, offset: q.offset });
+  }
+
+  async providers() {
+    await this.ready;
+    const list: ProviderInfo[] = [
+      { id: 'local', kind: 'local', displayName: 'Phone music', ...this.info('local') },
+      { id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') },
+    ];
+    if (this.subsonicCfg) list.push({ id: 'subsonic', kind: 'streaming', displayName: 'Subsonic / Navidrome', ...this.info('subsonic') });
+    return { providers: list, stats: this.catalog.stats(), refresh: structuredClone(this.refreshState) };
+  }
+
+  private info(id: string) {
+    const s = this.status[id] ?? { available: false };
+    return { available: s.available, status: s.message };
+  }
+
+  refreshAll(): Promise<void> {
+    if (!this.inflight) {
+      this.inflight = this.ready.then(() => this.runRefresh()).finally(() => { this.inflight = null; });
+    }
+    return this.inflight;
+  }
+
+  /** Wait for a running refresh (tests / first launch). */
+  whenIdle(): Promise<void> { return this.inflight ?? Promise.resolve(); }
+
+  private async runRefresh() {
+    this.refreshState.running = true;
+    this.emit();
+    try {
+      await this.sync('local', () => this.syncLocal());
+      await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords()));
+      if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
+      await this.persistCatalog();
+    } finally {
+      this.refreshState.running = false;
+      this.refreshState.providerId = null;
+      this.refreshState.progress = null;
+      this.emit();
+    }
+  }
+
+  private async sync(providerId: string, fn: () => Promise<{ added: number; updated: number; removed: number; total: number } | null>) {
+    const t0 = this.now();
+    this.refreshState.providerId = providerId;
+    this.refreshState.progress = { phase: 'syncing', processed: 0, total: 0 };
+    let r: RefreshResult;
+    try {
+      const res = await fn();
+      r = { providerId, ...(res ?? { added: 0, updated: 0, removed: 0, total: this.catalog.stats().byProvider[providerId] ?? 0 }), errors: [], durationMs: this.now() - t0 };
+    } catch (e) {
+      // Keep the previous catalog for this source on failure.
+      r = { providerId, added: 0, updated: 0, removed: 0, total: this.catalog.stats().byProvider[providerId] ?? 0, errors: [(e as Error).message], durationMs: this.now() - t0 };
+    }
+    this.refreshState.lastResults[providerId] = r;
+    this.emit();
+  }
+
+  private async syncLocal() {
+    const lib = this.deps.mediaLibrary;
+    if (!lib) return null;
+    const perm = await lib.permission(true);
+    if (perm !== 'granted') {
+      this.status.local = { available: false, message: 'Music access not allowed — allow it in Android Settings › Apps › Unified Player › Permissions' };
+      throw new Error('permission to read music was denied');
+    }
+    const rows = await lib.list();
+    const res = this.catalog.replaceProvider('local', rows.map(nativeToRecord));
+    this.status.local = { available: true, message: `${res.total} songs on this phone` };
+    return res;
+  }
+
+  private async syncSubsonic() {
+    if (!this.subsonic) throw new Error('Subsonic password missing — open Settings');
+    const records: CatalogInput[] = [];
+    try {
+      for await (const s of this.subsonic.songs()) {
+        records.push(this.subsonic.toRecord(s, 'subsonic'));
+        if (records.length % 500 === 0) this.refreshState.progress = { phase: 'syncing', processed: records.length, total: 0 };
+      }
+    } catch (e) {
+      this.status.subsonic = { available: false, message: (e as Error).message };
+      throw e;
+    }
+    this.status.subsonic = { available: true, message: `${records.length} songs on ${new URL(this.subsonic.cfg.url).host}` };
+    return this.catalog.replaceProvider('subsonic', records);
+  }
+
+  // ---------- playlists ----------
+
+  private async mutate<T>(fn: () => T | null, persist = true): Promise<T> {
+    await this.ready;
+    const out = fn();
+    if (out === null || out === false) throw httpError('playlist not found', 404);
+    if (persist) await this.persistPlaylists();
+    return out as T;
+  }
+
+  async playlists() { await this.ready; return { playlists: this.playlistStore.list() }; }
+  playlist(id: number) { return this.mutate(() => this.playlistStore.get(id), false); }
+  createPlaylist(name: string, trackIds: string[] = []) { return this.mutate(() => this.playlistStore.create(name, trackIds)); }
+  renamePlaylist(id: number, name: string) { return this.mutate(() => this.playlistStore.rename(id, name)); }
+  setPlaylistEntries(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.setEntries(id, trackIds)); }
+  appendToPlaylist(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.append(id, trackIds)); }
+  async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
+
+  // ---------- playback URLs ----------
+
+  streamUrl(t: Track): string {
+    const e = this.catalog.get(t.id);
+    switch (t.providerId) {
+      case 'local':
+        if (!e?.uri) return 'about:invalid#missing-local-track';
+        return this.deps.fileSrc(e.uri);
+      case 'subsonic':
+        return this.subsonic ? this.subsonic.streamUrl(t.sourceId) : 'about:invalid#subsonic-not-configured';
+      case 'mock': {
+        let url = this.demoUrls.get(t.sourceId);
+        if (!url) {
+          const def = DEMO_CATALOG.find((d) => d.sourceId === t.sourceId);
+          if (!def) return 'about:invalid#unknown-demo-track';
+          url = this.deps.objectUrl(synthesizeWav(def.sourceId, def.durationSec), 'audio/wav');
+          // Keep a few: the engine only ever holds the current + preloaded track.
+          if (this.demoUrls.size >= 6) {
+            const [oldKey, oldUrl] = this.demoUrls.entries().next().value!;
+            this.demoUrls.delete(oldKey);
+            this.deps.revokeObjectUrl?.(oldUrl);
+          }
+          this.demoUrls.set(t.sourceId, url);
+        }
+        return url;
+      }
+      default:
+        return 'about:invalid#unknown-provider';
+    }
+  }
+
+  artworkUrl(t: Track, size = 300): string | null {
+    if (!t.hasArtwork) return null;
+    const ref = this.catalog.get(t.id)?.artworkRef;
+    if (!ref) return null;
+    switch (t.providerId) {
+      case 'local': return this.deps.fileSrc(`content://media/external/audio/albumart/${ref}`);
+      case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;
+      case 'mock': {
+        const d = DEMO_CATALOG.find((x) => x.sourceId === ref);
+        return d ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(demoCoverSvg(d.album, d.artist, d.album))}` : null;
+      }
+      default: return null;
+    }
+  }
+
+  // ---------- settings ----------
+
+  readonly settings = {
+    getSubsonic: async (): Promise<SubsonicSettings | null> => {
+      await this.ready;
+      if (!this.subsonicCfg) return null;
+      return { ...this.subsonicCfg, hasPassword: Boolean(await this.deps.secrets.get(PASSWORD_KEY)) };
+    },
+
+    /** Test the connection first; only save when it works. */
+    saveSubsonic: async (input: SubsonicSettingsInput): Promise<{ ok: boolean; message: string }> => {
+      await this.ready;
+      let url: URL;
+      try { url = new URL(input.url.trim()); } catch { return { ok: false, message: 'Enter a full server address, e.g. https://music.example.com' }; }
+      if (!/^https?:$/.test(url.protocol)) return { ok: false, message: 'Server address must start with http:// or https://' };
+      if (!input.user.trim()) return { ok: false, message: 'Username is required' };
+      const password = input.password || (await this.deps.secrets.get(PASSWORD_KEY));
+      if (!password) return { ok: false, message: 'Password is required' };
+      const cfg = { url: url.toString().replace(/\/+$/, ''), user: input.user.trim(), transcodeFormat: (input.transcodeFormat ?? '').trim() };
+      const client = new SubsonicClient({ url: cfg.url, user: cfg.user, password, transcodeFormat: cfg.transcodeFormat || undefined }, this.deps.fetch);
+      let message: string;
+      try { message = await client.ping(); } catch (e) { return { ok: false, message: (e as Error).message }; }
+      await this.deps.secrets.set(PASSWORD_KEY, password);
+      await this.deps.kv.set(K.subsonic, cfg);
+      this.subsonicCfg = cfg;
+      this.subsonic = client;
+      this.status.subsonic = { available: true, message };
+      this.emit();
+      return { ok: true, message: `Connected: ${message}` };
+    },
+
+    removeSubsonic: async (): Promise<void> => {
+      await this.ready;
+      await this.deps.secrets.remove(PASSWORD_KEY);
+      await this.deps.kv.delete(K.subsonic);
+      this.subsonicCfg = null;
+      this.subsonic = null;
+      delete this.status.subsonic;
+      this.catalog.replaceProvider('subsonic', []);
+      await this.persistCatalog();
+      this.emit();
+    },
+  };
+}

@@ -1,0 +1,40 @@
+import type { Track, Playlist, PlaylistSummary, ProviderInfo } from '@ump/core';
+import type { Backend, LibraryStats, RefreshStatus, TrackPage, TracksQuery } from './types';
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+  return data as T;
+}
+
+const qs = (o: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
+
+/** Talks to the Node server (`packages/server`). */
+export class HttpBackend implements Backend {
+  readonly kind = 'server' as const;
+  constructor(private base = '') {}
+
+  async tracks(o: TracksQuery, signal?: AbortSignal): Promise<TrackPage> {
+    const r = await fetch(`${this.base}/api/tracks?${qs({ ...o })}`, { signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  providers() { return req<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>('GET', `${this.base}/api/providers`); }
+  async refreshAll() { await req('POST', `${this.base}/api/library/refresh?wait=false`); }
+  playlists() { return req<{ playlists: PlaylistSummary[] }>('GET', `${this.base}/api/playlists`); }
+  playlist(id: number) { return req<Playlist>('GET', `${this.base}/api/playlists/${id}`); }
+  createPlaylist(name: string, trackIds: string[] = []) { return req<Playlist>('POST', `${this.base}/api/playlists`, { name, trackIds }); }
+  renamePlaylist(id: number, name: string) { return req<Playlist>('PATCH', `${this.base}/api/playlists/${id}`, { name }); }
+  setPlaylistEntries(id: number, trackIds: string[]) { return req<Playlist>('PUT', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
+  appendToPlaylist(id: number, trackIds: string[]) { return req<Playlist>('POST', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
+  deletePlaylist(id: number) { return req<void>('DELETE', `${this.base}/api/playlists/${id}`); }
+  streamUrl(t: Track) { return `${this.base}/api/tracks/${encodeURIComponent(t.id)}/stream`; }
+  artworkUrl(t: Track, size = 300) { return t.hasArtwork ? `${this.base}/api/tracks/${encodeURIComponent(t.id)}/artwork?size=${size}` : null; }
+}
