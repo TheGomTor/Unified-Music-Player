@@ -1,5 +1,7 @@
 # Unified Music Player
 
+[![CI](https://github.com/TheGomTor/Unified-Music-Player/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TheGomTor/Unified-Music-Player/actions/workflows/ci.yml)
+
 Play your **local music files** and **streaming sources** from a single library, queue and playlist.
 
 - One library with **All / Local / Streaming** filters and fast full-text search (SQLite FTS5)
