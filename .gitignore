@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.env
+*.db
+*.db-*
+packages/server/test/fixtures/generated/
+coverage/

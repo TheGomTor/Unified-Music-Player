@@ -1,0 +1,24 @@
+{
+  "name": "unified-music-player",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["packages/core", "packages/server", "packages/web"],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm:dev -w @ump/server\" \"npm:dev -w @ump/web\"",
+    "dev:server": "npm run dev -w @ump/server",
+    "dev:web": "npm run dev -w @ump/web",
+    "build": "npm run build -w @ump/web",
+    "start": "npm run start -w @ump/server",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/web",
+    "fixtures": "node packages/server/scripts/make-fixtures.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.10.0"
+  }
+}
