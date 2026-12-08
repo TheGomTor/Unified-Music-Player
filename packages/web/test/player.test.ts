@@ -1,0 +1,238 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { Track } from '@ump/core';
+import { PlaybackEngine, describeMediaError } from '../src/player/engine';
+import { PlayerController, type StorageLike } from '../src/player/controller';
+import { FakeAudio } from './fake-audio';
+
+const tr = (id: string, providerId = id.startsWith('L') ? 'local' : 'mock'): Track => ({
+  id: `${providerId}:${id}`, providerId, sourceId: id, kind: providerId === 'local' ? 'local' : 'streaming',
+  title: id, artist: 'A', album: 'B', durationSec: 100, hasArtwork: false,
+});
+const url = (t: Track) => `/s/${t.id}`;
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+let engine: PlaybackEngine;
+let player: PlayerController;
+const active = () => FakeAudio.all.find((a) => !a.paused) ?? null;
+
+beforeEach(() => {
+  FakeAudio.reset();
+  vi.useRealTimers();
+  engine = new PlaybackEngine(() => new FakeAudio(), url);
+  player = new PlayerController(engine, null, 1);
+});
+
+describe('PlaybackEngine', () => {
+  it('loads and plays a track, reporting state', async () => {
+    const states: string[] = [];
+    engine.on('state', (s) => states.push(s.status));
+    engine.load(tr('L1'));
+    await flush();
+    expect(engine.state).toMatchObject({ status: 'playing', trackId: 'local:L1' });
+    expect(states).toContain('loading');
+    expect(active()!.src).toBe('/s/local:L1');
+  });
+
+  it('swaps to the preloaded element for gapless transitions (no reload)', async () => {
+    engine.load(tr('L1'));
+    engine.preload(tr('S2'));
+    const standby = FakeAudio.all.find((a) => a.src === '/s/mock:S2')!;
+    const loadsBefore = standby.loads;
+    expect(engine.preloadedTrackId).toBe('mock:S2');
+    engine.load(tr('S2'));
+    await flush();
+    expect(standby.loads).toBe(loadsBefore); // reused buffered element
+    expect(active()).toBe(standby);
+    expect(engine.preloadedTrackId).toBeNull();
+    expect(FakeAudio.all.find((a) => a !== standby)!.src).toBe(''); // old slot released
+  });
+
+  it('ignores events from the standby element', async () => {
+    engine.load(tr('L1'));
+    await flush();
+    engine.preload(tr('S2'));
+    const standby = FakeAudio.all.find((a) => a.src === '/s/mock:S2')!;
+    const ended = vi.fn();
+    engine.on('ended', ended);
+    standby.tick(50);
+    standby.end();
+    expect(ended).not.toHaveBeenCalled();
+    expect(engine.state.currentTime).toBe(0);
+  });
+
+  it('a failed preload is dropped, then retried on demand', async () => {
+    FakeAudio.failing.add('/s/mock:S2');
+    engine.load(tr('L1'));
+    engine.preload(tr('S2'));
+    expect(engine.preloadedTrackId).toBeNull();
+    FakeAudio.failing.clear();
+    engine.load(tr('S2'));
+    await flush();
+    expect(engine.state).toMatchObject({ status: 'playing', trackId: 'mock:S2' });
+  });
+
+  it('treats autoplay-policy rejection as paused, not an error', async () => {
+    FakeAudio.playRejection = 'NotAllowedError';
+    engine.load(tr('L1'));
+    await flush();
+    expect(engine.state.status).toBe('paused');
+  });
+
+  it('clamps seek and volume and applies volume to both slots', async () => {
+    engine.load(tr('L1'));
+    engine.seek(500);
+    expect(engine.state.currentTime).toBeCloseTo(99.95);
+    engine.seek(-3);
+    expect(engine.state.currentTime).toBe(0);
+    engine.setVolume(2);
+    expect(engine.state.volume).toBe(1);
+    engine.setVolume(0.3);
+    expect(FakeAudio.all.every((a) => a.volume === 0.3)).toBe(true);
+    engine.setMuted(true);
+    expect(FakeAudio.all.every((a) => a.muted)).toBe(true);
+  });
+
+  it('describes media errors', () => {
+    expect(describeMediaError({ code: 4 })).toMatch(/not supported/);
+    expect(describeMediaError(null)).toMatch(/unknown/);
+  });
+});
+
+describe('PlayerController', () => {
+  const mixed = () => [tr('L1'), tr('S2'), tr('L3'), tr('S4')];
+
+  it('plays a mixed local/streaming queue end to end with gapless preload', async () => {
+    player.playTracks(mixed());
+    await flush();
+    const seen: string[] = [player.getSnapshot().current!.id];
+    for (let i = 0; i < 3; i++) {
+      expect(engine.preloadedTrackId).toBe(mixed()[i + 1].id);
+      active()!.end();
+      await flush();
+      seen.push(player.getSnapshot().current!.id);
+    }
+    expect(seen).toEqual(mixed().map((t) => t.id));
+    expect(engine.preloadedTrackId).toBeNull(); // nothing after last
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().queue.ended).toBe(true);
+    expect(player.getSnapshot().engine.status).toBe('paused');
+  });
+
+  it('repeat one restarts the same track via the preloaded copy', async () => {
+    player.playTracks(mixed());
+    player.setRepeat('one');
+    expect(engine.preloadedTrackId).toBe('local:L1');
+    await flush();
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    expect(player.getSnapshot().engine.status).toBe('playing');
+  });
+
+  it('repeat all wraps to the start', async () => {
+    player.playTracks(mixed(), 3);
+    player.setRepeat('all');
+    expect(engine.preloadedTrackId).toBe('local:L1');
+    await flush();
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+  });
+
+  it('previous restarts the track after 3s, otherwise goes back', async () => {
+    player.playTracks(mixed(), 2);
+    await flush();
+    active()!.tick(10);
+    expect(player.getSnapshot().canPrevious).toBe(true);
+    player.previous();
+    expect(player.getSnapshot().current!.id).toBe('local:L3');
+    expect(engine.state.currentTime).toBe(0);
+    player.previous();
+    expect(player.getSnapshot().current!.id).toBe('mock:S2');
+  });
+
+  it('skips tracks that fail to play and reports a notice', async () => {
+    FakeAudio.failing.add('/s/mock:S2');
+    player.playTracks(mixed());
+    // Preload of S2 failed silently; when L1 ends, S2 is loaded fresh, errors, and is skipped.
+    await flush();
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L3');
+    expect(player.getSnapshot().notice).toMatch(/Skipped "S2"/);
+  });
+
+  it('stops skipping when every track fails', async () => {
+    for (const t of mixed()) FakeAudio.failing.add(url(t));
+    player.playTracks(mixed());
+    await flush();
+    const s = player.getSnapshot();
+    expect(s.engine.status).toBe('error');
+    expect(s.notice).toMatch(/Can't play/);
+  });
+
+  it('enqueue on an empty player starts playback; playNext is preloaded', async () => {
+    player.enqueue([tr('L1')]);
+    await flush();
+    expect(player.getSnapshot().engine.status).toBe('playing');
+    player.playNext([tr('S9')]);
+    expect(engine.preloadedTrackId).toBe('mock:S9');
+  });
+
+  it('removing the current track moves on; clearing stops', async () => {
+    player.playTracks(mixed());
+    await flush();
+    player.remove(player.getSnapshot().queue.order[0]);
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('mock:S2');
+    expect(player.getSnapshot().engine.status).toBe('playing');
+    player.clear();
+    expect(player.getSnapshot().engine.status).toBe('idle');
+    expect(player.getSnapshot().current).toBeNull();
+  });
+
+  it('shuffle keeps the current track and re-arms preload', async () => {
+    player.playTracks(Array.from({ length: 8 }, (_, i) => tr(`L${i}`)), 2);
+    player.toggleShuffle();
+    const s = player.getSnapshot();
+    expect(s.current!.id).toBe('local:L2');
+    const nextUid = s.queue.order[1];
+    expect(engine.preloadedTrackId).toBe(s.queue.items.find((i) => i.uid === nextUid)!.track.id);
+  });
+
+  it('notifies subscribers and keeps snapshot identity stable between changes', () => {
+    const cb = vi.fn();
+    player.subscribe(cb);
+    const a = player.getSnapshot();
+    expect(player.getSnapshot()).toBe(a);
+    player.playTracks(mixed());
+    expect(cb).toHaveBeenCalled();
+    expect(player.getSnapshot()).not.toBe(a);
+  });
+
+  it('persists queue/volume and restores without autoplay', async () => {
+    const mem = new Map<string, string>();
+    const storage: StorageLike = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
+    const p1 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    p1.playTracks(mixed(), 1);
+    p1.setRepeat('all');
+    p1.setVolume(0.4);
+    await flush();
+
+    FakeAudio.reset();
+    const e2 = new PlaybackEngine(() => new FakeAudio(), url);
+    const p2 = new PlayerController(e2, storage, 1);
+    const s = p2.getSnapshot();
+    expect(s.current!.id).toBe('mock:S2');
+    expect(s.queue.repeat).toBe('all');
+    expect(s.engine).toMatchObject({ status: 'paused', volume: 0.4 });
+    expect(FakeAudio.all.every((a) => a.paused)).toBe(true);
+    expect(e2.preloadedTrackId).toBe('local:L3');
+  });
+
+  it('survives corrupt persisted state', () => {
+    const storage: StorageLike = { getItem: () => '{not json', setItem: () => {} };
+    expect(() => new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage)).not.toThrow();
+  });
+});

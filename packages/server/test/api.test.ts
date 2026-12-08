@@ -229,6 +229,13 @@ describe('config', () => {
     const a = await buildApp(config, createContext(config));
     expect((await a.inject({ url: '/playlists/3' })).body).toContain('ui');
     expect((await a.inject({ url: '/api/nope' })).statusCode).toBe(404);
+    // Files added after startup (a rebuild with new hashed names) are served, not the SPA fallback.
+    fs.mkdirSync(`${dist}/assets`);
+    fs.writeFileSync(`${dist}/assets/app-NEWHASH.js`, 'console.log(1)');
+    const js = await a.inject({ url: '/assets/app-NEWHASH.js' });
+    expect(js.statusCode).toBe(200);
+    expect(js.headers['content-type']).toContain('javascript');
+    expect((await a.inject({ url: '/' })).body).toContain('ui');
     await a.close();
   });
 });

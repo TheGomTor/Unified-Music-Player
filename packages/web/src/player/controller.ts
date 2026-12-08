@@ -1,0 +1,178 @@
+import {
+  createQueue, queueReducer, currentItem, peekNext, hasNext, hasPrevious,
+  type QueueAction, type QueueState, type RepeatMode, type Track,
+} from '@ump/core';
+import { PlaybackEngine, type EngineState } from './engine';
+
+export interface PlayerSnapshot {
+  queue: QueueState;
+  engine: EngineState;
+  current: Track | null;
+  canNext: boolean;
+  canPrevious: boolean;
+  /** Message for a track that was skipped because it failed to play. */
+  notice: string | null;
+}
+
+export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
+
+const STORAGE_KEY = 'ump.player.v1';
+/** "Previous" restarts the current track if we're further in than this. */
+export const RESTART_THRESHOLD_SEC = 3;
+
+/**
+ * Glue between the pure queue reducer (@ump/core) and the PlaybackEngine.
+ * Framework-agnostic; React subscribes via useSyncExternalStore.
+ */
+export class PlayerController {
+  private queue: QueueState;
+  private snapshot: PlayerSnapshot;
+  private listeners = new Set<() => void>();
+  private consecutiveErrors = 0;
+  private notice: string | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
+    this.queue = createQueue(seed);
+    this.snapshot = this.build();
+    engine.on('state', () => this.publish());
+    engine.on('ended', () => this.onEnded());
+    engine.on('error', (id, msg) => this.onError(id, msg));
+    this.restore();
+  }
+
+  // ---------- subscription ----------
+  subscribe = (cb: () => void) => { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; };
+  getSnapshot = () => this.snapshot;
+
+  private build(): PlayerSnapshot {
+    const cur = currentItem(this.queue);
+    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice };
+  }
+
+  private publish() {
+    this.snapshot = this.build();
+    for (const l of this.listeners) l();
+  }
+
+  // ---------- core transition ----------
+  /**
+   * Apply a queue action; if the current entry changed (or must restart), load it into
+   * the engine. Then (re)arm gapless preload for whatever comes next.
+   */
+  private apply(action: QueueAction, opts: { autoplay?: boolean; forceReload?: boolean } = {}) {
+    const before = currentItem(this.queue);
+    this.queue = queueReducer(this.queue, action);
+    const after = currentItem(this.queue);
+
+    if (!after) {
+      this.engine.stop();
+    } else if (before?.uid !== after.uid || opts.forceReload) {
+      this.engine.load(after.track, { autoplay: opts.autoplay ?? true });
+    }
+    this.engine.preload(this.queue.ended ? null : peekNext(this.queue)?.track ?? null);
+    this.persist();
+    this.publish();
+  }
+
+  private onEnded() {
+    this.consecutiveErrors = 0;
+    const wasRepeatOne = this.queue.repeat === 'one';
+    this.apply({ type: 'next', auto: true }, { forceReload: wasRepeatOne });
+    if (this.queue.ended) { this.engine.finish(); this.publish(); }
+  }
+
+  private onError(_trackId: string, message: string) {
+    const title = this.snapshot.current?.title ?? 'track';
+    this.consecutiveErrors++;
+    // Skip broken tracks, but don't spin forever if every source is down.
+    if (this.consecutiveErrors < Math.max(1, this.queue.order.length) && hasNext(this.queue)) {
+      this.flash(`Skipped "${title}": ${message}`);
+      this.apply({ type: 'next' });
+    } else {
+      this.flash(`Can't play "${title}": ${message}`);
+      this.publish();
+    }
+  }
+
+  private flash(msg: string) {
+    this.notice = msg;
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    this.noticeTimer = setTimeout(() => { this.notice = null; this.publish(); }, 6000);
+  }
+
+  dismissNotice() { this.notice = null; this.publish(); }
+
+  // ---------- public API ----------
+  playTracks(tracks: Track[], startIndex = 0) {
+    this.consecutiveErrors = 0;
+    this.apply({ type: 'set', tracks, startIndex }, { forceReload: true });
+  }
+  enqueue(tracks: Track[]) { this.apply({ type: 'enqueue', tracks }, { autoplay: this.queue.order.length === 0 }); }
+  playNext(tracks: Track[]) { this.apply({ type: 'playNext', tracks }, { autoplay: this.queue.order.length === 0 }); }
+  remove(uid: string) { this.apply({ type: 'remove', uid }, { autoplay: this.engine.state.status === 'playing' || this.engine.state.status === 'loading' }); }
+  move(from: number, to: number) { this.apply({ type: 'move', from, to }); }
+  jump(uid: string) { this.consecutiveErrors = 0; this.apply({ type: 'jump', uid }, { forceReload: true }); }
+  clear() { this.apply({ type: 'clear' }); }
+
+  next() { this.consecutiveErrors = 0; this.apply({ type: 'next' }); }
+  previous() {
+    if (this.engine.state.currentTime > RESTART_THRESHOLD_SEC || !hasPrevious(this.queue)) {
+      this.engine.seek(0);
+      if (this.engine.state.status === 'paused') this.engine.play();
+      return;
+    }
+    this.apply({ type: 'previous' });
+  }
+
+  toggle() {
+    if (!this.snapshot.current) return;
+    if (this.queue.ended) { this.queue = { ...this.queue, ended: false }; this.engine.play(); this.publish(); return; }
+    this.engine.toggle();
+  }
+  play() { this.engine.play(); }
+  pause() { this.engine.pause(); }
+  seek(sec: number) { this.engine.seek(sec); }
+  setVolume(v: number) { this.engine.setVolume(v); this.persist(); }
+  setMuted(m: boolean) { this.engine.setMuted(m); this.persist(); }
+  setShuffle(on: boolean) { this.apply({ type: 'setShuffle', shuffle: on }); }
+  toggleShuffle() { this.setShuffle(!this.queue.shuffle); }
+  setRepeat(r: RepeatMode) { this.apply({ type: 'setRepeat', repeat: r }); }
+  cycleRepeat() { this.apply({ type: 'cycleRepeat' }); }
+
+  // ---------- persistence (queue survives reloads; never autoplays on restore) ----------
+  private persist() {
+    if (!this.storage) return;
+    try {
+      const cur = currentItem(this.queue);
+      const order = this.queue.order;
+      const byUid = new Map(this.queue.items.map((i) => [i.uid, i.track]));
+      this.storage.setItem(STORAGE_KEY, JSON.stringify({
+        tracks: order.map((u) => byUid.get(u)),
+        position: cur ? order.indexOf(cur.uid) : -1,
+        shuffle: this.queue.shuffle, repeat: this.queue.repeat,
+        volume: this.engine.state.volume, muted: this.engine.state.muted,
+      }));
+    } catch { /* storage full / unavailable */ }
+  }
+
+  private restore() {
+    if (!this.storage) return;
+    try {
+      const raw = this.storage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const s = JSON.parse(raw) as { tracks: Track[]; position: number; shuffle: boolean; repeat: RepeatMode; volume: number; muted: boolean };
+      if (typeof s.volume === 'number') this.engine.setVolume(s.volume);
+      if (s.muted) this.engine.setMuted(true);
+      // Restore saved play order verbatim (shuffle flag set after, without reshuffling).
+      this.queue = queueReducer(this.queue, { type: 'set', tracks: s.tracks ?? [], startIndex: Math.max(0, s.position) });
+      this.queue = { ...this.queue, shuffle: Boolean(s.shuffle), repeat: s.repeat ?? 'off' };
+      const cur = currentItem(this.queue);
+      if (cur) {
+        this.engine.load(cur.track, { autoplay: false });
+        this.engine.preload(peekNext(this.queue)?.track ?? null);
+      }
+      this.publish();
+    } catch { /* corrupt state: start fresh */ }
+  }
+}

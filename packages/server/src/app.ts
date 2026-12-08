@@ -137,7 +137,10 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
 
   // ---------- production: serve built UI ----------
   if (config.webDist && fs.existsSync(path.join(config.webDist, 'index.html'))) {
-    await app.register(fastifyStatic, { root: config.webDist, wildcard: false });
+    // wildcard: true resolves files per request, so rebuilding the UI (new hashed asset names)
+    // works without restarting the server.
+    await app.register(fastifyStatic, { root: config.webDist, wildcard: true, index: false });
+    app.get('/', (_req, reply) => reply.sendFile('index.html'));
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not found' });
       return reply.sendFile('index.html');
