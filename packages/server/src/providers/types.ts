@@ -1,0 +1,50 @@
+import type { SourceKind } from '@ump/core';
+import type { LibraryRepository } from '../library/repository';
+
+/**
+ * Where the bytes for a track come from. The HTTP layer turns each variant into a
+ * Range-capable response, so the browser always plays `/api/tracks/:id/stream` and
+ * never sees provider URLs or credentials.
+ */
+export type StreamSource =
+  | { type: 'file'; path: string; mimeType: string }
+  | { type: 'remote'; url: string; mimeType?: string; headers?: Record<string, string> }
+  | { type: 'buffer'; data: Buffer; mimeType: string };
+
+export interface Artwork { mime: string; data: Uint8Array }
+
+export interface ProviderStatus { available: boolean; message?: string }
+
+export interface RefreshResult {
+  providerId: string;
+  added: number;
+  updated: number;
+  removed: number;
+  total: number;
+  errors: string[];
+  durationMs: number;
+}
+
+/**
+ * Every music source implements this. Adding a source = implement it + register it.
+ * The playback queue/engine never branches on provider type.
+ */
+export interface MusicProvider {
+  readonly id: string;
+  readonly kind: SourceKind;
+  readonly displayName: string;
+  status(): Promise<ProviderStatus>;
+  /** Pull this provider's catalog into the shared library index. */
+  refresh(repo: LibraryRepository): Promise<RefreshResult>;
+  resolveStream(sourceId: string): Promise<StreamSource>;
+  getArtwork(sourceId: string, size?: number): Promise<Artwork | null>;
+}
+
+export class ProviderError extends Error {
+  constructor(message: string, readonly statusCode = 502) { super(message); }
+}
+
+export const MIME_BY_EXT: Record<string, string> = {
+  mp3: 'audio/mpeg', flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg',
+  opus: 'audio/ogg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac',
+};
