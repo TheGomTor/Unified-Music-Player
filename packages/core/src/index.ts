@@ -2,3 +2,8 @@ export * from './track';
 export * from './queue';
 export * from './playlist';
 export * from './random';
+export * from './md5';
+export * from './demo';
+export * from './subsonic';
+export * from './catalog';
+export * from './playlist-store';
