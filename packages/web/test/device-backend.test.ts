@@ -15,7 +15,8 @@ function makeDeps(over: Partial<DeviceDeps> = {}) {
     kv: new MemoryKV(),
     mediaLibrary: { permission: async () => state.perm, list: async () => state.rows },
     secrets: { get: async (k) => state.secrets.get(k) ?? null, set: async (k, v) => void state.secrets.set(k, v), remove: async (k) => void state.secrets.delete(k) },
-    fileSrc: (u) => `https://localhost/_capacitor_content_/${u.replace('content://', '')}`,
+    localMediaUrl: (id) => `/_ump_media_/${id}`,
+    localArtworkUrl: (id) => `/_ump_art_/${id}`,
     objectUrl: () => `blob:demo-${++state.objectUrls}`,
     revokeObjectUrl: (u) => void state.revoked.push(u),
     ...over,
@@ -99,8 +100,8 @@ describe('DeviceBackend', () => {
     const b = new DeviceBackend(deps);
     await b.refreshAll();
     const local = (await b.tracks({ source: 'local' })).tracks.find((t) => t.id === 'local:1')!;
-    expect(b.streamUrl(local)).toBe('https://localhost/_capacitor_content_/media/external/audio/media/1');
-    expect(b.artworkUrl(local)).toBe('https://localhost/_capacitor_content_/media/external/audio/albumart/77');
+    expect(b.streamUrl(local)).toBe('/_ump_media_/1');
+    expect(b.artworkUrl(local)).toBe('/_ump_art_/77');
 
     const demo = (await b.tracks({ provider: 'mock', limit: 100 })).tracks;
     const u1 = b.streamUrl(demo[0]);

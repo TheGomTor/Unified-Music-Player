@@ -42,8 +42,10 @@ export interface DeviceDeps {
   /** null when not running inside the Android app (e.g. web preview). */
   mediaLibrary: MediaLibrary | null;
   secrets: SecretStore;
-  /** Map a content:// URI to a URL the WebView can load (Capacitor.convertFileSrc). */
-  fileSrc: (uri: string) => string;
+  /** URL for a phone song by MediaStore id (served with Range support by MediaWebViewClient.java). */
+  localMediaUrl: (sourceId: string) => string;
+  /** URL for phone album art by MediaStore album id. */
+  localArtworkUrl: (albumId: string) => string;
   /** Create a playable URL for in-memory audio (URL.createObjectURL). */
   objectUrl: (data: Uint8Array, mime: string) => string;
   revokeObjectUrl?: (url: string) => void;
@@ -263,8 +265,8 @@ export class DeviceBackend implements Backend {
     const e = this.catalog.get(t.id);
     switch (t.providerId) {
       case 'local':
-        if (!e?.uri) return 'about:invalid#missing-local-track';
-        return this.deps.fileSrc(e.uri);
+        if (!e) return 'about:invalid#missing-local-track';
+        return this.deps.localMediaUrl(t.sourceId);
       case 'subsonic':
         return this.subsonic ? this.subsonic.streamUrl(t.sourceId) : 'about:invalid#subsonic-not-configured';
       case 'mock': {
@@ -293,7 +295,7 @@ export class DeviceBackend implements Backend {
     const ref = this.catalog.get(t.id)?.artworkRef;
     if (!ref) return null;
     switch (t.providerId) {
-      case 'local': return this.deps.fileSrc(`content://media/external/audio/albumart/${ref}`);
+      case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;
       case 'mock': {
         const d = DEMO_CATALOG.find((x) => x.sourceId === ref);

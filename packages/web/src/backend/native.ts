@@ -37,4 +37,3 @@ export const nativeSecrets: SecretStore = {
 };
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
-export const convertFileSrc = (uri: string) => Capacitor.convertFileSrc(uri);
