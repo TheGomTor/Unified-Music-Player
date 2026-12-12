@@ -1,22 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { backend, type SubsonicSettings } from '../backend';
 import { useAppData } from '../AppData';
+import { usePlayer, usePlayerState } from '../player/PlayerContext';
+import { PageHead } from '../pages/shared';
+import { Icon } from '../ui/icons';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
+  const player = usePlayer();
+  const { history } = usePlayerState();
   return (
-    <section className="view settings">
-      <header className="view-head"><h1>Settings</h1></header>
+    <div className="page settings">
+      <PageHead back="#/" title="Settings" />
 
       <div className="card">
         <h2>Sources</h2>
         {providers.map((p) => (
           <div key={p.id} className="source-line">
             <span className={`dot ${p.available ? 'ok' : 'bad'}`} />
-            <div><div className="strong">{p.kind === 'local' ? '💾' : '☁'} {p.displayName}</div><div className="muted small">{p.status ?? (p.available ? 'Available' : 'Unavailable')}</div></div>
+            <Icon name={p.kind === 'local' ? 'phone' : 'cloud'} size={20} />
+            <div className="grow"><div className="strong">{p.displayName}</div><div className="muted small">{p.status ?? (p.available ? 'Available' : 'Unavailable')}</div></div>
           </div>
         ))}
-        <button className="btn" onClick={startRefresh} disabled={refresh?.running}>{refresh?.running ? 'Refreshing…' : '⟳ Rescan all sources'}</button>
+        <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </div>
 
       {backend.youtube && <YouTubeKeyForm />}
@@ -27,7 +33,13 @@ export function SettingsView() {
           <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See CLAUDE.md.</p>
         </div>
       )}
-    </section>
+
+      <div className="card">
+        <h2>Listening history</h2>
+        <p className="muted small">Recently played songs shown on Home ({history.length}). Kept only on this device.</p>
+        <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
+      </div>
+    </div>
   );
 }
 
@@ -82,8 +94,8 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
       </label>
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
       <div className="actions-row">
-        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
-        {current && <button className="btn danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
+        <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
+        {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
       </div>
     </form>
   );
@@ -121,8 +133,8 @@ function YouTubeKeyForm() {
       <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
       <div className="actions-row">
-        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
-        {hasKey && <button className="btn danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
+        <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
+        {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
       </div>
     </form>
   );

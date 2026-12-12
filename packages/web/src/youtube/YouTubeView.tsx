@@ -3,6 +3,8 @@ import { formatDuration, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
+import { PageHead } from '../pages/shared';
+import { Icon } from '../ui/icons';
 import { loadYouTubeApi, playerErrorMessage, isPerVideoError, YTState, type YTPlayer } from './iframeApi';
 
 /** Kept outside the component so leaving and reopening the tab doesn't spend search quota again. */
@@ -98,20 +100,20 @@ export function YouTubeView() {
   }, []);
 
   if (!yt) {
-    return <section className="view"><header className="view-head"><h1>YouTube Music</h1></header>
-      <div className="empty">YouTube Music is available in the Android app.</div></section>;
+    return <div className="page"><PageHead title="YouTube Music" /><div className="empty">YouTube Music is available in the Android app.</div></div>;
   }
 
   return (
-    <section className="view youtube">
-      <header className="view-head">
-        <h1>YouTube Music</h1>
+    <div className="page youtube">
+      <PageHead title="YouTube Music" />
+      <header>
         {hasKey === false && (
           <div className="notice">Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search YouTube Music.</div>
         )}
-        <form className="toolbar" onSubmit={search} role="search">
-          <input className="search" type="search" placeholder="Search songs, artists…" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!hasKey} enterKeyHint="search" />
-          <button className="btn" type="submit" disabled={!hasKey || busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
+        <form className="search-box" onSubmit={search} role="search">
+          <Icon name="search" size={20} />
+          <input type="search" placeholder="Search YouTube Music" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!hasKey} enterKeyHint="search" aria-label="Search YouTube Music" />
+          <button className="pill small accent" type="submit" disabled={!hasKey || busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
         </form>
         {error && <div className="notice error">{error}</div>}
       </header>
@@ -139,7 +141,7 @@ export function YouTubeView() {
           </li>
         ))}
       </ul>
-      {next && <div className="more"><button className="btn" onClick={more} disabled={busy}>{busy ? 'Loading…' : 'Load more'}</button></div>}
-    </section>
+      {next && <div className="more"><button className="pill" onClick={more} disabled={busy}>{busy ? 'Loading…' : 'Load more'}</button></div>}
+    </div>
   );
 }

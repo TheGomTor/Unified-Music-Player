@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { parseTrackId } from '@ump/core';
+import { parseTrackId, summarizeAlbums, summarizeArtists } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
@@ -89,15 +89,29 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   });
 
   // ---------- tracks ----------
-  app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; limit?: string; offset?: string } }>(
+  const sourceOf = (s?: string) => (['all', 'local', 'streaming'].includes(s ?? '') ? s : 'all') as SourceFilter;
+  const num = (s?: string) => (s ? Number(s) : undefined);
+
+  app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; albumArtist?: string; limit?: string; offset?: string } }>(
     '/api/tracks', async (req) => {
       const q = req.query;
-      const source = (['all', 'local', 'streaming'].includes(q.source ?? '') ? q.source : 'all') as SourceFilter;
       return library.query({
-        q: q.q, source, providerId: q.provider || undefined, artist: q.artist || undefined, album: q.album || undefined,
-        limit: q.limit ? Number(q.limit) : undefined, offset: q.offset ? Number(q.offset) : undefined,
+        q: q.q, source: sourceOf(q.source), providerId: q.provider || undefined, artist: q.artist || undefined, album: q.album || undefined,
+        albumArtist: q.albumArtist || undefined, limit: num(q.limit), offset: num(q.offset),
       });
     });
+
+  // Albums and artists are summarized from the visible songs by the same core function the phone app uses.
+  app.get<{ Querystring: { q?: string; artist?: string; source?: string; sort?: string; limit?: string; offset?: string } }>('/api/albums', async (req) => {
+    const q = req.query;
+    return summarizeAlbums(library.browseTracks(), {
+      q: q.q, artist: q.artist || undefined, source: sourceOf(q.source), sort: q.sort === 'recent' ? 'recent' : 'name', limit: num(q.limit), offset: num(q.offset),
+    });
+  });
+  app.get<{ Querystring: { q?: string; source?: string; limit?: string; offset?: string } }>('/api/artists', async (req) => {
+    const q = req.query;
+    return summarizeArtists(library.browseTracks(), { q: q.q, source: sourceOf(q.source), limit: num(q.limit), offset: num(q.offset) });
+  });
 
   const lookup = (id: string) => {
     let parsed;

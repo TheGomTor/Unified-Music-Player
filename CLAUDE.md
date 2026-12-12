@@ -60,7 +60,12 @@ packages/
            player/controller.ts PlayerController: queue reducer + engine, auto-advance, error skip, persistence
            player/PlayerContext useSyncExternalStore binding + Media Session API
            AppData.tsx          providers/stats/playlists, refresh polling, toasts
-           components/          LibraryView, PlaylistView, QueueView, NowPlayingBar, TrackTable, TrackActions
+           App.tsx              shell: sidebar (desktop) / bottom tab bar (phone), mini player, full-screen player, shortcuts
+           ui/                  icons, router (hash routes), theme (album-art accent → --accent CSS vars),
+                                gestures (long-press, swipe), layers (Android back closes the top overlay), Sheet, TrackMenu
+           pages/               Home, Search, Library (playlists/albums/artists/songs/removed), Album, Artist, Playlist, Queue
+           components/          TrackList (swipe right = queue, left = play next, long-press = menu), Cards, Player
+                                (MiniPlayer, PlayerBar, NowPlaying), QueueList, Reorder, Settings, RemovedList
 ```
 
 ### Key design decisions
@@ -76,6 +81,9 @@ packages/
   With shuffle + repeat-all, the track after a wrap is unknown (reshuffle), so no preload happens there.
 - **Playlists survive source outages:** entries keep the global id and a title/artist snapshot, and show
   as "unavailable" instead of being deleted.
+- **Albums and artists** are grouped by `core/browse.ts` (album artist, falling back to artist; case- and
+  accent-insensitive) on both backends, so the server and the phone agree. "Recently added" uses `added_at`, kept
+  across syncs; "Recently played" is the player's local history (`ump.history.v1`, 50 entries).
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
@@ -135,6 +143,7 @@ See `.env.example`. Summary:
 ## API
 `GET /api/tracks?q&source=all|local|streaming&provider&artist&album&limit&offset` ·
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
+`GET /api/albums?q&artist&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·

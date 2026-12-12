@@ -18,6 +18,7 @@ export interface TrackQuery {
   providerId?: string;
   artist?: string;
   album?: string;
+  albumArtist?: string;
   limit?: number;
   offset?: number;
 }
@@ -96,11 +97,18 @@ export class LibraryRepository {
     if (qy.providerId) { where.push('t.provider_id = ?'); params.push(qy.providerId); }
     if (qy.artist) { where.push('t.artist = ? COLLATE NOCASE'); params.push(qy.artist); }
     if (qy.album) { where.push('t.album = ? COLLATE NOCASE'); params.push(qy.album); }
+    if (qy.albumArtist) { where.push("trim(coalesce(nullif(trim(t.album_artist), ''), t.artist)) = ? COLLATE NOCASE"); params.push(qy.albumArtist.trim()); }
     const w = `WHERE ${where.join(' AND ')}`;
 
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM ${from} ${w}`).get(...params) as { n: number }).n;
     const rows = this.db.prepare(`SELECT t.* FROM ${from} ${w} ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as unknown as Row[];
     return { tracks: rows.map(rowToTrack), total, limit, offset };
+  }
+
+  /** Every visible song with its addedAt, for album/artist summaries (see core/browse.ts). */
+  browseTracks(): (Track & { addedAt: string })[] {
+    const rows = this.db.prepare(`SELECT * FROM tracks t WHERE ${VISIBLE}`).all() as unknown as (Row & { added_at: string })[];
+    return rows.map((r) => ({ ...rowToTrack(r), addedAt: r.added_at }));
   }
 
   getTrack(id: string): Track | null {

@@ -16,6 +16,8 @@ export interface TrackQuery {
   providerId?: string;
   artist?: string;
   album?: string;
+  /** Album artist when tagged, otherwise track artist (matches AlbumSummary.artist). */
+  albumArtist?: string;
   limit?: number;
   offset?: number;
 }
@@ -30,6 +32,8 @@ export interface CatalogEntry extends Track {
   artworkRef?: string | null;
   /** Provider-specific playable location (e.g. an Android content:// URI). */
   uri?: string | null;
+  /** When the song first entered the library (ISO). Kept across syncs. */
+  addedAt?: string | null;
 }
 
 export type CatalogInput = Omit<CatalogEntry, 'id' | 'hasArtwork'> & { hasArtwork?: boolean };
@@ -55,7 +59,7 @@ export function compareTracks(a: Track, b: Track): number {
 }
 
 export function toPublicTrack(e: CatalogEntry): Track {
-  const { artworkRef: _a, uri: _u, ...t } = e;
+  const { artworkRef: _a, uri: _u, addedAt: _d, ...t } = e;
   return t;
 }
 
@@ -96,8 +100,12 @@ export class CatalogStore {
   }
 
   /** Replace everything a provider contributes (a catalog sync). */
-  replaceProvider(providerId: string, records: CatalogInput[]): SyncResult {
-    const incoming = new Map(records.map((r) => { const e = CatalogStore.entryFrom(r); return [e.id, e] as const; }));
+  replaceProvider(providerId: string, records: CatalogInput[], now = new Date().toISOString()): SyncResult {
+    const incoming = new Map(records.map((r) => {
+      const e = CatalogStore.entryFrom(r);
+      e.addedAt = this.byId.get(e.id)?.entry.addedAt ?? r.addedAt ?? now;
+      return [e.id, e] as const;
+    }));
     let added = 0, updated = 0, removed = 0;
     for (const [id, ix] of [...this.byId]) {
       if (ix.entry.providerId === providerId && !incoming.has(id)) { this.byId.delete(id); removed++; }
@@ -145,11 +153,13 @@ export class CatalogStore {
     if (!this.sorted) this.sorted = [...this.byId.values()].filter((ix) => !this.hidden.has(ix.entry.id)).sort((a, b) => compareTracks(a.entry, b.entry));
     const artist = qy.artist ? normalizeText(qy.artist) : null;
     const album = qy.album ? normalizeText(qy.album) : null;
+    const albumArtist = qy.albumArtist ? normalizeText(qy.albumArtist.trim()) : null;
     const filtered = this.sorted.filter(({ entry: e }) =>
       (!qy.source || qy.source === 'all' || e.kind === qy.source) &&
       (!qy.providerId || e.providerId === qy.providerId) &&
       (!artist || normalizeText(e.artist) === artist) &&
-      (!album || normalizeText(e.album) === album));
+      (!album || normalizeText(e.album) === album) &&
+      (!albumArtist || normalizeText(((e.albumArtist && e.albumArtist.trim()) || e.artist).trim()) === albumArtist));
 
     let result: Indexed[] = filtered;
     if (terms.length) {
@@ -169,6 +179,13 @@ export class CatalogStore {
       result = scored.map((s) => s.ix);
     }
     return { tracks: result.slice(offset, offset + limit).map((ix) => toPublicTrack(ix.entry)), total: result.length, limit, offset };
+  }
+
+  /** Every visible song with its addedAt, for album/artist summaries. */
+  browseTracks(): (Track & { addedAt?: string | null })[] {
+    const out: (Track & { addedAt?: string | null })[] = [];
+    for (const { entry } of this.byId.values()) if (!this.hidden.has(entry.id)) out.push({ ...toPublicTrack(entry), addedAt: entry.addedAt ?? null });
+    return out;
   }
 
   toJSON(): CatalogEntry[] { return [...this.byId.values()].map((ix) => ix.entry); }

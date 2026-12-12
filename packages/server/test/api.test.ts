@@ -65,6 +65,21 @@ describe('library API', () => {
     expect((await json('GET', '/api/tracks?provider=subsonic&limit=2')).body.tracks).toHaveLength(2);
   });
 
+  it('browses albums and artists, and an album\'s songs', async () => {
+    const albums = (await json('GET', '/api/albums?limit=500')).body;
+    expect(albums.total).toBeGreaterThan(3);
+    const a = albums.albums[0];
+    expect(a).toMatchObject({ album: expect.any(String), artist: expect.any(String), trackCount: expect.any(Number), cover: { id: expect.any(String) } });
+    const songs = (await json('GET', `/api/tracks?album=${enc(a.album)}&albumArtist=${enc(a.artist)}`)).body;
+    expect(songs.total).toBe(a.trackCount);
+    expect((await json('GET', '/api/albums?sort=recent&limit=2')).body.albums).toHaveLength(2);
+    expect((await json('GET', `/api/albums?artist=${enc(a.artist)}`)).body.albums.map((x: any) => x.album)).toContain(a.album);
+    const artists = (await json('GET', '/api/artists')).body;
+    expect(artists.artists.map((x: any) => x.name)).toContain(a.artist);
+    expect((await json('GET', '/api/artists?q=zzzzzz')).body).toEqual({ artists: [], total: 0 });
+    expect(JSON.stringify(albums)).not.toMatch(/artworkRef|"path"/);
+  });
+
   it('validates track ids', async () => {
     expect((await json('GET', '/api/tracks/garbage')).status).toBe(400);
     expect((await json('GET', `/api/tracks/${enc('local:nope')}`)).status).toBe(404);

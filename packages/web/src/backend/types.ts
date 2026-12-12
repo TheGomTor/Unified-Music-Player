@@ -1,7 +1,7 @@
-import type { YouTubeSearchPage, RemovedTrack } from '@ump/core';
+import type { YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack };
+export type { TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -16,7 +16,7 @@ export interface YouTubeSource {
 export interface RefreshResult { providerId: string; added: number; updated: number; removed: number; total: number; errors: string[]; durationMs: number }
 export interface RefreshStatus { running: boolean; providerId: string | null; progress: { phase: string; processed: number; total: number } | null; lastResults: Record<string, RefreshResult> }
 
-export interface TracksQuery { q?: string; source?: SourceFilter; provider?: string; limit?: number; offset?: number }
+export interface TracksQuery { q?: string; source?: SourceFilter; provider?: string; artist?: string; album?: string; albumArtist?: string; limit?: number; offset?: number }
 
 /** Subsonic connection as shown in Settings (the password itself is never read back). */
 export interface SubsonicSettings { url: string; user: string; hasPassword: boolean; transcodeFormat: string }
@@ -30,6 +30,8 @@ export interface SubsonicSettingsInput { url: string; user: string; password?: s
 export interface Backend {
   readonly kind: 'server' | 'device';
   tracks(q: TracksQuery, signal?: AbortSignal): Promise<TrackPage>;
+  albums(q?: AlbumQuery, signal?: AbortSignal): Promise<AlbumPage>;
+  artists(q?: ArtistQuery, signal?: AbortSignal): Promise<ArtistPage>;
   providers(): Promise<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>;
   /** Start refreshing all sources; progress is reported through providers().refresh. */
   refreshAll(): Promise<void>;

@@ -1,0 +1,185 @@
+import { useEffect, useRef, useState } from 'react';
+import { albumArtistOf, formatDuration, playOrder } from '@ump/core';
+import { usePlayer, usePlayerState } from '../player/PlayerContext';
+import { useTrackMenu } from '../ui/TrackMenu';
+import { useDragDismiss } from '../ui/gestures';
+import { useBackLayer } from '../ui/layers';
+import { Icon } from '../ui/icons';
+import { go, href } from '../ui/router';
+import { Artwork, SourceBadge } from './common';
+import { QueueList } from './QueueList';
+
+function useProgress() {
+  const { engine, current } = usePlayerState();
+  const duration = engine.duration ?? current?.durationSec ?? 0;
+  return { duration, time: engine.currentTime, buffered: engine.bufferedEnd };
+}
+
+export function Scrubber({ big = false }: { big?: boolean }) {
+  const player = usePlayer();
+  const { current } = usePlayerState();
+  const { duration, time, buffered } = useProgress();
+  const [scrub, setScrub] = useState<number | null>(null);
+  const t = scrub ?? time;
+  const pct = duration ? (t / duration) * 100 : 0;
+  const buf = duration ? Math.min(100, (buffered / duration) * 100) : 0;
+  const commit = () => { if (scrub != null) { player.seek(scrub); setScrub(null); } };
+  return (
+    <div className={`scrubber${big ? ' big' : ''}`}>
+      <div className="scrub" style={{ ['--pct' as string]: `${pct}%`, ['--buf' as string]: `${buf}%` }}>
+        <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(t, duration || 1)} disabled={!current || !duration}
+          aria-label="Seek" aria-valuetext={`${formatDuration(t)} of ${formatDuration(duration)}`}
+          onChange={(e) => setScrub(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onPointerCancel={() => setScrub(null)} />
+      </div>
+      <div className="scrub-times"><span>{formatDuration(t)}</span><span>{duration ? `-${formatDuration(Math.max(0, duration - t))}` : '--:--'}</span></div>
+    </div>
+  );
+}
+
+export function PlayButton({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+  const player = usePlayer();
+  const { engine, current } = usePlayerState();
+  const playing = engine.status === 'playing' || engine.status === 'loading';
+  return (
+    <button className={`play-btn ${size}`} onClick={(e) => { e.stopPropagation(); player.toggle(); }} disabled={!current} aria-label={playing ? 'Pause' : 'Play'} title="Play/Pause (Space)">
+      {engine.status === 'loading' ? <span className="spinner" /> : <Icon name={playing ? 'pause' : 'play'} size={size === 'lg' ? 30 : size === 'md' ? 22 : 20} />}
+    </button>
+  );
+}
+
+export function Transport({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  const player = usePlayer();
+  const s = usePlayerState();
+  const { queue, current } = s;
+  const ic = size === 'lg' ? 30 : 22;
+  return (
+    <div className={`transport ${size}`}>
+      <button className={`icon-btn${queue.shuffle ? ' on' : ''}`} onClick={() => player.toggleShuffle()} aria-pressed={queue.shuffle} aria-label="Shuffle" title="Shuffle (S)"><Icon name="shuffle" size={ic - 6} /></button>
+      <button className="icon-btn" onClick={() => player.previous()} disabled={!current} aria-label="Previous" title="Previous (Shift+←)"><Icon name="prev" size={ic} /></button>
+      <PlayButton size={size === 'lg' ? 'lg' : 'md'} />
+      <button className="icon-btn" onClick={() => player.next()} disabled={!s.canNext} aria-label="Next" title="Next (Shift+→)"><Icon name="next" size={ic} /></button>
+      <button className={`icon-btn${queue.repeat !== 'off' ? ' on' : ''}`} onClick={() => player.cycleRepeat()} aria-label={`Repeat: ${queue.repeat}`} title={`Repeat: ${queue.repeat} (R)`}>
+        <Icon name={queue.repeat === 'one' ? 'repeatOne' : 'repeat'} size={ic - 6} />
+      </button>
+    </div>
+  );
+}
+
+export function Volume() {
+  const player = usePlayer();
+  const { engine } = usePlayerState();
+  const v = engine.muted ? 0 : engine.volume;
+  return (
+    <div className="volume-wrap">
+      <button className="icon-btn" onClick={() => player.setMuted(!engine.muted)} aria-label={engine.muted ? 'Unmute' : 'Mute'} title="Mute (M)">
+        <Icon name={v === 0 ? 'mute' : v < 0.5 ? 'volumeLow' : 'volume'} size={20} />
+      </button>
+      <input className="volume" type="range" min={0} max={1} step={0.01} value={v} aria-label="Volume" style={{ ['--pct' as string]: `${v * 100}%` }}
+        onChange={(e) => { player.setMuted(false); player.setVolume(Number(e.target.value)); }} />
+    </div>
+  );
+}
+
+/** Phone: compact player above the tab bar. Tap or swipe up opens the full-screen player. */
+export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
+  const player = usePlayer();
+  const s = usePlayerState();
+  const { duration, time } = useProgress();
+  const startY = useRef<number | null>(null);
+  if (!s.current) return null;
+  const t = s.current;
+  return (
+    <div className="mini" role="button" tabIndex={0} aria-label={`Now playing: ${t.title}. Open player`} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
+      onPointerDown={(e) => { startY.current = e.clientY; }} onPointerUp={(e) => { if (startY.current != null && startY.current - e.clientY > 40) onOpen(); startY.current = null; }}>
+      <div className="mini-progress" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
+      <Artwork track={t} size={42} />
+      <div className="mini-text"><div className="mini-title ellipsis">{t.title}</div><div className="mini-sub ellipsis">{t.artist}</div></div>
+      <PlayButton size="sm" />
+      <button className="icon-btn" onClick={(e) => { e.stopPropagation(); player.next(); }} disabled={!s.canNext} aria-label="Next"><Icon name="next" /></button>
+    </div>
+  );
+}
+
+/** Desktop: full player bar along the bottom. */
+export function PlayerBar({ onOpen }: { onOpen: () => void }) {
+  const s = usePlayerState();
+  const t = s.current;
+  return (
+    <footer className="player-bar" aria-label="Player">
+      <button className="pb-track" onClick={onOpen} disabled={!t} title="Open player">
+        <Artwork track={t} size={56} />
+        <span className="pb-text">
+          <span className="mini-title ellipsis">{t?.title ?? 'Nothing playing'}</span>
+          <span className="mini-sub ellipsis">{t ? t.artist : 'Pick something from your library'}</span>
+        </span>
+      </button>
+      <div className="pb-center"><Transport /><Scrubber /></div>
+      <div className="pb-right">
+        <a className="icon-btn" href={href.queue()} aria-label="Queue" title="Queue"><Icon name="queue" size={20} /></a>
+        <Volume />
+        <button className="icon-btn" onClick={onOpen} disabled={!t} aria-label="Full-screen player" title="Full-screen player"><Icon name="expand" size={18} /></button>
+      </div>
+    </footer>
+  );
+}
+
+/** Full-screen Now Playing: big cover, swipe down (or back) to close, swipe the cover to skip. */
+export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const player = usePlayer();
+  const s = usePlayerState();
+  const openMenu = useTrackMenu();
+  const dismiss = useBackLayer(open, onClose);
+  const [dy, setDy] = useState(0);
+  const [showQueue, setShowQueue] = useState(false);
+  const drag = useDragDismiss(() => dismiss(), setDy, 120);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => { if (open) { setDy(0); setShowQueue(false); } }, [open]);
+  useEffect(() => { if (open && !s.current) dismiss(); }, [open, s.current]); // queue cleared
+  if (!open || !s.current) return null;
+  const t = s.current;
+  const upNext = playOrder(s.queue).length - s.queue.position - 1;
+
+  return (
+    <div className="np" role="dialog" aria-modal="true" aria-label="Now playing" style={{ transform: dy ? `translateY(${dy}px)` : undefined, transition: dy ? 'none' : undefined }}>
+      <div className="np-bg"><Artwork track={t} size="fill" /></div>
+      <header className="np-head" {...drag}>
+        <button className="icon-btn" onClick={() => dismiss()} aria-label="Close player"><Icon name="chevronDown" size={28} /></button>
+        <div className="np-head-text"><span className="eyebrow">Now playing</span><span className="small ellipsis">{t.album}</span></div>
+        <button className="icon-btn" onClick={() => openMenu({ tracks: [t] })} aria-label="More actions"><Icon name="more" /></button>
+      </header>
+
+      {showQueue ? (
+        <div className="np-queue"><h2>Up next</h2><QueueList compact /></div>
+      ) : (
+        <div className="np-cover" {...drag}
+          onPointerDown={(e) => { drag.onPointerDown(e); swipe.current = { x: e.clientX, y: e.clientY }; }}
+          onPointerUp={(e) => {
+            drag.onPointerUp(e);
+            const st = swipe.current; swipe.current = null;
+            if (!st) return;
+            const dx = e.clientX - st.x, dyy = e.clientY - st.y;
+            if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dyy) * 1.5) { if (dx < 0) player.next(); else player.previous(); }
+          }}>
+          <Artwork key={t.id} track={t} size="fill" className="np-art" />
+        </div>
+      )}
+
+      <div className="np-info">
+        <div className="np-titles">
+          <h1 className="np-title">{t.title}</h1>
+          <a className="np-artist" href={href.artist(albumArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(albumArtistOf(t)))); }}>{t.artist}</a>
+        </div>
+        <SourceBadge track={t} />
+      </div>
+      <Scrubber big />
+      <Transport size="lg" />
+      {s.engine.status === 'error' && <div className="np-error">{s.engine.error}</div>}
+      <footer className="np-foot">
+        <div className="desktop-only"><Volume /></div>
+        <button className={`pill${showQueue ? ' on' : ''}`} onClick={() => setShowQueue((q) => !q)}>
+          <Icon name="queue" size={18} /> {showQueue ? 'Show cover' : `Up next${upNext > 0 ? ` · ${upNext}` : ''}`}
+        </button>
+      </footer>
+    </div>
+  );
+}

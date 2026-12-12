@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { Track } from '@ump/core';
 import { backend } from '../backend';
+import { Icon } from '../ui/icons';
 
 export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic' };
 
@@ -14,33 +15,21 @@ export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'ki
   );
 }
 
-export function Artwork({ track, size = 40, className = '' }: { track: Track | null; size?: number; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  const url = track && !failed ? backend.artworkUrl(track, size > 100 ? 512 : 160) : null;
-  useEffect(() => setFailed(false), [track?.id]);
-  return (
-    <div className={`art ${className}`} style={{ width: size, height: size }}>
-      {url ? <img src={url} alt="" loading="lazy" onError={() => setFailed(true)} /> : <span aria-hidden>♪</span>}
-    </div>
-  );
+/** Tiny phone/cloud mark showing where a song comes from. */
+export function SourceIcon({ track }: { track: Pick<Track, 'kind' | 'providerId'> }) {
+  const label = PROVIDER_LABEL[track.providerId] ?? track.providerId;
+  return <span className={`src-icon src-${track.kind}`} title={label} aria-label={label}><Icon name={track.kind === 'local' ? 'phone' : 'cloud'} size={13} strokeWidth={2.4} /></span>;
 }
 
-/** Small accessible popover menu. */
-export function Menu({ label, children, className = '' }: { label: ReactNode; children: (close: () => void) => ReactNode; className?: string }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
-  }, [open]);
+/** Cover art; `size="fill"` stretches to its (square) container. */
+export function Artwork({ track, size = 40, className = '' }: { track: Track | null; size?: number | 'fill'; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const big = size === 'fill' || size > 100;
+  const url = track && track.hasArtwork !== false && !failed ? backend.artworkUrl(track, big ? 512 : 160) : null;
+  useEffect(() => setFailed(false), [track?.id]);
   return (
-    <div className={`menu ${className}`} ref={ref}>
-      <button className="icon-btn" aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }} title="More actions">{label}</button>
-      {open && <div className="menu-pop" role="menu" onClick={(e) => e.stopPropagation()}>{children(() => setOpen(false))}</div>}
+    <div className={`art ${size === 'fill' ? 'art-fill ' : ''}${className}`} style={size === 'fill' ? undefined : { width: size, height: size }}>
+      {url ? <img src={url} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setFailed(true)} /> : <Icon name="note" size={size === 'fill' ? 40 : Math.max(14, Math.round(size * 0.38))} />}
     </div>
   );
 }

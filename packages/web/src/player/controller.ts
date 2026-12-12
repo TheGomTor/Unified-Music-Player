@@ -12,11 +12,15 @@ export interface PlayerSnapshot {
   canPrevious: boolean;
   /** Message for a track that was skipped because it failed to play. */
   notice: string | null;
+  /** Recently played songs, newest first, without duplicates (persisted). */
+  history: Track[];
 }
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 const STORAGE_KEY = 'ump.player.v1';
+const HISTORY_KEY = 'ump.history.v1';
+export const HISTORY_SIZE = 50;
 /** "Previous" restarts the current track if we're further in than this. */
 export const RESTART_THRESHOLD_SEC = 3;
 
@@ -31,6 +35,7 @@ export class PlayerController {
   private consecutiveErrors = 0;
   private notice: string | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  private history: Track[] = [];
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
@@ -47,10 +52,11 @@ export class PlayerController {
 
   private build(): PlayerSnapshot {
     const cur = currentItem(this.queue);
-    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice };
+    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.history };
   }
 
   private publish() {
+    this.recordHistory();
     this.snapshot = this.build();
     for (const l of this.listeners) l();
   }
@@ -101,6 +107,20 @@ export class PlayerController {
     this.noticeTimer = setTimeout(() => { this.notice = null; this.publish(); }, 6000);
   }
 
+  /** A song counts as played once it actually starts playing. */
+  private recordHistory() {
+    const cur = currentItem(this.queue)?.track;
+    if (!cur || this.engine.state.status !== 'playing' || this.history[0]?.id === cur.id) return;
+    this.history = [cur, ...this.history.filter((t) => t.id !== cur.id)].slice(0, HISTORY_SIZE);
+    try { this.storage?.setItem(HISTORY_KEY, JSON.stringify(this.history)); } catch { /* storage full */ }
+  }
+
+  clearHistory() {
+    this.history = [];
+    try { this.storage?.setItem(HISTORY_KEY, '[]'); } catch { /* ignore */ }
+    this.publish();
+  }
+
   dismissNotice() { this.notice = null; this.publish(); }
 
   // ---------- public API ----------
@@ -115,6 +135,11 @@ export class PlayerController {
   removeTracks(trackIds: Iterable<string>) {
     const ids = new Set(trackIds);
     for (const it of this.queue.items.filter((i) => ids.has(i.track.id))) this.remove(it.uid);
+    if (this.history.some((t) => ids.has(t.id))) {
+      this.history = this.history.filter((t) => !ids.has(t.id));
+      try { this.storage?.setItem(HISTORY_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
+      this.publish();
+    }
   }
   move(from: number, to: number) { this.apply({ type: 'move', from, to }); }
   jump(uid: string) { this.consecutiveErrors = 0; this.apply({ type: 'jump', uid }, { forceReload: true }); }
@@ -163,6 +188,10 @@ export class PlayerController {
 
   private restore() {
     if (!this.storage) return;
+    try {
+      const h = JSON.parse(this.storage.getItem(HISTORY_KEY) ?? '[]');
+      if (Array.isArray(h)) this.history = h.filter((t) => t && typeof t.id === 'string').slice(0, HISTORY_SIZE);
+    } catch { /* corrupt history */ }
     try {
       const raw = this.storage.getItem(STORAGE_KEY);
       if (!raw) return;
