@@ -1,11 +1,13 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack,
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { YouTubeService } from './youtube';
+import { SpotifyService } from './spotify';
+import type { SpotifyNative } from './native';
 import { DeviceArt, type ArtOptions } from './deviceArt';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
@@ -61,6 +63,8 @@ export interface DeviceDeps {
   now?: () => number;
   /** Headers identifying the Android app to Google, for API keys restricted to it. */
   youtubeHeaders?: Record<string, string>;
+  /** The Spotify plugin (Android app only). */
+  spotifyNative?: SpotifyNative | null;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
@@ -139,6 +143,7 @@ export class DeviceBackend implements Backend {
   private emit() { for (const l of this.listeners) { try { l(); } catch { /* listener error */ } } }
 
   readonly youtube: YouTubeService;
+  readonly spotify: SpotifyService;
   private readonly art: DeviceArt;
 
   constructor(private deps: DeviceDeps) {
@@ -149,6 +154,14 @@ export class DeviceBackend implements Backend {
     }, () => this.catalog, () => this.emit());
     this.ready = this.load();
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
+    this.spotify = new SpotifyService({ kv: deps.kv, secrets: deps.secrets, native: deps.spotifyNative ?? null, fetch: deps.fetch, now: deps.now });
+    this.spotify.attach({
+      saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
+      like: async (ids) => { await this.setTracksLiked(ids, true); },
+      playlistExists: async (id) => { await this.ready; return this.playlistStore.get(id) !== null; },
+      createPlaylist: async (name, ids) => (await this.createPlaylist(name, ids)).id,
+      setPlaylist: async (id, ids) => { await this.setPlaylistEntries(id, ids); this.emit(); },
+    });
   }
 
   private now() { return (this.deps.now ?? Date.now)(); }
@@ -341,17 +354,24 @@ export class DeviceBackend implements Backend {
     };
   }
 
-  /** YouTube songs join the library when saved (liked, put in a playlist, album liked). */
-  async saveTracks(tracks: Track[]) {
+  /**
+   * YouTube and Spotify songs join the library when saved (liked, put in a playlist, album liked) or,
+   * for Spotify, synced from the user's Spotify library. reAdd: saving by hand brings back a removed song.
+   */
+  async saveTracks(tracks: Track[], reAdd = true) {
     await this.ready;
-    const yt = tracks.filter(isYouTubeTrack);
-    if (!yt.length) return;
+    const saved = tracks.filter((t) => isYouTubeTrack(t) || isSpotifyTrack(t));
+    if (!saved.length) return;
     const now = this.isoNow();
     let unhidden = false;
-    for (const t of yt) {
+    for (const t of saved) {
       const { id: _id, ...rest } = t;
-      this.catalog.upsert({ ...rest, artworkRef: t.sourceId, hasArtwork: true }, now);
-      if (this.removed.delete(t.id)) unhidden = true; // saving it again is a manual re-add
+      if (isYouTubeTrack(t)) this.catalog.upsert({ ...rest, artworkRef: t.sourceId, hasArtwork: true }, now);
+      else {
+        const art = this.spotify.artworkFor(t.id) ?? this.catalog.get(t.id)?.artworkRef ?? null;
+        this.catalog.upsert({ ...rest, artworkRef: art, hasArtwork: Boolean(art) }, now);
+      }
+      if (reAdd && this.removed.delete(t.id)) unhidden = true; // saving it again is a manual re-add
     }
     if (unhidden) { this.catalog.setHidden(this.removed.keys()); await this.persistRemoved(); }
     await this.persistCatalog();
@@ -456,6 +476,8 @@ export class DeviceBackend implements Backend {
     if (this.removed.has(t.id)) return 'about:invalid#removed-from-library';
     const e = this.catalog.get(t.id);
     switch (t.providerId) {
+      case 'spotify':
+        return 'about:invalid#plays-in-the-spotify-app';
       case 'local':
         if (!e) return 'about:invalid#missing-local-track';
         return this.deps.localMediaUrl(t.sourceId);
@@ -484,6 +506,7 @@ export class DeviceBackend implements Backend {
 
   artworkUrl(t: Track, size = 300): string | null {
     if (isYouTubeTrack(t)) return youtubeThumbnail(t.sourceId);
+    if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id);
     if (!t.hasArtwork) return null;
     const e = this.catalog.get(t.id);
     const ref = e?.artworkRef;

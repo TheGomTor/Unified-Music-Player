@@ -74,7 +74,7 @@ export function YouTubeView() {
   return (
     <div className="page youtube">
       <PageHead title="YouTube Music" />
-      {hasKey === false && <div className="notice">Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search YouTube Music.</div>}
+      {hasKey === false && <div className="notice"><span>Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search YouTube Music.</span></div>}
       <form className="search-box" onSubmit={submit} role="search">
         <Icon name="search" size={20} />
         <input type="search" placeholder="Search YouTube Music" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!hasKey} enterKeyHint="search" aria-label="Search YouTube Music" />

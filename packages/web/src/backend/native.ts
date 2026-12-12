@@ -62,3 +62,23 @@ const PlaybackPlugin = registerPlugin<PlaybackNative>('Playback');
 
 /** Only in the Android app (null in a browser). */
 export const nativePlayback: PlaybackNative | null = Capacitor.isNativePlatform() ? PlaybackPlugin : null;
+
+/** JS side of SpotifyPlugin.java: remote-controls the Spotify app and relays the sign-in redirect. */
+export interface SpotifyPlayerState { uri: string | null; paused: boolean; positionMs: number; durationMs: number }
+export interface SpotifyNative {
+  isInstalled(): Promise<{ installed: boolean }>;
+  openAuth(o: { url: string }): Promise<void>;
+  openStore(): Promise<void>;
+  connect(o: { clientId: string }): Promise<void>;
+  disconnect(): Promise<void>;
+  play(o: { uri: string }): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  seekTo(o: { ms: number }): Promise<void>;
+  addListener(event: 'playerState', cb: (s: SpotifyPlayerState) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'disconnected', cb: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'authRedirect', cb: (d: { url: string }) => void): Promise<PluginListenerHandle>;
+}
+const SpotifyPluginJs = registerPlugin<SpotifyNative>('Spotify');
+/** Only in the Android app (null in a browser). */
+export const nativeSpotify: SpotifyNative | null = Capacitor.isNativePlatform() ? SpotifyPluginJs : null;

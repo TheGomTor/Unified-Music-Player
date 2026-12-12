@@ -83,6 +83,8 @@ export class PlaybackEngine {
   private _state: EngineState = { status: 'idle', trackId: null, currentTime: 0, duration: null, bufferedEnd: 0, volume: 1, muted: false, error: null };
   /** Increments on every load so stale play() rejections are ignored. */
   private loadToken = 0;
+  private externals: ExternalPlayer[] = [];
+  /** The external player of the active track (when externalActive). */
   private external: ExternalPlayer | null = null;
   /** The active track is played by the external player. */
   private externalActive = false;
@@ -96,9 +98,15 @@ export class PlaybackEngine {
   get state(): EngineState { return this._state; }
   get preloadedTrackId(): string | null { return this.standbyTrackId; }
 
-  setExternalPlayer(p: ExternalPlayer | null) { this.external = p; }
-  /** Whether a track is played by the external player instead of our audio elements. */
-  isExternal(track: Track | null | undefined): boolean { return Boolean(track && this.external?.handles(track)); }
+  /** Players for tracks our <audio> elements can't play (YouTube's visible player, the Spotify app). */
+  addExternalPlayer(p: ExternalPlayer) { this.externals.push(p); }
+  /** @deprecated single-player form, kept for tests: replaces every external player. */
+  setExternalPlayer(p: ExternalPlayer | null) { this.externals = p ? [p] : []; }
+  private externalFor(track: Track | null | undefined): ExternalPlayer | null {
+    return (track && this.externals.find((p) => p.handles(track))) || null;
+  }
+  /** Whether a track is played by an external player instead of our audio elements. */
+  isExternal(track: Track | null | undefined): boolean { return this.externalFor(track) !== null; }
 
   on<K extends keyof Listener>(ev: K, cb: Listener[K]): () => void {
     this.listeners[ev].add(cb);
@@ -147,7 +155,10 @@ export class PlaybackEngine {
   load(track: Track, opts: { autoplay?: boolean; startAt?: number } = {}): void {
     const autoplay = opts.autoplay ?? true;
     const token = ++this.loadToken;
-    if (this.isExternal(track)) {
+    const ext = this.externalFor(track);
+    if (ext) {
+      if (this.externalActive && this.external !== ext) this.external?.stop();
+      this.external = ext;
       this.externalActive = true;
       this.clearSlot(this.active);
       this.activeTrack = track;
@@ -245,14 +256,14 @@ export class PlaybackEngine {
     this.standby.volume = vol;
     this.set({ volume: vol, muted: vol === 0 ? this._state.muted : false });
     this.active.muted = this._state.muted;
-    this.external?.setVolume(vol, this._state.muted);
+    for (const p of this.externals) p.setVolume(vol, this._state.muted);
   }
 
   setMuted(m: boolean): void {
     this.active.muted = m;
     this.standby.muted = m;
     this.set({ muted: m });
-    this.external?.setVolume(this._state.volume, m);
+    for (const p of this.externals) p.setVolume(this._state.volume, m);
   }
 
   /** Stop and unload everything (queue cleared / ended). */

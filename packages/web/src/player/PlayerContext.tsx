@@ -4,7 +4,8 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
-import { nativePlayback } from '../backend/native';
+import { nativePlayback, nativeSpotify } from '../backend/native';
+import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { isYouTubeTrack } from '@ump/core';
 import { KeepScreenOn } from './keepScreen';
 
@@ -20,7 +21,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const controller = new PlayerController(engine, window.localStorage);
     let vis: ReturnType<typeof createVisibility> | null = null;
     const youtube = new YouTubeExternalPlayer(() => vis?.hidden() ?? document.visibilityState === 'hidden');
-    engine.setExternalPlayer(youtube);
+    engine.addExternalPlayer(youtube);
+    // Spotify songs play in the Spotify app (Android app only).
+    if (nativeSpotify && backend.spotify) {
+      const sp = backend.spotify;
+      engine.addExternalPlayer(new SpotifyExternalPlayer(nativeSpotify, () => sp.getClientId()));
+    }
     vis = createVisibility((hidden) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden); });
     controller.setHidden(vis.hidden());
     return { controller, youtube };

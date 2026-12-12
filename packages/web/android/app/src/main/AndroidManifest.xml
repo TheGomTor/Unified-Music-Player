@@ -26,6 +26,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Spotify sign-in comes back here (SpotifyPlugin). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="unifiedplayer" android:host="spotify-callback" />
+            </intent-filter>
+
         </activity>
 
         <!-- Shows Android's per-file "allow modifying" prompt when editing song info. -->

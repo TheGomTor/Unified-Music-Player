@@ -19,6 +19,7 @@ import { PlaylistPage } from './pages/Playlist';
 import { QueuePage } from './pages/Queue';
 import { SettingsView } from './components/SettingsView';
 import { YouTubeView } from './youtube/YouTubeView';
+import { SpotifyView } from './spotify/SpotifyView';
 
 type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: Route) => boolean };
 
@@ -27,6 +28,7 @@ const TABS: Tab[] = [
   { key: 'search', label: 'Search', icon: 'search', to: href.search(), match: (r) => r.kind === 'search' },
   { key: 'library', label: 'Library', icon: 'library', to: href.library(), match: (r) => ['library', 'album', 'artist', 'playlist'].includes(r.kind) },
   ...(backend.youtube ? [{ key: 'youtube', label: 'YouTube', icon: 'youtube' as IconName, to: href.youtube(), match: (r: Route) => r.kind === 'youtube' }] : []),
+  ...(backend.spotify ? [{ key: 'spotify', label: 'Spotify', icon: 'spotify' as IconName, to: href.spotify(), match: (r: Route) => r.kind === 'spotify' }] : []),
 ];
 
 function Page({ route }: { route: Route }) {
@@ -41,6 +43,7 @@ function Page({ route }: { route: Route }) {
     case 'queue': return <QueuePage />;
     case 'settings': return <SettingsView />;
     case 'youtube': return <YouTubeView />;
+    case 'spotify': return <SpotifyView />;
   }
 }
 
