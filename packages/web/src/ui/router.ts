@@ -1,0 +1,61 @@
+import { useEffect, useState } from 'react';
+
+export type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'removed';
+
+export type Route =
+  | { kind: 'home' }
+  | { kind: 'search' }
+  | { kind: 'library'; tab: LibraryTab | null }
+  | { kind: 'album'; artist: string; album: string }
+  | { kind: 'artist'; name: string }
+  | { kind: 'playlist'; id: number }
+  | { kind: 'queue' }
+  | { kind: 'settings' }
+  | { kind: 'youtube' };
+
+const TABS: LibraryTab[] = ['playlists', 'albums', 'artists', 'songs', 'removed'];
+const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+export function parseHash(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, '').split('/');
+  switch (parts[0]) {
+    case 'search': return { kind: 'search' };
+    case 'library': return { kind: 'library', tab: TABS.includes(parts[1] as LibraryTab) ? (parts[1] as LibraryTab) : null };
+    case 'album': if (parts.length >= 3) return { kind: 'album', artist: dec(parts[1]), album: dec(parts.slice(2).join('/')) }; break;
+    case 'artist': if (parts[1]) return { kind: 'artist', name: dec(parts.slice(1).join('/')) }; break;
+    case 'playlist': if (/^\d+$/.test(parts[1] ?? '')) return { kind: 'playlist', id: Number(parts[1]) }; break;
+    case 'queue': return { kind: 'queue' };
+    case 'settings': return { kind: 'settings' };
+    case 'youtube': return { kind: 'youtube' };
+  }
+  return { kind: 'home' };
+}
+
+export const href = {
+  home: () => '#/',
+  search: () => '#/search',
+  library: (tab?: LibraryTab) => (tab ? `#/library/${tab}` : '#/library'),
+  album: (artist: string, album: string) => `#/album/${encodeURIComponent(artist)}/${encodeURIComponent(album)}`,
+  artist: (name: string) => `#/artist/${encodeURIComponent(name)}`,
+  playlist: (id: number) => `#/playlist/${id}`,
+  queue: () => '#/queue',
+  settings: () => '#/settings',
+  youtube: () => '#/youtube',
+};
+
+export function go(h: string) { if (location.hash !== h) location.hash = h; }
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parseHash(location.hash));
+  useEffect(() => {
+    const on = () => setRoute(parseHash(location.hash));
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return route;
+}
+
+/** Back within the app when there is history, otherwise to a sensible parent. */
+export function goBack(fallback = '#/') {
+  if (history.length > 1) history.back(); else go(fallback);
+}

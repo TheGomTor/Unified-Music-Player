@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { backend, type RemovedTrack } from '../backend';
 import { useAppData } from '../AppData';
+import { Icon } from '../ui/icons';
 import { PROVIDER_LABEL } from './common';
 
 /** Library › Removed: songs the user removed, which only come back when restored here. */
@@ -27,28 +28,28 @@ export function RemovedList({ onChanged }: { onChanged: (count: number) => void 
     finally { setBusy(false); }
   };
 
-  if (!items) return <div className="muted">Loading…</div>;
+  if (!items) return <div className="muted pad">Loading…</div>;
   return (
     <div className="removed">
-      <p className="muted small">Removed songs stay hidden from the library — rescans and syncs don't bring them back. Restore puts a song back in the library; add it to playlists again yourself.</p>
+      <p className="muted small">Removed songs stay hidden — rescans and syncs don't bring them back. Restoring puts a song back in your library; add it to playlists again yourself.</p>
       {items.length > 0 && (
-        <div className="actions-row">
-          <button className="btn" disabled={busy} onClick={() => { if (window.confirm(`Restore all ${items.length} removed songs?`)) restore('all', `${items.length} songs`); }}>↺ Restore all</button>
-          <span className="muted">{items.length} removed</span>
+        <div className="row-gap">
+          <button className="pill" disabled={busy} onClick={() => { if (window.confirm(`Restore all ${items.length} removed songs?`)) restore('all', `${items.length} songs`); }}><Icon name="restore" size={16} /> Restore all</button>
         </div>
       )}
       {items.length === 0 ? <div className="empty">No removed songs.</div> : (
-        <ul className="removed-list">
+        <div className="list">
           {items.map((t) => (
-            <li key={t.id}>
-              <div className="title-stack">
-                <span className="t-title">{t.title}</span>
-                <span className="t-artist">{t.artist} · {t.album} · {PROVIDER_LABEL[t.providerId] ?? t.providerId}{t.available ? '' : ' · no longer in its source'}</span>
-              </div>
-              <button className="btn small" disabled={busy} onClick={() => restore([t.id], `"${t.title}"`)}>↺ Restore</button>
-            </li>
+            <div key={t.id} className="link-row static">
+              <span className="pl-tile muted-tile" style={{ width: 48, height: 48 }}><Icon name={t.kind === 'local' ? 'phone' : 'cloud'} size={20} /></span>
+              <span className="trow-text">
+                <span className="trow-title">{t.title}</span>
+                <span className="trow-sub">{t.artist} · {t.album} · {PROVIDER_LABEL[t.providerId] ?? t.providerId}{t.available ? '' : ' · no longer in its source'}</span>
+              </span>
+              <button className="pill small" disabled={busy} onClick={() => restore([t.id], `"${t.title}"`)}><Icon name="restore" size={16} /> Restore</button>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );

@@ -1,0 +1,55 @@
+import type { SVGProps } from 'react';
+
+/** Small stroke icon set (24×24, currentColor). Filled shapes use fill="currentColor". */
+const paths = {
+  home: <path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6.5H9V21H4.5a1 1 0 0 1-1-1z" />,
+  search: <><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.2-4.2" /></>,
+  library: <><path d="M4.5 4v16M9.5 4v16" /><path d="m14 4.6 4.8 15" /></>,
+  youtube: <><rect x="2.5" y="5" width="19" height="14" rx="4" /><path d="m10 9 5 3-5 3z" fill="currentColor" /></>,
+  settings: <><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="15" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
+  play: <path d="M7.5 4.8v14.4a1 1 0 0 0 1.5.86l11.6-7.2a1 1 0 0 0 0-1.72L9 3.94a1 1 0 0 0-1.5.86z" fill="currentColor" stroke="none" />,
+  pause: <><rect x="6" y="4" width="4.2" height="16" rx="1.2" fill="currentColor" stroke="none" /><rect x="13.8" y="4" width="4.2" height="16" rx="1.2" fill="currentColor" stroke="none" /></>,
+  next: <><path d="M5 5.6v12.8a.8.8 0 0 0 1.2.68l9.6-6.4a.8.8 0 0 0 0-1.36L6.2 4.92A.8.8 0 0 0 5 5.6z" fill="currentColor" stroke="none" /><rect x="17" y="4.5" width="2.6" height="15" rx="1" fill="currentColor" stroke="none" /></>,
+  prev: <><path d="M19 5.6v12.8a.8.8 0 0 1-1.2.68L8.2 12.68a.8.8 0 0 1 0-1.36l9.6-6.4A.8.8 0 0 1 19 5.6z" fill="currentColor" stroke="none" /><rect x="4.4" y="4.5" width="2.6" height="15" rx="1" fill="currentColor" stroke="none" /></>,
+  shuffle: <><path d="M16 3.5h4.5V8M4 20 20.5 3.5M20.5 16v4.5H16M14.5 14.5l6 6M4 4l5 5" /></>,
+  repeat: <><path d="m17 2.5 3.5 3.5L17 9.5" /><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13" /><path d="M7 21.5 3.5 18 7 14.5" /><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13" /></>,
+  repeatOne: <><path d="m17 2.5 3.5 3.5L17 9.5" /><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13" /><path d="M7 21.5 3.5 18 7 14.5" /><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13" /><path d="M11 10.5h1.2v4" strokeWidth="1.8" /></>,
+  more: <><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" /></>,
+  plus: <path d="M12 5v14M5 12h14" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  chevronDown: <path d="m6 9 6 6 6-6" />,
+  chevronLeft: <path d="m15 18-6-6 6-6" />,
+  chevronRight: <path d="m9 18 6-6-6-6" />,
+  queue: <><path d="M3.5 6h12M3.5 11h12M3.5 16h7" /><circle cx="17" cy="17.5" r="2.5" /><path d="M19.5 17.5V8.5l2 .8" /></>,
+  playNext: <><path d="M3.5 6h12M3.5 11h8M3.5 16h8" /><path d="m15.5 12.5 5.5 3.5-5.5 3.5z" fill="currentColor" stroke="none" /></>,
+  listPlus: <><path d="M3.5 6h12M3.5 11h12M3.5 16h7" /><path d="M18 13v7M14.5 16.5h7" /></>,
+  trash: <><path d="M3.5 6.5h17M9 6.5V4.5h6v2M6 6.5l1 13.5a1 1 0 0 0 1 .9h8a1 1 0 0 0 1-.9l1-13.5" /></>,
+  restore: <><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" /><path d="M3.5 3.5v5h5" /></>,
+  grip: <>{[7, 12, 17].flatMap((y) => [9, 15].map((x) => <circle key={`${x}${y}`} cx={x} cy={y} r="1.4" fill="currentColor" stroke="none" />))}</>,
+  volume: <><path d="M11 5 6.5 9H3.5v6h3L11 19z" /><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6a8.5 8.5 0 0 1 0 12" /></>,
+  volumeLow: <><path d="M11 5 6.5 9H3.5v6h3L11 19z" /><path d="M15.5 9a4.5 4.5 0 0 1 0 6" /></>,
+  mute: <><path d="M11 5 6.5 9H3.5v6h3L11 19z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>,
+  disc: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2.5" /></>,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  note: <><path d="M9 18V5.5l11-2V16" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>,
+  phone: <><rect x="6" y="2.5" width="12" height="19" rx="3" /><path d="M11 18h2" /></>,
+  cloud: <path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 9.5a4.5 4.5 0 0 1 0 9z" />,
+  refresh: <><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1L20.5 8.5" /><path d="M20.5 3.5v5h-5" /></>,
+  edit: <><path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z" /></>,
+  arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
+  arrowDown: <path d="M12 5v14M6 13l6 6 6-6" />,
+  clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  expand: <path d="M15 3.5h5.5V9M9 20.5H3.5V15M20.5 3.5 14 10M3.5 20.5 10 14" />,
+} as const;
+
+export type IconName = keyof typeof paths;
+
+export function Icon({ name, size = 22, strokeWidth = 2, ...rest }: { name: IconName; size?: number; strokeWidth?: number } & SVGProps<SVGSVGElement>) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>
+      {paths[name]}
+    </svg>
+  );
+}

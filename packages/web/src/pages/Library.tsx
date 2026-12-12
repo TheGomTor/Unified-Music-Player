@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+import type { Track } from '@ump/core';
+import { backend, type SourceFilter } from '../backend';
+import { useAppData } from '../AppData';
+import { usePlayer } from '../player/PlayerContext';
+import { AlbumCard, LinkRow, PlaylistTile } from '../components/Cards';
+import { TrackList } from '../components/TrackList';
+import { RemovedList } from '../components/RemovedList';
+import { Artwork, useDebounced } from '../components/common';
+import { Icon } from '../ui/icons';
+import { go, href, type LibraryTab } from '../ui/router';
+import { PageHead, PlayRow, plural, useLoad } from './shared';
+
+const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', albums: 'Albums', artists: 'Artists', songs: 'Songs', removed: 'Removed' };
+const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
+function backendLocalLabel() { return backend.kind === 'device' ? 'On this phone' : 'Local files'; }
+
+export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
+  const { libraryVersion, refresh, startRefresh } = useAppData();
+  const tab: LibraryTab = routeTab ?? ((localStorage.getItem('ump.libtab') as LibraryTab) || 'albums');
+  const [source, setSource] = useState<SourceFilter>(() => (localStorage.getItem('ump.source') as SourceFilter) || 'all');
+  const [filter, setFilter] = useState('');
+  const q = useDebounced(filter.trim(), 200);
+  const [removedCount, setRemovedCount] = useState(0);
+  useEffect(() => { localStorage.setItem('ump.libtab', tab); setFilter(''); }, [tab]);
+  useEffect(() => { localStorage.setItem('ump.source', source); }, [source]);
+  useEffect(() => { backend.removedTracks().then((r) => setRemovedCount(r.tracks.length)).catch(() => {}); }, [libraryVersion]);
+  const tabs: LibraryTab[] = ['playlists', 'albums', 'artists', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
+
+  return (
+    <div className="page library">
+      <PageHead title="Library" actions={<>
+        <button className="icon-btn" onClick={startRefresh} disabled={refresh?.running} aria-label="Rescan library" title="Rescan library"><Icon name="refresh" className={refresh?.running ? 'spin' : ''} /></button>
+        <a className="icon-btn" href={href.settings()} aria-label="Settings"><Icon name="settings" /></a>
+      </>} />
+      <div className="chips tabs" role="tablist">
+        {tabs.map((t) => (
+          <a key={t} role="tab" aria-selected={tab === t} className={`chip${tab === t ? ' on' : ''}`} href={href.library(t)} onClick={(e) => { e.preventDefault(); history.replaceState(null, '', href.library(t)); dispatchEvent(new HashChangeEvent('hashchange')); }}>
+            {TAB_LABEL[t]}{t === 'removed' && <span className="count">{removedCount}</span>}
+          </a>
+        ))}
+      </div>
+      {tab !== 'playlists' && tab !== 'removed' && (
+        <div className="filter-row">
+          <div className="search-box small">
+            <Icon name="search" size={18} />
+            <input type="search" placeholder={`Filter ${TAB_LABEL[tab].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={`Filter ${TAB_LABEL[tab]}`} />
+          </div>
+          <select className="select" value={source} onChange={(e) => setSource(e.target.value as SourceFilter)} aria-label="Source">
+            {(['all', 'local', 'streaming'] as SourceFilter[]).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
+          </select>
+        </div>
+      )}
+      {refresh?.running && <div className="notice subtle"><Icon name="refresh" size={16} className="spin" /> Scanning{refresh.progress?.total ? ` ${refresh.progress.processed}/${refresh.progress.total}` : '…'}</div>}
+      {tab === 'playlists' && <Playlists />}
+      {tab === 'albums' && <Albums q={q} source={source} />}
+      {tab === 'artists' && <Artists q={q} source={source} />}
+      {tab === 'songs' && <Songs q={q} source={source} />}
+      {tab === 'removed' && <RemovedList onChanged={setRemovedCount} />}
+    </div>
+  );
+}
+
+function Playlists() {
+  const { playlists, reloadPlaylists, toast } = useAppData();
+  const create = async () => {
+    const name = window.prompt('Playlist name');
+    if (!name?.trim()) return;
+    const p = await backend.createPlaylist(name);
+    await reloadPlaylists();
+    toast(`Created ${p.name}`);
+    go(href.playlist(p.id));
+  };
+  return (
+    <div className="list">
+      <button className="link-row" onClick={create}>
+        <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="plus" size={26} /></span>
+        <span className="trow-text"><span className="trow-title">New playlist</span><span className="trow-sub">Mix songs from any source</span></span>
+      </button>
+      {playlists.map((p) => <LinkRow key={p.id} to={href.playlist(p.id)} art={<PlaylistTile name={p.name} size={56} />} title={p.name} sub={`Playlist · ${plural(p.trackCount, 'song')}`} />)}
+    </div>
+  );
+}
+
+const PAGE = 120;
+
+function Albums({ q, source }: { q: string; source: SourceFilter }) {
+  const { libraryVersion } = useAppData();
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [q, source]);
+  const { data, error } = useLoad((signal) => backend.albums({ q, source, limit }, signal), [q, source, limit, libraryVersion]);
+  if (error) return <div className="notice error">{error}</div>;
+  if (!data) return <div className="muted pad">Loading…</div>;
+  if (!data.total) return <div className="empty">{q ? `No albums match “${q}”.` : 'No albums yet.'}</div>;
+  return (
+    <>
+      <div className="grid">{data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}</div>
+      {data.total > data.albums.length && <div className="more"><button className="pill" onClick={() => setLimit((l) => l + PAGE)}>Show more</button></div>}
+    </>
+  );
+}
+
+function Artists({ q, source }: { q: string; source: SourceFilter }) {
+  const { libraryVersion } = useAppData();
+  const [limit, setLimit] = useState(200);
+  const { data, error } = useLoad((signal) => backend.artists({ q, source, limit }, signal), [q, source, limit, libraryVersion]);
+  if (error) return <div className="notice error">{error}</div>;
+  if (!data) return <div className="muted pad">Loading…</div>;
+  if (!data.total) return <div className="empty">{q ? `No artists match “${q}”.` : 'No artists yet.'}</div>;
+  return (
+    <div className="list">
+      {data.artists.map((a) => <LinkRow key={a.key} to={href.artist(a.name)} art={<Artwork track={a.cover} size={56} className="round" />} title={a.name} sub={`${plural(a.albumCount, 'album')} · ${plural(a.trackCount, 'song')}`} />)}
+      {data.total > data.artists.length && <div className="more"><button className="pill" onClick={() => setLimit((l) => l + 200)}>Show more</button></div>}
+    </div>
+  );
+}
+
+function Songs({ q, source }: { q: string; source: SourceFilter }) {
+  const player = usePlayer();
+  const { libraryVersion } = useAppData();
+  const [extra, setExtra] = useState<Track[]>([]);
+  useEffect(() => setExtra([]), [q, source, libraryVersion]);
+  const { data, error, loading } = useLoad((signal) => backend.tracks({ q, source, limit: 200 }, signal), [q, source, libraryVersion]);
+  if (error) return <div className="notice error">{error}</div>;
+  if (!data) return <div className="muted pad">Loading…</div>;
+  const tracks = [...data.tracks, ...extra];
+  return (
+    <>
+      <PlayRow tracks={tracks} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={<span className="muted small">{plural(data.total, 'song')}</span>} />
+      <TrackList items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)}
+        empty={q ? `No songs match “${q}”.` : 'No songs yet — rescan or add a source in Settings.'} />
+      {tracks.length < data.total && (
+        <div className="more"><button className="pill" disabled={loading} onClick={async () => {
+          const p = await backend.tracks({ q, source, limit: 200, offset: tracks.length });
+          setExtra((x) => [...x, ...p.tracks]);
+        }}>Show more ({data.total - tracks.length})</button></div>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,82 @@
+import type { ReactNode } from 'react';
+import type { AlbumSummary, ArtistSummary, PlaylistSummary, Track } from '@ump/core';
+import { Artwork } from './common';
+import { Icon } from '../ui/icons';
+import { href } from '../ui/router';
+
+/** Horizontal scrolling row with a heading ("Recently played", ...). */
+export function Shelf({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="shelf">
+      <div className="shelf-head"><h2>{title}</h2>{action}</div>
+      <div className="shelf-row">{children}</div>
+    </section>
+  );
+}
+
+export function AlbumCard({ a, showArtist = true }: { a: AlbumSummary; showArtist?: boolean }) {
+  return (
+    <a className="card" href={href.album(a.artist, a.album)}>
+      <Artwork track={a.cover} size="fill" />
+      <span className="card-title ellipsis">{a.album}</span>
+      <span className="card-sub ellipsis">{showArtist ? a.artist : [a.year, `${a.trackCount} song${a.trackCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+    </a>
+  );
+}
+
+export function ArtistCard({ a }: { a: ArtistSummary }) {
+  return (
+    <a className="card artist-card" href={href.artist(a.name)}>
+      <Artwork track={a.cover} size="fill" className="round" />
+      <span className="card-title ellipsis">{a.name}</span>
+      <span className="card-sub">Artist</span>
+    </a>
+  );
+}
+
+export function TrackCard({ t, onPlay }: { t: Track; onPlay: () => void }) {
+  return (
+    <button className="card" onClick={onPlay}>
+      <span className="card-art-wrap"><Artwork track={t} size="fill" /><span className="card-play"><Icon name="play" size={20} /></span></span>
+      <span className="card-title ellipsis">{t.title}</span>
+      <span className="card-sub ellipsis">{t.artist}</span>
+    </button>
+  );
+}
+
+/** Playlists get a colored tile derived from their name (no network needed). */
+export function playlistHue(name: string) {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+
+export function PlaylistTile({ name, size = 'fill' }: { name: string; size?: number | 'fill' }) {
+  const h = playlistHue(name);
+  return (
+    <span className="pl-tile" style={{ background: `linear-gradient(135deg, hsl(${h} 70% 55%), hsl(${(h + 50) % 360} 65% 35%))`, ...(size === 'fill' ? {} : { width: size, height: size }) }}>
+      <Icon name="note" size={size === 'fill' ? 34 : Math.round(size * 0.42)} />
+    </span>
+  );
+}
+
+export function PlaylistCard({ p }: { p: PlaylistSummary }) {
+  return (
+    <a className="card" href={href.playlist(p.id)}>
+      <PlaylistTile name={p.name} />
+      <span className="card-title ellipsis">{p.name}</span>
+      <span className="card-sub">{p.trackCount} song{p.trackCount === 1 ? '' : 's'}</span>
+    </a>
+  );
+}
+
+/** A list row linking somewhere (artist, playlist), with leading art. */
+export function LinkRow({ to, art, title, sub, trailing }: { to: string; art: ReactNode; title: string; sub?: string; trailing?: ReactNode }) {
+  return (
+    <a className="link-row" href={to}>
+      {art}
+      <span className="trow-text"><span className="trow-title">{title}</span>{sub && <span className="trow-sub">{sub}</span>}</span>
+      {trailing ?? <Icon name="chevronRight" size={18} className="muted" />}
+    </a>
+  );
+}
