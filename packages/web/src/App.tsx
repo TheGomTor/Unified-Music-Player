@@ -7,14 +7,16 @@ import { PlaylistView } from './components/PlaylistView';
 import { QueueView } from './components/QueueView';
 import { NowPlayingBar } from './components/NowPlayingBar';
 import { SettingsView } from './components/SettingsView';
+import { YouTubeView } from './youtube/YouTubeView';
 
-type Route = { kind: 'library' } | { kind: 'queue' } | { kind: 'settings' } | { kind: 'playlist'; id: number };
+type Route = { kind: 'library' } | { kind: 'queue' } | { kind: 'settings' } | { kind: 'youtube' } | { kind: 'playlist'; id: number };
 
 function parseHash(h: string): Route {
   const m = h.match(/^#\/playlist\/(\d+)/);
   if (m) return { kind: 'playlist', id: Number(m[1]) };
   if (h.startsWith('#/queue')) return { kind: 'queue' };
   if (h.startsWith('#/settings')) return { kind: 'settings' };
+  if (h.startsWith('#/youtube')) return { kind: 'youtube' };
   return { kind: 'library' };
 }
 
@@ -44,6 +46,7 @@ function Sidebar({ route, go }: { route: Route; go: (h: string) => void }) {
       <div className="brand">♪ Unified Player</div>
       <a href="#/library" className={route.kind === 'library' ? 'on' : ''}>📚 Library</a>
       <a href="#/queue" className={route.kind === 'queue' ? 'on' : ''}>☰ Queue</a>
+      {backend.youtube && <a href="#/youtube" className={route.kind === 'youtube' ? 'on' : ''}>▶ YouTube Music</a>}
       <a href="#/settings" className={route.kind === 'settings' ? 'on' : ''}>⚙ Settings</a>
 
       <div className="side-section">
@@ -85,6 +88,7 @@ function Shell() {
         {route.kind === 'library' && <LibraryView />}
         {route.kind === 'queue' && <QueueView />}
         {route.kind === 'settings' && <SettingsView />}
+        {route.kind === 'youtube' && <YouTubeView />}
         {route.kind === 'playlist' && <PlaylistView key={route.id} id={route.id} onDeleted={() => go('#/library')} />}
       </main>
       <NowPlayingBar onOpenQueue={() => go(route.kind === 'queue' ? '#/library' : '#/queue')} />

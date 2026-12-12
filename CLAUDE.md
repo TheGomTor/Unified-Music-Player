@@ -104,9 +104,14 @@ packages/
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
   Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number.
-- **Spotify (phase 2, not built):** DRM rules out playing Spotify audio in our engine. Plan: a provider that hands
-  playback to the Spotify app via the Android App Remote SDK (needs Premium, a Spotify client ID and the APK's
-  signing SHA-1 registered in the Spotify dashboard, which is why the release key must be stable).
+- **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): search via the
+  YouTube Data API v3 with the user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`,
+  never in IndexedDB or the repo), playback via YouTube's official IFrame player. Deliberately **separate from the
+  library and queue**: YouTube's terms forbid extracting audio and require embedded playback to be visible and to stop
+  in the background, so it can't join our audio engine or play behind the lock screen. The view pauses our player when a
+  video starts (and vice versa) and pauses the video on `visibilitychange` → hidden. Quota: search.list = 100 units of
+  10,000/day (~100 searches), so results are cached per query (30 entries) for the session. Requests carry
+  `X-Android-Package`/`X-Android-Cert` so a key restricted to this app (package + signing SHA-1) works.
 
 ## Environment variables
 See `.env.example`. Summary:

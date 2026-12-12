@@ -27,6 +27,17 @@ it plays the music stored on the phone (MediaStore), your Subsonic/Navidrome ser
 password kept in the Android Keystore) and the demo stream. Playback continues in the background with
 lock-screen and notification controls.
 
+It also has a **YouTube Music** page: search YouTube's music catalog and play songs in YouTube's official embedded
+player. That page is separate from your library and queue and stops when you leave the app, because YouTube's terms
+require it. Search needs your own free YouTube Data API key (about 100 searches a day):
+
+1. Go to the Google Cloud console (console.cloud.google.com), create a project, and under *APIs & Services › Library*
+   enable **YouTube Data API v3**.
+2. Under *APIs & Services › Credentials*, choose *Create credentials › API key*.
+3. Recommended: edit the key and restrict it to *YouTube Data API v3*, and under *Application restrictions* choose
+   *Android apps* with package `io.github.thegomtor.unifiedplayer` and your signing certificate's SHA-1.
+4. Paste the key into the app's ⚙ Settings › YouTube Music and tap *Save & test*.
+
 **Install:**
 1. Open the repo's **Actions › Android APK** workflow on the phone, pick the latest green run and download
    the `unified-player-apk` artifact (a zip containing the APK). Unzip it.
@@ -49,7 +60,9 @@ Deezer, and it doesn't pretend to. Here is why:
     which we can't feed into our audio engine, so there's no gapless handoff and no shared volume control. The Web
     API only returns 30-second previews, and many tracks no longer have one.
   - *Apple Music*: MusicKit JS requires an Apple Developer token (a paid developer account) plus a user subscription.
-  - *Tidal / Amazon / YouTube Music / Deezer*: no general-purpose public full-playback SDK for third-party web apps.
+  - *YouTube Music*: no playback API; the only allowed way is YouTube's visible embedded player, which must not play
+    in the background. The Android app does exactly that, on its own page, outside our queue (see above).
+  - *Tidal / Amazon / Deezer*: no general-purpose public full-playback SDK for third-party web apps.
 - **What integrating one would look like:** a provider whose `resolveStream` returns a "delegated playback" handle
   instead of a URL, plus a second engine on the client that drives the vendor SDK. Queue, library and playlists would
   work unchanged, because they only deal in global track ids. Its credentials would go in `.env` (placeholders in

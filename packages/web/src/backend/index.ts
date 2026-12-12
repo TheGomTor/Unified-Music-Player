@@ -6,6 +6,10 @@ import { isNativeApp, nativeMediaLibrary, nativeSecrets } from './native';
 
 export * from './types';
 
+/** Public identity of the release APK (not secrets): package name and signing certificate SHA-1. */
+export const ANDROID_PACKAGE = 'io.github.thegomtor.unifiedplayer';
+export const ANDROID_CERT_SHA1 = 'AB5D543B6AA4E5F784E42C2488644380642E1DD0';
+
 function createBackend(): Backend {
   // Inside the Android app there is no Node server: everything runs on the phone.
   // `?device` lets you preview the on-device backend in a desktop browser (demo stream only).
@@ -26,6 +30,8 @@ function createBackend(): Backend {
     localArtworkUrl: (albumId) => `/_ump_art_/${encodeURIComponent(albumId)}`,
     objectUrl: (data, mime) => URL.createObjectURL(new Blob([data as BlobPart], { type: mime })),
     revokeObjectUrl: (u) => URL.revokeObjectURL(u),
+    // Lets the user restrict their YouTube API key to this app (Google Cloud "Android apps" restriction).
+    youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
   // Pick up new/removed songs on every launch (like the server's SCAN_ON_START).
   backend.ready.then(() => backend.refreshAll()).catch(() => {});

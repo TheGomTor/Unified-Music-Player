@@ -4,6 +4,7 @@ import {
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
+import { YouTubeService } from './youtube';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
 export interface NativeAudioTrack {
@@ -51,6 +52,10 @@ export interface DeviceDeps {
   revokeObjectUrl?: (url: string) => void;
   fetch?: typeof fetch;
   now?: () => number;
+  /** Headers identifying the Android app to Google, for API keys restricted to it. */
+  youtubeHeaders?: Record<string, string>;
+  /** Test hook: point the YouTube client at a fake server. */
+  youtubeBaseUrl?: string;
 }
 
 const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1' };
@@ -114,8 +119,11 @@ export class DeviceBackend implements Backend {
   subscribe(cb: () => void): () => void { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
   private emit() { for (const l of this.listeners) { try { l(); } catch { /* listener error */ } } }
 
+  readonly youtube: YouTubeService;
+
   constructor(private deps: DeviceDeps) {
     this.ready = this.load();
+    this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
   }
 
   private now() { return (this.deps.now ?? Date.now)(); }
