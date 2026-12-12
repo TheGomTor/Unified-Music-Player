@@ -257,7 +257,7 @@ public class MediaLibraryPlugin extends Plugin {
             original.put("album", before[2]);
             JSObject result = new JSObject();
             result.put("original", original);
-            JSArray rows = query(MediaStore.Audio.Media._ID + " = ?", new String[] { id }).getJSONArray("tracks");
+            org.json.JSONArray rows = query(MediaStore.Audio.Media._ID + " = ?", new String[] { id }).getJSONArray("tracks");
             if (rows.length() > 0) result.put("track", rows.getJSONObject(0));
             return result;
         } finally {
