@@ -1,5 +1,7 @@
 package io.github.thegomtor.unifiedplayer;
 
+import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
@@ -30,5 +32,24 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         if (getBridge() != null) getBridge().triggerDocumentJSEvent("umphidden");
         super.onStop();
+    }
+
+    // Android 12+ enters picture-in-picture by itself (setAutoEnterEnabled); older versions do it here.
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && PlaybackPlugin.pipWanted) {
+            try {
+                enterPictureInPictureMode(PlaybackPlugin.pipParams(this));
+            } catch (IllegalStateException | IllegalArgumentException ignored) {
+                // Picture-in-picture turned off for this app: the song pauses like before.
+            }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, Configuration newConfig) {
+        super.onPictureInPictureModeChanged(inPip, newConfig);
+        if (getBridge() != null) getBridge().triggerDocumentJSEvent(inPip ? "umppipenter" : "umppipexit");
     }
 }

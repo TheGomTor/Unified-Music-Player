@@ -1,3 +1,4 @@
+import type { PluginListenerHandle } from '@capacitor/core';
 import { Capacitor, registerPlugin, type PermissionState } from '@capacitor/core';
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
 import type { SongTags } from '@ump/core';
@@ -52,6 +53,9 @@ interface PlaybackNative {
   openYouTube(o: { url: string }): Promise<{ opened: boolean }>;
   setKeepScreenOn(o: { on: boolean }): Promise<void>;
   setDimmed(o: { on: boolean }): Promise<void>;
+  /** auto: shrink to a floating window when minimised; playing: which button the window shows. */
+  setPip(o: { auto: boolean; playing: boolean }): Promise<void>;
+  addListener(event: 'pipAction', cb: (d: { action: 'previous' | 'play' | 'pause' | 'next' }) => void): Promise<PluginListenerHandle>;
 }
 
 const PlaybackPlugin = registerPlugin<PlaybackNative>('Playback');

@@ -1,6 +1,17 @@
 package io.github.thegomtor.unifiedplayer;
 
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.graphics.drawable.Icon;
+import android.os.Build;
+import android.util.Rational;
+import androidx.core.content.ContextCompat;
+import java.util.ArrayList;
+import java.util.List;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -64,6 +75,7 @@ public class PlaybackPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        if (pipReceiver != null) { try { getContext().unregisterReceiver(pipReceiver); } catch (IllegalArgumentException ignored) { } pipReceiver = null; }
         release();
         super.handleOnDestroy();
     }
@@ -145,5 +157,65 @@ public class PlaybackPlugin extends Plugin {
             if (w != null) change.apply(w);
             call.resolve();
         });
+    }
+
+    // ---- Picture-in-picture: YouTube songs keep playing in a small floating window when the app is
+    // minimised (YouTube allows it: the video stays visible). The page says when it's wanted (a YouTube
+    // song playing) and whether something plays (for the play/pause button on the window).
+
+    static final String PIP_ACTION = "io.github.thegomtor.unifiedplayer.PIP_ACTION";
+    /** Read by MainActivity.onUserLeaveHint on Android 8-11, which have no auto-enter. */
+    static volatile boolean pipWanted = false;
+    private static volatile boolean pipPlaying = false;
+    private BroadcastReceiver pipReceiver;
+
+    @Override
+    public void load() {
+        super.load();
+        pipReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                JSObject d = new JSObject();
+                d.put("action", intent.getStringExtra("action"));
+                notifyListeners("pipAction", d);
+            }
+        };
+        ContextCompat.registerReceiver(getContext(), pipReceiver, new IntentFilter(PIP_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    @PluginMethod
+    public void setPip(PluginCall call) {
+        pipWanted = Boolean.TRUE.equals(call.getBoolean("auto", false));
+        pipPlaying = Boolean.TRUE.equals(call.getBoolean("playing", false));
+        if (getActivity() == null) { call.resolve(); return; }
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().setPictureInPictureParams(pipParams(getActivity()));
+            } catch (IllegalStateException | IllegalArgumentException ignored) {
+                // Some phones turn picture-in-picture off; minimising then works as before.
+            }
+            call.resolve();
+        });
+    }
+
+    /** Square window (YouTube needs its player at least ~200x200) with previous / play-pause / next. */
+    static PictureInPictureParams pipParams(Context ctx) {
+        List<RemoteAction> actions = new ArrayList<>();
+        actions.add(pipAction(ctx, "previous", android.R.drawable.ic_media_previous, "Previous", 1));
+        actions.add(pipPlaying
+            ? pipAction(ctx, "pause", android.R.drawable.ic_media_pause, "Pause", 2)
+            : pipAction(ctx, "play", android.R.drawable.ic_media_play, "Play", 2));
+        actions.add(pipAction(ctx, "next", android.R.drawable.ic_media_next, "Next", 3));
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder()
+            .setAspectRatio(new Rational(1, 1))
+            .setActions(actions);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) b.setAutoEnterEnabled(pipWanted).setSeamlessResizeEnabled(false);
+        return b.build();
+    }
+
+    private static RemoteAction pipAction(Context ctx, String action, int icon, String title, int requestCode) {
+        Intent i = new Intent(PIP_ACTION).setPackage(ctx.getPackageName()).putExtra("action", action);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, requestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new RemoteAction(Icon.createWithResource("android", icon), title, title, pi);
     }
 }
