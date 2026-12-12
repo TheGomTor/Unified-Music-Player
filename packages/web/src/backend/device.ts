@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, SubsonicClient, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
@@ -130,6 +130,7 @@ export class DeviceBackend implements Backend {
   }
 
   private now() { return (this.deps.now ?? Date.now)(); }
+  private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
     const [entries, pls, sub, removed] = await Promise.all([
@@ -165,8 +166,11 @@ export class DeviceBackend implements Backend {
 
   async tracks(q: TracksQuery): Promise<TrackPage> {
     await this.ready;
-    return this.catalog.query({ q: q.q, source: q.source, providerId: q.provider, limit: q.limit, offset: q.offset });
+    return this.catalog.query({ q: q.q, source: q.source, providerId: q.provider, artist: q.artist, album: q.album, albumArtist: q.albumArtist, limit: q.limit, offset: q.offset });
   }
+
+  async albums(q: AlbumQuery = {}) { await this.ready; return summarizeAlbums(this.catalog.browseTracks(), q); }
+  async artists(q: ArtistQuery = {}) { await this.ready; return summarizeArtists(this.catalog.browseTracks(), q); }
 
   async providers() {
     await this.ready;
@@ -198,7 +202,7 @@ export class DeviceBackend implements Backend {
     this.emit();
     try {
       await this.sync('local', () => this.syncLocal());
-      await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords()));
+      await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords(), this.isoNow()));
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
       await this.persistCatalog();
     } finally {
@@ -234,7 +238,7 @@ export class DeviceBackend implements Backend {
       throw new Error('permission to read music was denied');
     }
     const rows = await lib.list();
-    const res = this.catalog.replaceProvider('local', rows.map(nativeToRecord));
+    const res = this.catalog.replaceProvider('local', rows.map(nativeToRecord), this.isoNow());
     this.status.local = { available: true, message: `${res.total} songs on this phone` };
     return res;
   }
@@ -252,7 +256,7 @@ export class DeviceBackend implements Backend {
       throw e;
     }
     this.status.subsonic = { available: true, message: `${records.length} songs on ${new URL(this.subsonic.cfg.url).host}` };
-    return this.catalog.replaceProvider('subsonic', records);
+    return this.catalog.replaceProvider('subsonic', records, this.isoNow());
   }
 
   // ---------- playlists ----------

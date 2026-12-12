@@ -1,5 +1,5 @@
 import type { Track, Playlist, PlaylistSummary, ProviderInfo } from '@ump/core';
-import type { Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
+import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -23,6 +23,16 @@ export class HttpBackend implements Backend {
 
   async tracks(o: TracksQuery, signal?: AbortSignal): Promise<TrackPage> {
     const r = await fetch(`${this.base}/api/tracks?${qs({ ...o })}`, { signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  async albums(o: AlbumQuery = {}, signal?: AbortSignal): Promise<AlbumPage> {
+    const r = await fetch(`${this.base}/api/albums?${qs({ ...o })}`, { signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  async artists(o: ArtistQuery = {}, signal?: AbortSignal): Promise<ArtistPage> {
+    const r = await fetch(`${this.base}/api/artists?${qs({ ...o })}`, { signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   }

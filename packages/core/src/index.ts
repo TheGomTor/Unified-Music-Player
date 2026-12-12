@@ -8,3 +8,4 @@ export * from './subsonic';
 export * from './catalog';
 export * from './playlist-store';
 export * from './youtube';
+export * from './browse';

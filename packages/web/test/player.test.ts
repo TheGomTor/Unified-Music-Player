@@ -242,6 +242,26 @@ describe('PlayerController', () => {
     expect(e2.preloadedTrackId).toBe('local:L3');
   });
 
+  it('records recently played songs (deduped, newest first, persisted, pruned on removal)', async () => {
+    const mem = new Map<string, string>();
+    const storage: StorageLike = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
+    const p1 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    expect(p1.getSnapshot().history).toEqual([]);
+    p1.playTracks([tr('L1'), tr('S2'), tr('L1')]);
+    await flush();
+    p1.next(); await flush();
+    p1.next(); await flush();
+    expect(p1.getSnapshot().history.map((t) => t.id)).toEqual(['local:L1', 'mock:S2']);
+
+    const p2 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    expect(p2.getSnapshot().history.map((t) => t.id)).toEqual(['local:L1', 'mock:S2']); // restored, nothing re-recorded
+    p2.removeTracks(['mock:S2']);
+    expect(p2.getSnapshot().history.map((t) => t.id)).toEqual(['local:L1']);
+    p2.clearHistory();
+    expect(p2.getSnapshot().history).toEqual([]);
+    expect(mem.get('ump.history.v1')).toBe('[]');
+  });
+
   it('survives corrupt persisted state', () => {
     const storage: StorageLike = { getItem: () => '{not json', setItem: () => {} };
     expect(() => new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage)).not.toThrow();

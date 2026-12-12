@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CatalogStore, PlaylistStore, DEMO_CATALOG, type CatalogInput } from '@ump/core';
+import { CatalogStore, PlaylistStore, DEMO_CATALOG, summarizeAlbums, summarizeArtists, type CatalogInput } from '@ump/core';
 import { openDatabase } from '../src/db';
 import { LibraryRepository } from '../src/library/repository';
 import { scanLibrary } from '../src/library/scanner';
@@ -57,6 +57,18 @@ describe('CatalogStore ⇔ SQLite repository parity', () => {
     expect(store.stats()).toEqual(repo.stats());
   });
 
+  it.each([[{ albumArtist: 'aurora lane' }], [{ albumArtist: 'AURORA LANE', album: 'night drive' }]])('album-artist filter %j matches', (q) => {
+    expect(ids(store.query({ ...q, limit: 1000 }))).toEqual(ids(repo.query({ ...q, limit: 1000 })));
+    expect(repo.query(q).total).toBeGreaterThan(0);
+  });
+
+  it('summarizes the same albums and artists', () => {
+    const strip = <T extends { addedAt?: unknown }>(x: T[]) => x.map(({ addedAt: _a, ...r }) => r);
+    expect(strip(summarizeAlbums(store.browseTracks()).albums)).toEqual(strip(summarizeAlbums(repo.browseTracks()).albums));
+    expect(summarizeArtists(store.browseTracks())).toEqual(summarizeArtists(repo.browseTracks()));
+    expect(repo.browseTracks().every((t) => typeof t.addedAt === 'string')).toBe(true);
+  });
+
   it('hides removed songs the same way', () => {
     const hide = ['mock:demo-1-1', 'subsonic:s2', ids(repo.query({ source: 'local', limit: 1 }))[0]];
     repo.removeTracks(hide);
@@ -87,6 +99,15 @@ describe('CatalogStore ⇔ SQLite repository parity', () => {
 });
 
 describe('CatalogStore sync', () => {
+  it('keeps addedAt across syncs', () => {
+    const s = new CatalogStore();
+    const rec = { providerId: 'x', sourceId: '1', kind: 'streaming' as const, title: 'T', artist: 'A', album: 'B', durationSec: 1 };
+    s.replaceProvider('x', [rec], '2024-01-01T00:00:00.000Z');
+    s.replaceProvider('x', [rec, { ...rec, sourceId: '2' }], '2025-01-01T00:00:00.000Z');
+    expect(s.browseTracks().map((t) => [t.sourceId, t.addedAt])).toEqual([['1', '2024-01-01T00:00:00.000Z'], ['2', '2025-01-01T00:00:00.000Z']]);
+    expect(s.query().tracks[0]).not.toHaveProperty('addedAt');
+  });
+
   it('reports added/updated/removed and survives JSON round-trips', () => {
     const s = new CatalogStore();
     const mk = (id: string, title = id): CatalogInput => ({ providerId: 'p', sourceId: id, kind: 'local', title, artist: 'a', album: 'b', durationSec: 1 });
