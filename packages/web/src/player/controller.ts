@@ -36,6 +36,8 @@ export class PlayerController {
   private notice: string | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   private history: Track[] = [];
+  /** App in the background / screen off: YouTube songs can't play then, so they're skipped. */
+  private hidden = false;
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
@@ -69,6 +71,7 @@ export class PlayerController {
   private apply(action: QueueAction, opts: { autoplay?: boolean; forceReload?: boolean } = {}) {
     const before = currentItem(this.queue);
     this.queue = queueReducer(this.queue, action);
+    if (this.hidden) this.skipExternal(action.type === 'previous' ? 'previous' : 'next');
     const after = currentItem(this.queue);
 
     if (!after) {
@@ -76,9 +79,50 @@ export class PlayerController {
     } else if (before?.uid !== after.uid || opts.forceReload) {
       this.engine.load(after.track, { autoplay: opts.autoplay ?? true });
     }
-    this.engine.preload(this.queue.ended ? null : peekNext(this.queue)?.track ?? null);
+    this.engine.preload(this.nextPlayable());
     this.persist();
     this.publish();
+  }
+
+  /** While hidden, move past songs only the (visible) external player can play. */
+  private skipExternal(dir: 'next' | 'previous') {
+    for (let guard = this.queue.order.length; guard > 0; guard--) {
+      const cur = currentItem(this.queue);
+      if (!cur || !this.engine.isExternal(cur.track) || this.queue.ended) return;
+      const more = dir === 'next' ? hasNext(this.queue) : hasPrevious(this.queue);
+      if (!more) return;
+      this.queue = queueReducer(this.queue, { type: dir });
+    }
+  }
+
+  /**
+   * Tell the player whether the app is visible. Going to the background while a YouTube song plays
+   * pauses it (YouTube only plays visibly) and moves on to the next song our engine can play.
+   */
+  setHidden(hidden: boolean) {
+    if (this.hidden === hidden) return;
+    this.hidden = hidden;
+    const cur = currentItem(this.queue);
+    if (!hidden || !cur || !this.engine.isExternal(cur.track)) { if (cur) this.engine.preload(this.nextPlayable()); return; }
+    const wasPlaying = this.engine.state.status === 'playing' || this.engine.state.status === 'loading';
+    this.engine.pause();
+    if (!wasPlaying) return;
+    const uid = cur.uid;
+    this.apply({ type: 'next' });
+    if (currentItem(this.queue)?.uid === uid || this.engine.isExternal(currentItem(this.queue)?.track)) this.engine.pause();
+  }
+
+  /** The next track to preload: while hidden, YouTube songs will be skipped, so look past them. */
+  private nextPlayable(): Track | null {
+    if (this.queue.ended) return null;
+    if (!this.hidden) return peekNext(this.queue)?.track ?? null;
+    let q = this.queue;
+    for (let guard = q.order.length; guard > 0; guard--) {
+      const n = peekNext(q)?.track;
+      if (!n || !this.engine.isExternal(n)) return n ?? null;
+      q = queueReducer(q, { type: 'next', auto: true });
+    }
+    return null;
   }
 
   private onEnded() {

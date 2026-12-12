@@ -73,7 +73,8 @@ packages/
   `provider.refresh()`. "All / Local / Streaming" filters and search are single indexed queries.
 - **The browser only ever plays `/api/tracks/:id/stream`.** The server resolves the provider and streams
   a file, an in-memory buffer or a proxied upstream response, always with Range support. Provider URLs
-  and tokens never reach the client, and the engine never branches on source type.
+  and tokens never reach the client, and the engine never branches on source type (except YouTube songs, which it hands
+  to YouTube's visible player; see YouTube Music below).
 - **Queue logic is a pure reducer in `core`.** It is exhaustively unit-tested; the controller is thin glue.
 - **Gapless:** the controller preloads `peekNext()` on the standby element and swaps on `ended`. This is
   near-gapless (no network or decoder start-up gap), not sample-accurate: true sample-accurate gapless
@@ -97,6 +98,10 @@ packages/
   consent on 11+ (shown by `WriteConsentActivity` via Capacitor's `startActivityForResult`), `RecoverableSecurityException` on 10, `WRITE_EXTERNAL_STORAGE` on 8–9. The tags a file had before its
   **first** edit are kept (`tag_originals` table, schema v3 / `tagOriginals.v1` in IndexedDB) for "Reset to original".
   Input is cleaned by core `cleanSongTags` (title required).
+- **Liked songs and albums** (all sources, one list): core `LikesStore`; server tables `liked_tracks` + `liked_albums`
+  (schema v5) via `likes.ts`, device `likes.v1` in IndexedDB. Songs keep a title/artist snapshot; albums are keyed like
+  browse albums. Removing a song drops its like. UI: hearts in Now Playing, song menus, album pages and YouTube results;
+  Library › Liked and `#/liked`.
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -139,13 +144,20 @@ packages/
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
   Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number.
-- **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): search via the
-  YouTube Data API v3 with the user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`,
-  never in IndexedDB or the repo), playback via YouTube's official IFrame player. Deliberately **separate from the
-  library and queue**: YouTube's terms forbid extracting audio and require embedded playback to be visible and to stop
-  in the background, so it can't join our audio engine or play behind the lock screen. The view pauses our player when a
-  video starts (and vice versa) and pauses the video on `visibilitychange` → hidden. Quota: search.list = 100 units of
-  10,000/day (~100 searches), so results are cached per query (30 entries) for the session. Requests carry
+- **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
+  (albums are playlists: search.list type=playlist, then playlistItems + videos.list) via the YouTube Data API v3 with the
+  user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`, never in IndexedDB or the repo).
+  YouTube songs are ordinary tracks (`youtube:<videoId>`, `core youtubeToTrack`): they go in the queue and in playlists
+  next to any other source. Liking one, liking its album or adding it to a playlist saves it to the library
+  (`Backend.saveTracks`, device only, catalog provider `youtube`; it then shows in Songs/Albums/Artists and search).
+  **Playback:** YouTube's terms forbid extracting audio and require visible playback that stops in the background, so the
+  engine hands these tracks to an `ExternalPlayer` (`youtube/externalPlayer.ts`, the official IFrame player) instead of
+  `<audio>`. The iframe lives in one fixed `.yt-host` that follows the `.np-video` stage in Now Playing (moving an iframe
+  reloads it); a YouTube song that wants to play opens Now Playing, and closing it pauses the video. In the background
+  (`visibilitychange`, plus `umphidden`/`umpvisible` document events from `MainActivity.onStop/onStart`, since Capacitor
+  doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
+  past them. YouTube songs are never preloaded. Quota: search.list = 100 units of 10,000/day (~100 searches), so results
+  are cached per kind/query/page (30 entries) for the session. Requests carry
   `X-Android-Package`/`X-Android-Cert` so a key restricted to this app (package + signing SHA-1) works.
 
 ## Environment variables
@@ -172,7 +184,8 @@ See `.env.example`. Summary:
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
 `POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
-`GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]`. Track ids contain `:`, so URL-encode them.
+`GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
+`GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/albums` (`{album, artist, liked}`). Track ids contain `:`, so URL-encode them.
 
 ## Tests
 - `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).

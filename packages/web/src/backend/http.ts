@@ -1,4 +1,4 @@
-import type { ArtStatus, Track, Playlist, PlaylistSummary, ProviderInfo, SongTags } from '@ump/core';
+import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState } from '@ump/core';
 import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -46,6 +46,10 @@ export class HttpBackend implements Backend {
   appendToPlaylist(id: number, trackIds: string[]) { return req<Playlist>('POST', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   deletePlaylist(id: number) { return req<void>('DELETE', `${this.base}/api/playlists/${id}`); }
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
+  likes() { return req<LikesState>('GET', `${this.base}/api/likes`); }
+  setTracksLiked(trackIds: string[], liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/tracks`, { trackIds, liked }); }
+  setAlbumLiked(album: string, artist: string, liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/albums`, { album, artist, liked }); }
+  likedSongs() { return req<{ entries: PlaylistEntry[] }>('GET', `${this.base}/api/likes/songs`); }
   removedTracks() { return req<{ tracks: RemovedTrack[] }>('GET', `${this.base}/api/library/removed`); }
   restoreTracks(trackIds: string[] | 'all') {
     return req<{ restored: number }>('POST', `${this.base}/api/library/restore`, trackIds === 'all' ? { all: true } : { trackIds });
@@ -60,5 +64,8 @@ export class HttpBackend implements Backend {
     fetchNow: async () => { await req('POST', `${this.base}/api/artwork/fetch?wait=false`); },
   };
   streamUrl(t: Track) { return `${this.base}/api/tracks/${encodeURIComponent(t.id)}/stream`; }
-  artworkUrl(t: Track, size = 300) { return t.hasArtwork ? `${this.base}/api/tracks/${encodeURIComponent(t.id)}/artwork?size=${size}` : null; }
+  artworkUrl(t: Track, size = 300) {
+    if (t.providerId === 'youtube') return youtubeThumbnail(t.sourceId);
+    return t.hasArtwork ? `${this.base}/api/tracks/${encodeURIComponent(t.id)}/artwork?size=${size}` : null;
+  }
 }

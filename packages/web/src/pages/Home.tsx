@@ -43,6 +43,7 @@ export function Home() {
         <div className="quick-row">
           <button className="pill accent" onClick={shuffleAll}><Icon name="shuffle" size={18} /> Shuffle all</button>
           <a className="pill" href={href.library('songs')}><Icon name="note" size={18} /> {stats ? `${stats.total} songs` : 'Songs'}</a>
+          <a className="pill" href={href.liked()}><Icon name="heartFill" size={18} /> Liked</a>
           <a className="pill" href={href.search()}><Icon name="search" size={18} /> Search</a>
         </div>
       )}

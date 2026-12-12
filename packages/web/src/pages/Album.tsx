@@ -4,6 +4,7 @@ import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { TrackList } from '../components/TrackList';
 import { Artwork } from '../components/common';
+import { AlbumLikeButton } from '../components/Like';
 import { href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural, useLoad } from './shared';
 
@@ -34,7 +35,7 @@ export function AlbumPage({ artist, album }: { artist: string; album: string }) 
         </div>
       </div>
       {error && <div className="notice error">{error}</div>}
-      <PlayRow tracks={tracks} title={album} subtitle={artist} />
+      <PlayRow tracks={tracks} title={album} subtitle={artist} extra={<AlbumLikeButton album={album} artist={artist} />} />
       {data && <TrackList variant="album" items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)} empty="This album has no songs in your library anymore." />}
     </div>
   );

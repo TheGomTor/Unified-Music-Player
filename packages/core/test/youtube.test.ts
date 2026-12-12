@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { YouTubeClient, YouTubeError, parseIsoDuration, decodeHtmlEntities } from '../src/youtube';
+import { YouTubeClient, YouTubeError, parseIsoDuration, decodeHtmlEntities, songFromVideo, youtubeToTrack, isYouTubeTrack, youtubeThumbnail } from '../src/youtube';
 
 type Call = { url: URL; headers: Record<string, string> };
 
@@ -85,5 +85,56 @@ describe('YouTubeClient', () => {
 
   it('requires a key', () => {
     expect(() => new YouTubeClient({ apiKey: '  ' })).toThrow(/required/);
+  });
+});
+
+describe('YouTube albums and library songs', () => {
+  it('searches albums (playlists) and strips the "Album - " prefix', async () => {
+    const { f, calls } = fakeFetch(() => ({ body: { nextPageToken: 'P2', items: [
+      { id: { playlistId: 'OLAK1' }, snippet: { title: 'Album - Blue &amp; Gold', channelTitle: 'Singer - Topic', thumbnails: { high: { url: 'h.jpg' } } } },
+      { id: {}, snippet: { title: 'broken' } },
+    ] } }));
+    const page = await new YouTubeClient({ apiKey: 'K' }, f).searchAlbums('blue');
+    expect(page).toEqual({ nextPageToken: 'P2', items: [{ playlistId: 'OLAK1', title: 'Blue & Gold', artist: 'Singer', channelTitle: 'Singer - Topic', thumbnailUrl: 'h.jpg' }] });
+    expect(calls[0].url.searchParams.get('type')).toBe('playlist');
+    expect(await new YouTubeClient({ apiKey: 'K' }, f).searchAlbums('  ')).toEqual({ items: [], nextPageToken: null });
+  });
+
+  it('lists album songs in order, skipping deleted and non-embeddable videos', async () => {
+    const { f, calls } = fakeFetch((u) => {
+      if (u.pathname.endsWith('/playlistItems')) {
+        const second = u.searchParams.get('pageToken') === 'T2';
+        return { body: second
+          ? { items: [{ snippet: { title: 'Three', videoOwnerChannelTitle: 'Singer - Topic', resourceId: { videoId: 'v3' } } }] }
+          : { nextPageToken: 'T2', items: [
+            { snippet: { title: 'One', videoOwnerChannelTitle: 'Singer - Topic', resourceId: { videoId: 'v1' }, thumbnails: { medium: { url: 'm1' } } } },
+            { snippet: { title: 'Deleted video', resourceId: { videoId: 'gone' } } },
+            { snippet: { title: 'Two', videoOwnerChannelTitle: 'Singer - Topic', resourceId: { videoId: 'v2' } } },
+          ] } };
+      }
+      return { body: { items: [
+        { id: 'v1', contentDetails: { duration: 'PT3M' }, status: { embeddable: true } },
+        { id: 'v2', contentDetails: { duration: 'PT2M' }, status: { embeddable: false } },
+        { id: 'v3', contentDetails: { duration: 'PT1M' }, status: { embeddable: true } },
+      ] } };
+    });
+    const songs = await new YouTubeClient({ apiKey: 'K' }, f).albumSongs('OLAK1');
+    expect(songs.map((s) => [s.videoId, s.title, s.artist, s.durationSec])).toEqual([['v1', 'One', 'Singer', 180], ['v3', 'Three', 'Singer', 60]]);
+    expect(calls.filter((c) => c.url.pathname.endsWith('/videos'))[0].url.searchParams.get('id')).toBe('v1,v2,v3');
+  });
+
+  it('turns music video titles into song title and artist', () => {
+    expect(songFromVideo('Hello', 'Adele - Topic')).toEqual({ title: 'Hello', artist: 'Adele' });
+    expect(songFromVideo('Adele - Hello (Official Music Video)', 'AdeleVEVO')).toEqual({ title: 'Hello', artist: 'Adele' });
+    expect(songFromVideo('Cool song [Lyrics]', 'Some Channel')).toEqual({ title: 'Cool song', artist: 'Some Channel' });
+  });
+
+  it('converts videos to library songs', () => {
+    const v = { videoId: 'v1', title: 'One', artist: 'Singer', channelTitle: 'Singer - Topic', durationSec: 180, thumbnailUrl: null, publishedAt: '2019-05-01T00:00:00Z' };
+    const single = youtubeToTrack(v);
+    expect(single).toMatchObject({ id: 'youtube:v1', providerId: 'youtube', sourceId: 'v1', kind: 'streaming', title: 'One', artist: 'Singer', album: 'One', albumArtist: 'Singer', year: 2019, hasArtwork: true, format: 'youtube' });
+    expect(isYouTubeTrack(single)).toBe(true);
+    expect(youtubeToTrack(v, { title: 'Blue', artist: 'Singer', trackNo: 4 })).toMatchObject({ album: 'Blue', albumArtist: 'Singer', trackNo: 4 });
+    expect(youtubeThumbnail('a b')).toBe('https://i.ytimg.com/vi/a%20b/mqdefault.jpg');
   });
 });

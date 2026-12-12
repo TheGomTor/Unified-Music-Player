@@ -34,6 +34,28 @@ export interface EngineState {
   error: string | null;
 }
 
+/** Callbacks an external player reports through. */
+export interface ExternalEvents {
+  state(patch: Partial<Pick<EngineState, 'status' | 'currentTime' | 'duration' | 'error'>>): void;
+  ended(): void;
+  error(message: string): void;
+}
+
+/**
+ * A player for tracks our <audio> elements must not play (YouTube: its own visible IFrame player).
+ * The engine hands such tracks over and mirrors the player's state, so the queue, controls and
+ * auto-advance work the same for every source.
+ */
+export interface ExternalPlayer {
+  handles(track: Track): boolean;
+  load(track: Track, opts: { autoplay: boolean; startAt?: number }, events: ExternalEvents): void;
+  play(): void;
+  pause(): void;
+  seek(sec: number): void;
+  stop(): void;
+  setVolume(volume: number, muted: boolean): void;
+}
+
 type Listener = {
   state: (s: EngineState) => void;
   ended: (trackId: string) => void;
@@ -50,6 +72,7 @@ type Listener = {
  *
  * Every track — local file, demo stream or Subsonic — is just a URL to our server's
  * Range-capable `/api/tracks/:id/stream` endpoint, so the engine never branches on source.
+ * The one exception is tracks an ExternalPlayer handles (YouTube), which it hands over.
  */
 export class PlaybackEngine {
   private active: AudioLike;
@@ -60,6 +83,9 @@ export class PlaybackEngine {
   private _state: EngineState = { status: 'idle', trackId: null, currentTime: 0, duration: null, bufferedEnd: 0, volume: 1, muted: false, error: null };
   /** Increments on every load so stale play() rejections are ignored. */
   private loadToken = 0;
+  private external: ExternalPlayer | null = null;
+  /** The active track is played by the external player. */
+  private externalActive = false;
 
   constructor(createAudio: () => AudioLike, private urlFor: (t: Track) => string = (t) => `/api/tracks/${encodeURIComponent(t.id)}/stream`) {
     this.active = createAudio();
@@ -69,6 +95,10 @@ export class PlaybackEngine {
 
   get state(): EngineState { return this._state; }
   get preloadedTrackId(): string | null { return this.standbyTrackId; }
+
+  setExternalPlayer(p: ExternalPlayer | null) { this.external = p; }
+  /** Whether a track is played by the external player instead of our audio elements. */
+  isExternal(track: Track | null | undefined): boolean { return Boolean(track && this.external?.handles(track)); }
 
   on<K extends keyof Listener>(ev: K, cb: Listener[K]): () => void {
     this.listeners[ev].add(cb);
@@ -85,7 +115,7 @@ export class PlaybackEngine {
   }
 
   private attach(a: AudioLike) {
-    const isActive = () => a === this.active && this.activeTrack !== null;
+    const isActive = () => a === this.active && this.activeTrack !== null && !this.externalActive;
     const sync = () => {
       if (!isActive()) return;
       const d = a.duration;
@@ -117,6 +147,16 @@ export class PlaybackEngine {
   load(track: Track, opts: { autoplay?: boolean; startAt?: number } = {}): void {
     const autoplay = opts.autoplay ?? true;
     const token = ++this.loadToken;
+    if (this.isExternal(track)) {
+      this.externalActive = true;
+      this.clearSlot(this.active);
+      this.activeTrack = track;
+      this.set({ status: autoplay ? 'loading' : 'paused', trackId: track.id, currentTime: opts.startAt ?? 0, duration: track.durationSec, bufferedEnd: 0, error: null });
+      this.external!.setVolume(this._state.volume, this._state.muted);
+      this.external!.load(track, { autoplay, startAt: opts.startAt }, this.externalEvents(token, track.id));
+      return;
+    }
+    if (this.externalActive) { this.externalActive = false; this.external?.stop(); }
     const old = this.active;
     const reuse = this.standbyTrackId === track.id;
     if (reuse) {
@@ -142,8 +182,18 @@ export class PlaybackEngine {
     if (autoplay) this.playActive(token);
   }
 
-  /** Preload the next track on the standby element (null clears it). */
+  private externalEvents(token: number, trackId: string): ExternalEvents {
+    const live = () => token === this.loadToken && this.externalActive;
+    return {
+      state: (patch) => { if (live()) this.set(patch.status && patch.status !== 'error' ? { error: null, ...patch } : patch); },
+      ended: () => { if (live()) this.emit('ended', trackId); },
+      error: (message) => { if (live()) { this.set({ status: 'error', error: message }); this.emit('error', trackId, message); } },
+    };
+  }
+
+  /** Preload the next track on the standby element (null clears it). External tracks aren't preloaded. */
   preload(track: Track | null): void {
+    if (this.isExternal(track)) track = null;
     if (!track) { this.clearSlot(this.standby); this.standbyTrackId = null; return; }
     if (this.standbyTrackId === track.id) return;
     this.standbyTrackId = track.id;
@@ -169,19 +219,23 @@ export class PlaybackEngine {
 
   play(): void {
     if (!this.activeTrack) return;
+    if (this.externalActive) { this.external!.play(); return; }
     if (this._state.status === 'error') { this.load(this.activeTrack, { startAt: this.active.currentTime }); return; }
     this.playActive(this.loadToken);
   }
 
-  pause(): void { this.active.pause(); }
+  pause(): void { if (this.externalActive) this.external!.pause(); else this.active.pause(); }
 
-  toggle(): void { if (this.active.paused) this.play(); else this.pause(); }
+  toggle(): void {
+    const playing = this.externalActive ? this._state.status === 'playing' || this._state.status === 'loading' : !this.active.paused;
+    if (playing) this.pause(); else this.play();
+  }
 
   seek(sec: number): void {
     if (!this.activeTrack) return;
     const d = this._state.duration;
     const t = Math.max(0, d ? Math.min(sec, Math.max(0, d - 0.05)) : sec);
-    this.active.currentTime = t;
+    if (this.externalActive) this.external!.seek(t); else this.active.currentTime = t;
     this.set({ currentTime: t });
   }
 
@@ -191,17 +245,20 @@ export class PlaybackEngine {
     this.standby.volume = vol;
     this.set({ volume: vol, muted: vol === 0 ? this._state.muted : false });
     this.active.muted = this._state.muted;
+    this.external?.setVolume(vol, this._state.muted);
   }
 
   setMuted(m: boolean): void {
     this.active.muted = m;
     this.standby.muted = m;
     this.set({ muted: m });
+    this.external?.setVolume(this._state.volume, m);
   }
 
   /** Stop and unload everything (queue cleared / ended). */
   stop(): void {
     this.loadToken++;
+    if (this.externalActive) { this.externalActive = false; this.external?.stop(); }
     this.clearSlot(this.active);
     this.clearSlot(this.standby);
     this.standbyTrackId = null;
@@ -211,8 +268,8 @@ export class PlaybackEngine {
 
   /** Stop at the end of the queue but keep the last track loaded (rewound). */
   finish(): void {
-    this.active.pause();
-    this.active.currentTime = 0;
+    if (this.externalActive) { this.external!.pause(); this.external!.seek(0); }
+    else { this.active.pause(); this.active.currentTime = 0; }
     this.set({ status: 'paused', currentTime: 0 });
   }
 }

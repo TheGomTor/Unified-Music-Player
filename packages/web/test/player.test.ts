@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Track } from '@ump/core';
-import { PlaybackEngine, describeMediaError } from '../src/player/engine';
+import { PlaybackEngine, describeMediaError, type ExternalPlayer, type ExternalEvents } from '../src/player/engine';
 import { PlayerController, type StorageLike } from '../src/player/controller';
 import { FakeAudio } from './fake-audio';
 
@@ -265,5 +265,100 @@ describe('PlayerController', () => {
   it('survives corrupt persisted state', () => {
     const storage: StorageLike = { getItem: () => '{not json', setItem: () => {} };
     expect(() => new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage)).not.toThrow();
+  });
+});
+
+/** Stands in for the YouTube IFrame player. */
+class FakeExternal implements ExternalPlayer {
+  log: string[] = [];
+  events: ExternalEvents | null = null;
+  track: Track | null = null;
+  hidden = false;
+  handles(t: Track) { return t.providerId === 'youtube'; }
+  load(t: Track, o: { autoplay: boolean }, ev: ExternalEvents) {
+    this.track = t; this.events = ev; this.log.push(`load ${t.id} ${o.autoplay}`);
+    if (o.autoplay && !this.hidden) ev.state({ status: 'playing' }); else ev.state({ status: 'paused' });
+  }
+  play() { this.log.push('play'); if (!this.hidden) this.events?.state({ status: 'playing' }); }
+  pause() { this.log.push('pause'); this.events?.state({ status: 'paused' }); }
+  seek(s: number) { this.log.push(`seek ${s}`); }
+  stop() { this.log.push('stop'); this.events = null; }
+  setVolume() { /* not tracked */ }
+}
+
+describe('YouTube songs in the queue (external player)', () => {
+  let ext: FakeExternal;
+  beforeEach(() => { ext = new FakeExternal(); engine.setExternalPlayer(ext); });
+  const yt = (id: string) => tr(id, 'youtube');
+
+  it('hands YouTube songs to the external player and auto-advances between sources', async () => {
+    player.playTracks([tr('L1'), yt('Y1'), tr('L2')]);
+    await flush();
+    expect(engine.preloadedTrackId).toBeNull(); // YouTube songs are never preloaded into <audio>
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('youtube:Y1');
+    expect(ext.log).toEqual(['load youtube:Y1 true']);
+    expect(active()).toBeNull(); // our audio is stopped
+    expect(engine.state.status).toBe('playing');
+    expect(engine.preloadedTrackId).toBe('local:L2');
+
+    player.toggle();
+    expect(ext.log.at(-1)).toBe('pause');
+    player.seek(30);
+    expect(ext.log.at(-1)).toBe('seek 30');
+    player.toggle();
+    expect(ext.log.at(-1)).toBe('play');
+
+    ext.events!.ended();
+    await flush();
+    expect(ext.log.at(-1)).toBe('stop');
+    expect(player.getSnapshot().current!.id).toBe('local:L2');
+    expect(active()!.src).toBe('/s/local:L2');
+  });
+
+  it('skips a YouTube song that fails, like any broken track', async () => {
+    player.playTracks([yt('Y1'), tr('L1')]);
+    ext.events!.error('This video was removed');
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    expect(player.getSnapshot().notice).toMatch(/removed/);
+  });
+
+  it('in the background, skips YouTube songs so local songs keep playing', async () => {
+    player.playTracks([yt('Y1'), tr('L1'), yt('Y2'), yt('Y3'), tr('L2')]);
+    expect(engine.state.status).toBe('playing');
+    ext.hidden = true;
+    player.setHidden(true);
+    await flush();
+    expect(ext.log).toContain('pause');
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    expect(engine.preloadedTrackId).toBe('local:L2'); // looks past Y2 and Y3
+
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L2');
+    expect(ext.log.filter((l) => l.startsWith('load'))).toEqual(['load youtube:Y1 true']);
+
+    // Back in the app, YouTube songs play again.
+    player.setHidden(false);
+    ext.hidden = false;
+    player.jump(player.getSnapshot().queue.items[2].uid);
+    expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
+  });
+
+  it('a paused YouTube song stays put in the background; nothing left to play stops there', async () => {
+    player.playTracks([yt('Y1'), tr('L1')]);
+    player.pause();
+    player.setHidden(true);
+    expect(player.getSnapshot().current!.id).toBe('youtube:Y1');
+    player.setHidden(false);
+
+    const p2 = new PlayerController(engine, null, 1);
+    p2.playTracks([yt('Y1'), yt('Y2')]);
+    ext.hidden = true;
+    p2.setHidden(true);
+    expect(p2.getSnapshot().current!.id).toBe('youtube:Y2');
+    expect(p2.getSnapshot().engine.status).toBe('paused');
   });
 });

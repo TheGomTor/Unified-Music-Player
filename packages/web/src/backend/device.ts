@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail,
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -71,7 +71,7 @@ export interface DeviceDeps {
   artMinIntervalMs?: number;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1' };
 type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
 const UNKNOWN_ARTIST = /^<unknown>$/i;
@@ -131,6 +131,7 @@ export class DeviceBackend implements Backend {
   private removed = new Map<string, RemovedSnapshot>();
   /** Tags each edited phone song's file had before its first edit, for "Reset to original". */
   private tagOriginals = new Map<string, SongTags>();
+  private likesStore = new LikesStore();
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
 
@@ -154,13 +155,15 @@ export class DeviceBackend implements Backend {
   private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
-    const [entries, pls, sub, removed, tagOriginals] = await Promise.all([
+    const [entries, pls, sub, removed, tagOriginals, likes] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
       this.deps.kv.get<RemovedSnapshot[]>(K.removed),
       this.deps.kv.get<[string, SongTags][]>(K.tagOriginals),
+      this.deps.kv.get<LikesState>(K.likes),
     ]);
+    this.likesStore = new LikesStore(likes);
     this.tagOriginals = new Map(tagOriginals ?? []);
     this.catalog = new CatalogStore(entries ?? []);
     await this.art.load();
@@ -304,6 +307,57 @@ export class DeviceBackend implements Backend {
   appendToPlaylist(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.append(id, trackIds)); }
   async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
 
+  // ---------- liked songs/albums and saved YouTube songs ----------
+
+  private persistLikes() { return this.deps.kv.set(K.likes, this.likesStore.toJSON()); }
+
+  async likes() { await this.ready; return this.likesStore.toJSON(); }
+
+  async setTracksLiked(trackIds: string[], liked: boolean) {
+    await this.ready;
+    const tracks = liked ? trackIds.map((id) => this.catalog.get(id)).filter((t): t is CatalogEntry => t !== null)
+      : trackIds.map((id) => ({ id, title: '', artist: '', album: '' }));
+    if (this.likesStore.setTracks(tracks, liked, this.isoNow())) { await this.persistLikes(); this.emit(); }
+    return this.likesStore.toJSON();
+  }
+
+  async setAlbumLiked(album: string, artist: string, liked: boolean) {
+    await this.ready;
+    this.likesStore.setAlbum(album, artist, liked, this.isoNow());
+    await this.persistLikes();
+    this.emit();
+    return this.likesStore.toJSON();
+  }
+
+  async likedSongs() {
+    await this.ready;
+    const liked = this.likesStore.toJSON().tracks;
+    const found = this.catalog.getMany(liked.map((l) => l.trackId));
+    return {
+      entries: liked.map((l, position): PlaylistEntry => {
+        const track = found.get(l.trackId) ?? null;
+        return track ? { position, trackId: l.trackId, track } : { position, trackId: l.trackId, track: null, missing: { title: l.title, artist: l.artist } };
+      }),
+    };
+  }
+
+  /** YouTube songs join the library when saved (liked, put in a playlist, album liked). */
+  async saveTracks(tracks: Track[]) {
+    await this.ready;
+    const yt = tracks.filter(isYouTubeTrack);
+    if (!yt.length) return;
+    const now = this.isoNow();
+    let unhidden = false;
+    for (const t of yt) {
+      const { id: _id, ...rest } = t;
+      this.catalog.upsert({ ...rest, artworkRef: t.sourceId, hasArtwork: true }, now);
+      if (this.removed.delete(t.id)) unhidden = true; // saving it again is a manual re-add
+    }
+    if (unhidden) { this.catalog.setHidden(this.removed.keys()); await this.persistRemoved(); }
+    await this.persistCatalog();
+    this.emit();
+  }
+
   // ---------- removed songs ----------
 
   async removeTracks(trackIds: string[]) {
@@ -319,7 +373,8 @@ export class DeviceBackend implements Backend {
     if (!done.length) return { removed: 0, playlistEntries: 0 };
     this.catalog.setHidden(this.removed.keys());
     const playlistEntries = this.playlistStore.removeTracks(done);
-    await Promise.all([this.persistRemoved(), playlistEntries ? this.persistPlaylists() : null]);
+    const likes = this.likesStore.forget(done);
+    await Promise.all([this.persistRemoved(), playlistEntries ? this.persistPlaylists() : null, likes ? this.persistLikes() : null]);
     this.emit();
     return { removed: done.length, playlistEntries };
   }
@@ -428,6 +483,7 @@ export class DeviceBackend implements Backend {
   }
 
   artworkUrl(t: Track, size = 300): string | null {
+    if (isYouTubeTrack(t)) return youtubeThumbnail(t.sourceId);
     if (!t.hasArtwork) return null;
     const e = this.catalog.get(t.id);
     const ref = e?.artworkRef;

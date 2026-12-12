@@ -1,0 +1,55 @@
+import { albumKey } from './browse';
+
+/** A liked song: global id plus a snapshot so it still shows when its source is offline or removed. */
+export interface LikedTrack { trackId: string; title: string; artist: string; album: string; likedAt: string }
+/** A liked album, keyed like browse albums (album artist + album, case/accent-insensitive). */
+export interface LikedAlbum { key: string; album: string; artist: string; likedAt: string }
+export interface LikesState { tracks: LikedTrack[]; albums: LikedAlbum[] }
+
+/**
+ * The "Liked" lists shared by every source (local, streaming, YouTube). Pure: the backends persist
+ * `toJSON()`. Newest likes first.
+ */
+export class LikesStore {
+  private tracks = new Map<string, LikedTrack>();
+  private albums = new Map<string, LikedAlbum>();
+
+  constructor(state?: Partial<LikesState> | null) {
+    for (const t of state?.tracks ?? []) if (t?.trackId) this.tracks.set(t.trackId, t);
+    for (const a of state?.albums ?? []) if (a?.key) this.albums.set(a.key, a);
+  }
+
+  static albumKey(album: string, artist: string) { return albumKey(artist, album); }
+
+  setTracks(tracks: { id: string; title: string; artist: string; album: string }[], liked: boolean, now = new Date().toISOString()): number {
+    let n = 0;
+    for (const t of tracks) {
+      if (liked && !this.tracks.has(t.id)) { this.tracks.set(t.id, { trackId: t.id, title: t.title, artist: t.artist, album: t.album, likedAt: now }); n++; }
+      else if (!liked && this.tracks.delete(t.id)) n++;
+    }
+    return n;
+  }
+
+  setAlbum(album: string, artist: string, liked: boolean, now = new Date().toISOString()): LikedAlbum | null {
+    const key = albumKey(artist, album);
+    if (!liked) { this.albums.delete(key); return null; }
+    const a = this.albums.get(key) ?? { key, album, artist, likedAt: now };
+    this.albums.set(key, a);
+    return a;
+  }
+
+  /** Drop likes of songs removed from the library. */
+  forget(trackIds: Iterable<string>): number {
+    let n = 0;
+    for (const id of trackIds) if (this.tracks.delete(id)) n++;
+    return n;
+  }
+
+  hasTrack(id: string) { return this.tracks.has(id); }
+  hasAlbum(album: string, artist: string) { return this.albums.has(albumKey(artist, album)); }
+
+  toJSON(): LikesState {
+    const newest = <T extends { likedAt: string }>(a: T, b: T) => b.likedAt.localeCompare(a.likedAt);
+    return { tracks: [...this.tracks.values()].sort(newest), albums: [...this.albums.values()].sort(newest) };
+  }
+}

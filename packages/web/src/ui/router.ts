@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export type LibraryTab = 'playlists' | 'albums' | 'artists' | 'songs' | 'removed';
+export type LibraryTab = 'playlists' | 'liked' | 'albums' | 'artists' | 'songs' | 'removed';
 
 export type Route =
   | { kind: 'home' }
@@ -9,11 +9,12 @@ export type Route =
   | { kind: 'album'; artist: string; album: string }
   | { kind: 'artist'; name: string }
   | { kind: 'playlist'; id: number }
+  | { kind: 'liked' }
   | { kind: 'queue' }
   | { kind: 'settings' }
   | { kind: 'youtube' };
 
-const TABS: LibraryTab[] = ['playlists', 'albums', 'artists', 'songs', 'removed'];
+const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'songs', 'removed'];
 const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 export function parseHash(hash: string): Route {
@@ -24,6 +25,7 @@ export function parseHash(hash: string): Route {
     case 'album': if (parts.length >= 3) return { kind: 'album', artist: dec(parts[1]), album: dec(parts.slice(2).join('/')) }; break;
     case 'artist': if (parts[1]) return { kind: 'artist', name: dec(parts.slice(1).join('/')) }; break;
     case 'playlist': if (/^\d+$/.test(parts[1] ?? '')) return { kind: 'playlist', id: Number(parts[1]) }; break;
+    case 'liked': return { kind: 'liked' };
     case 'queue': return { kind: 'queue' };
     case 'settings': return { kind: 'settings' };
     case 'youtube': return { kind: 'youtube' };
@@ -38,6 +40,7 @@ export const href = {
   album: (artist: string, album: string) => `#/album/${encodeURIComponent(artist)}/${encodeURIComponent(album)}`,
   artist: (name: string) => `#/artist/${encodeURIComponent(name)}`,
   playlist: (id: number) => `#/playlist/${id}`,
+  liked: () => '#/liked',
   queue: () => '#/queue',
   settings: () => '#/settings',
   youtube: () => '#/youtube',

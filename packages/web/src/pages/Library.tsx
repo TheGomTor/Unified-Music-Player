@@ -10,8 +10,9 @@ import { Artwork, useDebounced } from '../components/common';
 import { Icon } from '../ui/icons';
 import { go, href, type LibraryTab } from '../ui/router';
 import { PageHead, PlayRow, plural, useLoad } from './shared';
+import { LikedTab } from './Liked';
 
-const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', albums: 'Albums', artists: 'Artists', songs: 'Songs', removed: 'Removed' };
+const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
 function backendLocalLabel() { return backend.kind === 'device' ? 'On this phone' : 'Local files'; }
 
@@ -25,7 +26,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
   useEffect(() => { localStorage.setItem('ump.libtab', tab); setFilter(''); }, [tab]);
   useEffect(() => { localStorage.setItem('ump.source', source); }, [source]);
   useEffect(() => { backend.removedTracks().then((r) => setRemovedCount(r.tracks.length)).catch(() => {}); }, [libraryVersion]);
-  const tabs: LibraryTab[] = ['playlists', 'albums', 'artists', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
+  const tabs: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
 
   return (
     <div className="page library">
@@ -40,7 +41,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
           </a>
         ))}
       </div>
-      {tab !== 'playlists' && tab !== 'removed' && (
+      {tab !== 'playlists' && tab !== 'removed' && tab !== 'liked' && (
         <div className="filter-row">
           <div className="search-box small">
             <Icon name="search" size={18} />
@@ -53,6 +54,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
       )}
       {refresh?.running && <div className="notice subtle"><Icon name="refresh" size={16} className="spin" /> Scanning{refresh.progress?.total ? ` ${refresh.progress.processed}/${refresh.progress.total}` : '…'}</div>}
       {tab === 'playlists' && <Playlists />}
+      {tab === 'liked' && <LikedTab />}
       {tab === 'albums' && <Albums q={q} source={source} />}
       {tab === 'artists' && <Artists q={q} source={source} />}
       {tab === 'songs' && <Songs q={q} source={source} />}

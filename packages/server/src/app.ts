@@ -8,6 +8,7 @@ import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
 import { LibraryService } from './library/service';
 import { PlaylistRepository } from './playlists';
+import { LikesRepository } from './likes';
 import { ProviderRegistry } from './providers/registry';
 import { LocalFileProvider } from './providers/local';
 import { MockStreamingProvider } from './providers/mock';
@@ -25,6 +26,7 @@ export interface AppContext {
   providers: ProviderRegistry;
   service: LibraryService;
   art: ArtService;
+  likes?: LikesRepository;
 }
 
 /** Wire providers from config. Credentials are read here and never leave the server. */
@@ -52,7 +54,7 @@ export function createContext(
   const service = new LibraryService(library, providers);
   // After scans and syncs settle, look for covers of songs that still have none.
   service.onIdle = () => { art.run().catch(() => {}); };
-  return { db, library, providers, playlists: new PlaylistRepository(db, library), service, art };
+  return { db, library, providers, playlists: new PlaylistRepository(db, library), likes: new LikesRepository(db, library), service, art };
 }
 
 const idsBody = (body: unknown): string[] => {
@@ -65,6 +67,7 @@ const idsBody = (body: unknown): string[] => {
 export async function buildApp(config: Config, ctx: AppContext = createContext(config), opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false });
   const { library, playlists, providers, service, art } = ctx;
+  const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const code = err instanceof ProviderError ? err.statusCode : err.statusCode ?? 500;
@@ -100,7 +103,17 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     const ids = idsBody(req.body);
     const removed = library.removeTracks(ids);
     const playlistEntries = playlists.removeTracks(removed);
+    likes.forget(removed);
     return { removed: removed.length, playlistEntries };
+  });
+  // Liked songs and albums (every source).
+  app.get('/api/likes', async () => likes.list());
+  app.get('/api/likes/songs', async () => likes.songs());
+  app.put('/api/likes/tracks', async (req) => likes.setTracks(idsBody(req.body), (req.body as { liked?: unknown }).liked !== false));
+  app.put('/api/likes/albums', async (req, reply) => {
+    const b = (req.body ?? {}) as { album?: unknown; artist?: unknown; liked?: unknown };
+    if (typeof b.album !== 'string' || typeof b.artist !== 'string') return reply.code(400).send({ error: 'album and artist are required' });
+    return likes.setAlbum(b.album, b.artist, b.liked !== false);
   });
   app.get('/api/library/removed', async () => ({ tracks: library.listRemoved() }));
   app.post('/api/library/restore', async (req) => {

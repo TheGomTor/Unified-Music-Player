@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { backend } from './backend';
 import { AppDataProvider, useAppData } from './AppData';
-import { PlayerProvider, usePlayer, usePlayerState } from './player/PlayerContext';
+import { PlayerProvider, usePlayer, usePlayerState, useYouTubePlayer } from './player/PlayerContext';
 import { TrackMenuProvider } from './ui/TrackMenu';
 import { useApplyTheme, useArtColor } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
 import { href, useRoute, type Route } from './ui/router';
+import { LikedSongsPage } from './pages/Liked';
 import { MiniPlayer, NowPlaying, PlayerBar } from './components/Player';
 import { PlaylistTile } from './components/Cards';
 import { Home } from './pages/Home';
@@ -35,6 +36,7 @@ function Page({ route }: { route: Route }) {
     case 'album': return <AlbumPage key={`${route.artist}/${route.album}`} artist={route.artist} album={route.album} />;
     case 'artist': return <ArtistPage key={route.name} name={route.name} />;
     case 'playlist': return <PlaylistPage key={route.id} id={route.id} />;
+    case 'liked': return <LikedSongsPage />;
     case 'queue': return <QueuePage />;
     case 'settings': return <SettingsView />;
     case 'youtube': return <YouTubeView />;
@@ -106,6 +108,9 @@ function Shell() {
   const main = useRef<HTMLElement>(null);
   useApplyTheme(useArtColor(current));
   useKeyboardShortcuts(() => setNpOpen(true));
+  // A YouTube song can only play visibly: open Now Playing when one wants to start.
+  const youtube = useYouTubePlayer();
+  useEffect(() => youtube.onNeedStage(() => setNpOpen(true)), [youtube]);
   // New page: start at the top (but keep position when only the library tab changes).
   const pageKey = route.kind === 'library' ? 'library' : JSON.stringify(route);
   useEffect(() => { main.current?.scrollTo({ top: 0 }); }, [pageKey]);

@@ -267,6 +267,54 @@ describe('removing songs from the library', () => {
   });
 });
 
+describe('liked songs and albums', () => {
+  let a: FastifyInstance;
+  const call = async (method: string, url: string, payload?: object) => {
+    const r = await a.inject({ method: method as any, url, payload });
+    return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+  beforeAll(async () => {
+    const config = loadConfig({ MUSIC_DIR: fixtureLibrary(), DB_PATH: ':memory:', WEB_DIST: '' });
+    const db = openDatabase(':memory:');
+    const lib = new LibraryRepository(db);
+    const providers = new ProviderRegistry().register(new LocalFileProvider(config.musicDir, lib)).register(new MockStreamingProvider());
+    a = await buildApp(config, createContext(config, db, { providers }));
+    await call('POST', '/api/library/refresh');
+  });
+  afterAll(() => a.close());
+
+  it('likes songs from every source, lists them, and drops likes of removed songs', async () => {
+    const local = (await call('GET', '/api/tracks?source=local&limit=5')).body.tracks[0];
+    const stream = (await call('GET', '/api/tracks?source=streaming&limit=5')).body.tracks[0];
+    expect((await call('GET', '/api/likes')).body).toEqual({ tracks: [], albums: [] });
+
+    let r = await call('PUT', '/api/likes/tracks', { trackIds: [local.id, 'youtube:notInLibrary'], liked: true });
+    r = await call('PUT', '/api/likes/tracks', { trackIds: [stream.id, local.id] });
+    expect(r.body.tracks.map((t: any) => t.trackId).sort()).toEqual([local.id, stream.id].sort());
+    expect(r.body.tracks[0]).toMatchObject({ title: expect.any(String), artist: expect.any(String), likedAt: expect.any(String) });
+
+    const songs = (await call('GET', '/api/likes/songs')).body.entries;
+    expect(songs.map((e: any) => e.track?.id).sort()).toEqual([local.id, stream.id].sort());
+
+    await call('POST', '/api/library/remove', { trackIds: [stream.id] });
+    expect((await call('GET', '/api/likes')).body.tracks.map((t: any) => t.trackId)).toEqual([local.id]);
+    await call('POST', '/api/library/restore', { all: true });
+
+    expect((await call('PUT', '/api/likes/tracks', { trackIds: [local.id], liked: false })).body.tracks).toEqual([]);
+  });
+
+  it('likes albums case- and accent-insensitively', async () => {
+    let r = await call('PUT', '/api/likes/albums', { album: 'Café', artist: 'Björk', liked: true });
+    expect(r.body.albums).toEqual([{ key: expect.any(String), album: 'Café', artist: 'Björk', likedAt: expect.any(String) }]);
+    r = await call('PUT', '/api/likes/albums', { album: 'CAFE', artist: 'bjork' });
+    expect(r.body.albums).toHaveLength(1);
+    r = await call('PUT', '/api/likes/albums', { album: 'cafe', artist: 'BJORK', liked: false });
+    expect(r.body.albums).toEqual([]);
+    expect((await call('PUT', '/api/likes/albums', { album: 1 })).status).toBe(400);
+    expect((await call('PUT', '/api/likes/tracks', { trackIds: 'x' })).status).toBe(400);
+  });
+});
+
 describe('editing a local song\'s tags', () => {
   let a: FastifyInstance;
   const call = async (method: string, url: string, payload?: object) => {

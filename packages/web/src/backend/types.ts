@@ -1,7 +1,7 @@
-import type { ArtStatus, SongTags, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { SongTags, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
+export type { SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -11,6 +11,10 @@ export interface YouTubeSource {
   removeKey(): Promise<void>;
   /** Results are cached per query/page for the session to save quota. */
   search(query: string, pageToken?: string | null): Promise<YouTubeSearchPage>;
+  /** Album search (YouTube Music albums are playlists). Same quota cost as a song search. */
+  searchAlbums(query: string, pageToken?: string | null): Promise<YouTubeAlbumPage>;
+  /** An album's songs as playable tracks (cached per album for the session). */
+  albumTracks(album: YouTubeAlbum): Promise<Track[]>;
 }
 
 export interface RefreshResult { providerId: string; added: number; updated: number; removed: number; total: number; errors: string[]; durationMs: number }
@@ -56,6 +60,18 @@ export interface Backend {
   editTags(trackId: string, tags: SongTags): Promise<Track>;
   /** Write the original tags back into the file. Returns the updated song. */
   resetTags(trackId: string): Promise<Track>;
+  /** Liked songs and albums from every source. */
+  likes(): Promise<LikesState>;
+  /** Like/unlike songs. Songs must be in the library (see saveTracks for YouTube songs). */
+  setTracksLiked(trackIds: string[], liked: boolean): Promise<LikesState>;
+  setAlbumLiked(album: string, artist: string, liked: boolean): Promise<LikesState>;
+  /** Liked songs resolved like playlist entries (null track = source unavailable). */
+  likedSongs(): Promise<{ entries: PlaylistEntry[] }>;
+  /**
+   * Add songs that aren't from a synced source (YouTube) to the library, so they can be liked,
+   * put in playlists, browsed and searched. Re-adds them if they were removed. On-device only.
+   */
+  saveTracks?(tracks: Track[]): Promise<void>;
   /** URL the <audio> element plays. Synchronous so gapless preload never waits. */
   streamUrl(track: Track): string;
   artworkUrl(track: Track, size?: number): string | null;
