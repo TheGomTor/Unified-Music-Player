@@ -89,6 +89,14 @@ packages/
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
   IndexedDB + `CatalogStore.setHidden()`. Only Library › Removed › Restore un-hides it; playlists aren't refilled.
   A song whose id changes (e.g. a local file that moves) comes back as a new song.
+- **Editing song info (local songs only):** title/artist/album are written **into the music file** (so other apps see
+  them), never kept as an app-side override. Server: `library/tags.ts` (node-taglib-sharp; MP3, FLAC, Ogg Vorbis/Opus,
+  M4A, WAV, where WAV's INFO chunk is folded into ID3), then the file is re-read into `tracks`. Android: `TagEditor.java`
+  (jaudiotagger; no Opus) edits a copy in the cache dir and writes it back over the file; if that write fails, the
+  untouched copy is written back. Before that, `MediaLibraryPlugin.writeTags` gets write access: `createWriteRequest`
+  consent on 11+, `RecoverableSecurityException` on 10, `WRITE_EXTERNAL_STORAGE` on 8–9. The tags a file had before its
+  **first** edit are kept (`tag_originals` table, schema v3 / `tagOriginals.v1` in IndexedDB) for "Reset to original".
+  Input is cleaned by core `cleanSongTags` (title required).
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
   track in the queue has failed. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
   never wipes the local index.
@@ -147,7 +155,8 @@ See `.env.example`. Summary:
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
-`POST /api/library/restore` (`{trackIds}` or `{all: true}`). Track ids contain `:`, so URL-encode them.
+`POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
+`GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original). Track ids contain `:`, so URL-encode them.
 
 ## Tests
 - `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).

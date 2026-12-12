@@ -1,6 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags,
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -30,6 +31,11 @@ export type PermissionResult = 'granted' | 'denied' | 'prompt';
 export interface MediaLibrary {
   permission(request: boolean): Promise<PermissionResult>;
   list(): Promise<NativeAudioTrack[]>;
+  /**
+   * Write title/artist/album into a phone song's file (Android asks the user to allow it).
+   * Returns the tags the file had before and the song's refreshed MediaStore row.
+   */
+  writeTags?(id: string, tags: SongTags): Promise<{ original: SongTags; track?: NativeAudioTrack | null }>;
 }
 
 export interface SecretStore {
@@ -58,7 +64,7 @@ export interface DeviceDeps {
   youtubeBaseUrl?: string;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1' };
 type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
 const UNKNOWN_ARTIST = /^<unknown>$/i;
@@ -116,6 +122,8 @@ export class DeviceBackend implements Backend {
   private demoUrls = new Map<string, string>();
   /** Songs the user removed (newest last), with a snapshot so they're listed even if their source drops them. */
   private removed = new Map<string, RemovedSnapshot>();
+  /** Tags each edited phone song's file had before its first edit, for "Reset to original". */
+  private tagOriginals = new Map<string, SongTags>();
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
 
@@ -133,12 +141,14 @@ export class DeviceBackend implements Backend {
   private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
-    const [entries, pls, sub, removed] = await Promise.all([
+    const [entries, pls, sub, removed, tagOriginals] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
       this.deps.kv.get<RemovedSnapshot[]>(K.removed),
+      this.deps.kv.get<[string, SongTags][]>(K.tagOriginals),
     ]);
+    this.tagOriginals = new Map(tagOriginals ?? []);
     this.catalog = new CatalogStore(entries ?? []);
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
@@ -318,6 +328,55 @@ export class DeviceBackend implements Backend {
   }
 
   private persistRemoved() { return this.deps.kv.set(K.removed, [...this.removed.values()]); }
+
+  // ---------- editing phone songs' tags ----------
+
+  private editableEntry(trackId: string): CatalogEntry {
+    const e = this.catalog.get(trackId);
+    if (!e) throw new Error('Song not found');
+    if (e.providerId !== 'local' || !this.deps.mediaLibrary?.writeTags) throw new Error('Only songs stored on this phone can be edited');
+    if (!canEditTagsOf(e.format)) throw new Error(`Editing isn't supported for ${e.format?.toUpperCase() ?? 'this'} files`);
+    return e;
+  }
+
+  async tagInfo(trackId: string) {
+    await this.ready;
+    let editable = true;
+    try { this.editableEntry(trackId); } catch { editable = false; }
+    return { editable, original: this.tagOriginals.get(trackId) ?? null };
+  }
+
+  async editTags(trackId: string, tags: SongTags) {
+    await this.ready;
+    const clean = cleanSongTags(tags);
+    return this.writeTags(this.editableEntry(trackId), clean, false);
+  }
+
+  async resetTags(trackId: string) {
+    await this.ready;
+    const e = this.editableEntry(trackId);
+    const original = this.tagOriginals.get(trackId);
+    if (!original) return toPublicTrack(e);
+    return this.writeTags(e, original, true);
+  }
+
+  private async writeTags(e: CatalogEntry, tags: SongTags, reset: boolean): Promise<Track> {
+    const res = await this.deps.mediaLibrary!.writeTags!(e.sourceId, tags);
+    if (reset) this.tagOriginals.delete(e.id);
+    else if (!this.tagOriginals.has(e.id)) this.tagOriginals.set(e.id, res.original);
+    // MediaStore may not have re-read the file yet, so the values just written win over its row.
+    const row: NativeAudioTrack = res.track ?? {
+      id: e.sourceId, title: e.title, artist: e.artist, album: e.album, albumArtist: e.albumArtist ?? null,
+      albumId: e.artworkRef ?? null, track: (e.discNo ?? 0) * 1000 + (e.trackNo ?? 0), year: e.year ?? null,
+      genre: e.genre ?? null, durationMs: e.durationSec != null ? e.durationSec * 1000 : null, uri: e.uri ?? '',
+    };
+    const updated = this.catalog.upsert(nativeToRecord({
+      ...row, title: tags.title || row.title, artist: tags.artist || null, album: tags.album || null,
+    }), this.isoNow());
+    await Promise.all([this.persistCatalog(), this.deps.kv.set(K.tagOriginals, [...this.tagOriginals])]);
+    this.emit();
+    return toPublicTrack(updated);
+  }
 
   // ---------- playback URLs ----------
 

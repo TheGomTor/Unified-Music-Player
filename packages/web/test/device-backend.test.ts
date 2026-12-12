@@ -38,6 +38,77 @@ describe('nativeToRecord (MediaStore → catalog)', () => {
   });
 });
 
+describe('DeviceBackend: editing phone songs\' info', () => {
+  /** Fake native side: keeps "file tags" per id and updates the MediaStore rows like a rescan would. */
+  function withTagWriter() {
+    const made = makeDeps();
+    const files = new Map<string, { title: string; artist: string; album: string }>([
+      ['1', { title: 'Song 1', artist: 'Phone Artist', album: 'Phone Album' }],
+      ['2', { title: 'Déjà Vu', artist: 'Café Strings', album: 'Phone Album' }],
+    ]);
+    const calls: string[] = [];
+    made.state.rows.push(row(3, { mimeType: 'audio/opus', displayName: 'x.opus' }));
+    made.deps.mediaLibrary!.writeTags = async (id, tags) => {
+      calls.push(`${id}:${tags.title}`);
+      if (tags.title === 'DENY') throw new Error("You didn't allow the app to change this file");
+      const original = files.get(id)!;
+      files.set(id, { ...tags });
+      const i = made.state.rows.findIndex((r) => r.id === id);
+      made.state.rows[i] = { ...made.state.rows[i], title: tags.title || `song${id}`, artist: tags.artist || '<unknown>', album: tags.album || null };
+      return { original, track: made.state.rows[i] };
+    };
+    return { ...made, files, calls };
+  }
+
+  it('writes tags, keeps the first original, survives a rescan and restart, and resets', async () => {
+    const { deps, files, calls } = withTagWriter();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect(await b.tagInfo('local:1')).toEqual({ editable: true, original: null });
+
+    const t = await b.editTags('local:1', { title: '  New Name ', artist: 'Björk', album: '' });
+    expect(t).toMatchObject({ id: 'local:1', title: 'New Name', artist: 'Björk', album: 'Unknown Album' });
+    expect(t).not.toHaveProperty('uri');
+    expect(files.get('1')).toEqual({ title: 'New Name', artist: 'Björk', album: '' });
+    await b.editTags('local:1', { title: 'Second', artist: 'B', album: 'C' });
+    expect((await b.tagInfo('local:1')).original).toEqual({ title: 'Song 1', artist: 'Phone Artist', album: 'Phone Album' });
+    expect((await b.tracks({ q: 'second' })).tracks.map((x) => x.id)).toEqual(['local:1']);
+
+    await b.refreshAll();
+    expect((await b.tracks({ q: 'second' })).total).toBe(1);
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.tagInfo('local:1')).original?.title).toBe('Song 1');
+
+    const reset = await b2.resetTags('local:1');
+    expect(reset).toMatchObject({ title: 'Song 1', artist: 'Phone Artist', album: 'Phone Album' });
+    expect(files.get('1')).toEqual({ title: 'Song 1', artist: 'Phone Artist', album: 'Phone Album' });
+    expect((await b2.tagInfo('local:1')).original).toBeNull();
+    // Reset with nothing to reset doesn't touch the file.
+    const n = calls.length;
+    await b2.resetTags('local:1');
+    expect(calls.length).toBe(n);
+  });
+
+  it('refuses streaming songs, unsupported formats and empty titles, and keeps state when the user says no', async () => {
+    const { deps, files } = withTagWriter();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const mock = `mock:${DEMO_CATALOG[0].sourceId}`;
+    expect((await b.tagInfo(mock)).editable).toBe(false);
+    expect((await b.tagInfo('local:3')).editable).toBe(false);
+    await expect(b.editTags(mock, { title: 'a', artist: 'b', album: 'c' })).rejects.toThrow(/stored on this phone/);
+    await expect(b.editTags('local:3', { title: 'a', artist: 'b', album: 'c' })).rejects.toThrow(/OPUS/);
+    await expect(b.editTags('local:1', { title: ' ', artist: 'b', album: 'c' })).rejects.toThrow(/title/);
+    await expect(b.editTags('local:1', { title: 'DENY', artist: 'b', album: 'c' })).rejects.toThrow(/allow/);
+    expect((await b.tagInfo('local:1')).original).toBeNull();
+    expect(files.get('1')?.title).toBe('Song 1');
+    expect((await b.tracks({ q: 'song 1' })).total).toBe(1);
+    // In a browser preview there is no native side: nothing is editable.
+    const web = new DeviceBackend({ ...deps, mediaLibrary: null });
+    expect((await web.tagInfo('local:1')).editable).toBe(false);
+  });
+});
+
 describe('DeviceBackend', () => {
   it('syncs phone music + demo stream into one searchable library', async () => {
     const { deps } = makeDeps();

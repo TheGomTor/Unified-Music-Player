@@ -1,4 +1,4 @@
-import type { Track, Playlist, PlaylistSummary, ProviderInfo } from '@ump/core';
+import type { Track, Playlist, PlaylistSummary, ProviderInfo, SongTags } from '@ump/core';
 import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -50,6 +50,11 @@ export class HttpBackend implements Backend {
   restoreTracks(trackIds: string[] | 'all') {
     return req<{ restored: number }>('POST', `${this.base}/api/library/restore`, trackIds === 'all' ? { all: true } : { trackIds });
   }
+  async tagInfo(trackId: string) {
+    return req<{ editable: boolean; original: SongTags | null }>('GET', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`);
+  }
+  editTags(trackId: string, tags: SongTags) { return req<Track>('PUT', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`, tags); }
+  resetTags(trackId: string) { return req<Track>('DELETE', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`); }
   streamUrl(t: Track) { return `${this.base}/api/tracks/${encodeURIComponent(t.id)}/stream`; }
   artworkUrl(t: Track, size = 300) { return t.hasArtwork ? `${this.base}/api/tracks/${encodeURIComponent(t.id)}/artwork?size=${size}` : null; }
 }

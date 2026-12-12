@@ -42,6 +42,8 @@
     <!-- Read the phone's music: Android 13+ uses the granular permission, 8–12 the legacy one. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Editing song info on Android 8–9 writes into the music file; Android 10+ asks per file instead. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Playback notification (Android 13+); the media-session plugin adds its foreground-service permissions. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

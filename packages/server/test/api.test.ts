@@ -267,6 +267,73 @@ describe('removing songs from the library', () => {
   });
 });
 
+describe('editing a local song\'s tags', () => {
+  let a: FastifyInstance;
+  const call = async (method: string, url: string, payload?: object) => {
+    const r = await a.inject({ method: method as any, url, payload });
+    return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+  beforeAll(async () => {
+    const config = loadConfig({ MUSIC_DIR: fixtureLibrary(), DB_PATH: ':memory:', WEB_DIST: '' });
+    const db = openDatabase(':memory:');
+    const lib = new LibraryRepository(db);
+    const providers = new ProviderRegistry().register(new LocalFileProvider(config.musicDir, lib)).register(new MockStreamingProvider());
+    a = await buildApp(config, createContext(config, db, { providers }));
+    await call('POST', '/api/library/refresh');
+  });
+  afterAll(() => a.close());
+
+  it('writes title/artist/album into every format, survives a full rescan, and resets to the original tags', async () => {
+    const local = (await call('GET', '/api/tracks?source=local&limit=100')).body.tracks as any[];
+    const formats = new Set<string>();
+    for (const t of local) {
+      if (formats.has(t.format)) continue;
+      formats.add(t.format);
+      const id = enc(t.id);
+      expect((await call('GET', `/api/tracks/${id}/tags`)).body).toEqual({ editable: true, original: null });
+
+      const edited = await call('PUT', `/api/tracks/${id}/tags`, { title: `  Ünïcode ${t.format} `, artist: 'Björk & Co', album: '' });
+      expect(edited.status).toBe(200);
+      expect(edited.body).toMatchObject({ id: t.id, title: `Ünïcode ${t.format}`, artist: 'Björk & Co', durationSec: t.durationSec });
+      // An empty album tag falls back to the folder name, like any untagged file.
+      expect(edited.body.album).toBeTruthy();
+
+      // A second edit keeps the first snapshot as the original.
+      await call('PUT', `/api/tracks/${id}/tags`, { title: 'Second', artist: 'X', album: 'Y' });
+      const info = (await call('GET', `/api/tracks/${id}/tags`)).body;
+      // The original is what the file's tags said: the shown title, or '' for an untagged file.
+      expect([t.title, '']).toContain(info.original.title);
+
+      // Searchable under the new name; still streams.
+      expect((await call('GET', `/api/tracks?q=Second&source=local`)).body.tracks.map((x: any) => x.id)).toContain(t.id);
+      expect((await a.inject({ method: 'GET', url: `/api/tracks/${id}/stream`, headers: { range: 'bytes=0-15' } })).statusCode).toBe(206);
+    }
+    expect(formats.size).toBeGreaterThanOrEqual(5);
+
+    await call('POST', '/api/library/refresh');
+    const after = (await call('GET', '/api/tracks?source=local&limit=100')).body.tracks as any[];
+    expect(after.filter((t) => t.title === 'Second')).toHaveLength(formats.size);
+
+    const one = after.find((t) => t.title === 'Second');
+    const orig = local.find((t) => t.id === one.id);
+    const reset = await call('DELETE', `/api/tracks/${enc(one.id)}/tags`);
+    expect(reset.body).toMatchObject({ id: one.id, title: orig.title, artist: orig.artist, album: orig.album });
+    expect((await call('GET', `/api/tracks/${enc(one.id)}/tags`)).body.original).toBeNull();
+    // Resetting again is harmless.
+    expect((await call('DELETE', `/api/tracks/${enc(one.id)}/tags`)).status).toBe(200);
+  });
+
+  it('rejects bad input and streaming songs', async () => {
+    const local = (await call('GET', '/api/tracks?source=local&limit=1')).body.tracks[0];
+    const stream = (await call('GET', '/api/tracks?source=streaming&limit=1')).body.tracks[0];
+    expect((await call('PUT', `/api/tracks/${enc(local.id)}/tags`, { title: '  ', artist: 'a', album: 'b' })).status).toBe(400);
+    expect((await call('PUT', `/api/tracks/${enc(local.id)}/tags`, { title: 'ok' })).status).toBe(400);
+    expect((await call('PUT', `/api/tracks/${enc(stream.id)}/tags`, { title: 'a', artist: 'b', album: 'c' })).status).toBe(400);
+    expect((await call('GET', `/api/tracks/${enc(stream.id)}/tags`)).body).toEqual({ editable: false, original: null });
+    expect((await call('PUT', `/api/tracks/${enc('local:nope.mp3')}/tags`, { title: 'a', artist: 'b', album: 'c' })).status).toBe(404);
+  });
+});
+
 describe('refresh service', () => {
   it('coalesces concurrent refreshes of the same provider', async () => {
     const [a, b] = await Promise.all([ctx.service.refresh('local'), ctx.service.refresh('local')]);

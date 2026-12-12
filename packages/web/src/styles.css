@@ -294,9 +294,11 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .settings .card { background: var(--surface); border-radius: var(--radius-lg); padding: 18px; display: flex; flex-direction: column; gap: 12px; max-width: 680px; }
 .settings h2 { font-size: 17px; }
 .settings p { margin: 0; }
-.settings label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
-.settings input, .settings select { background: var(--surface-2); border: 1px solid transparent; color: var(--text); border-radius: 12px; height: 46px; padding: 0 14px; font-size: 16px; }
-.settings input:focus, .settings select:focus { border-color: var(--accent); outline: none; }
+.fields { display: flex; flex-direction: column; gap: 14px; padding: 8px 8px 4px; }
+.fields .actions-row { margin-top: 4px; }
+.fields label, .settings label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.fields input, .settings input, .settings select { background: var(--surface-2); border: 1px solid transparent; color: var(--text); border-radius: 12px; height: 46px; padding: 0 14px; font-size: 16px; }
+.fields input:focus, .settings input:focus, .settings select:focus { border-color: var(--accent); outline: none; }
 .settings code { background: var(--surface-2); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
 .settings a { color: var(--accent); }
 .source-line { display: flex; gap: 12px; align-items: center; }
@@ -379,3 +381,4 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+.error { color: #fda4af; }

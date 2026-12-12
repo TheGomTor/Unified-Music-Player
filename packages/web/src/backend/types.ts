@@ -1,7 +1,7 @@
-import type { YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { SongTags, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
+export type { SongTags, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -47,6 +47,15 @@ export interface Backend {
   removedTracks(): Promise<{ tracks: RemovedTrack[] }>;
   /** Put removed songs back in the library ('all' restores everything). Playlists are not refilled. */
   restoreTracks(trackIds: string[] | 'all'): Promise<{ restored: number }>;
+  /**
+   * Whether a song's title/artist/album can be edited (local songs whose file type supports it) and,
+   * if it was edited before, the tags its file had originally.
+   */
+  tagInfo(trackId: string): Promise<{ editable: boolean; original: SongTags | null }>;
+  /** Write title/artist/album into the song's own file. Returns the updated song. */
+  editTags(trackId: string, tags: SongTags): Promise<Track>;
+  /** Write the original tags back into the file. Returns the updated song. */
+  resetTags(trackId: string): Promise<Track>;
   /** URL the <audio> element plays. Synchronous so gapless preload never waits. */
   streamUrl(track: Track): string;
   artworkUrl(track: Track, size?: number): string | null;

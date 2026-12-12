@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
-import type { Track } from '@ump/core';
+import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { SongTags, Track } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
@@ -23,6 +23,8 @@ export interface TrackMenuRequest {
   allowRemove?: boolean;
 }
 
+type Mode = 'main' | 'playlists' | 'edit';
+
 const Ctx = createContext<(r: TrackMenuRequest) => void>(() => {});
 
 /** Open the song action sheet from anywhere (⋯ buttons, long-press, right-click). */
@@ -30,7 +32,7 @@ export const useTrackMenu = () => useContext(Ctx);
 
 export function TrackMenuProvider({ children }: { children: ReactNode }) {
   const [req, setReq] = useState<TrackMenuRequest | null>(null);
-  const [mode, setMode] = useState<'main' | 'playlists'>('main');
+  const [mode, setMode] = useState<Mode>('main');
   const close = useCallback(() => { setReq(null); setMode('main'); }, []);
   const dismiss = useBackLayer(req !== null, close);
   const open = useCallback((r: TrackMenuRequest) => { setMode('main'); setReq(r); }, []);
@@ -44,7 +46,7 @@ export function TrackMenuProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode: 'main' | 'playlists'; setMode: (m: 'main' | 'playlists') => void; dismiss: (then?: () => void) => void }) {
+function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode: Mode; setMode: (m: Mode) => void; dismiss: (then?: () => void) => void }) {
   const player = usePlayer();
   const { playlists, reloadPlaylists, reloadLibrary, toast } = useAppData();
   const { tracks } = req;
@@ -80,6 +82,19 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
     </div>
   );
 
+  if (mode === 'edit' && one) {
+    return (
+      <>
+        {head}
+        <EditInfo track={one} onBack={() => setMode('main')} onDone={(t, msg) => dismiss(() => {
+          player.updateTrack(t);
+          reloadLibrary().catch(() => {});
+          toast(msg);
+        })} />
+      </>
+    );
+  }
+
   if (mode === 'playlists') {
     return (
       <>
@@ -100,12 +115,64 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
         <Item icon="playNext" label="Play next" disabled={!n} onClick={() => run(() => { player.playNext(tracks); toast(`${what} will play next`); })} />
         <Item icon="queue" label="Add to queue" disabled={!n} onClick={() => run(() => { player.enqueue(tracks); toast(`Added ${what} to the queue`); })} />
         <Item icon="listPlus" label="Add to playlist…" disabled={!n} onClick={() => setMode('playlists')} chevron />
+        {one?.kind === 'local' && <Item icon="edit" label="Edit info…" onClick={() => setMode('edit')} chevron />}
         {one && <Item icon="disc" label="Go to album" onClick={() => run(() => go(href.album(albumArtistOf(one), one.album)))} />}
         {one && <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(albumArtistOf(one))))} />}
         {req.extra?.map((a) => <Item key={a.label} icon={a.icon} label={a.label} danger={a.danger} onClick={() => run(a.run)} />)}
         {(req.allowRemove ?? n === 1) && <Item icon="trash" label="Remove from library…" danger disabled={!n} onClick={remove} />}
       </div>
     </>
+  );
+}
+
+/** Edit a local song's title/artist/album; the change is written into the music file itself. */
+function EditInfo({ track, onBack, onDone }: { track: Track; onBack: () => void; onDone: (t: Track, msg: string) => void }) {
+  const [info, setInfo] = useState<{ editable: boolean; original: SongTags | null } | null>(null);
+  const [tags, setTags] = useState<SongTags>({ title: track.title, artist: track.artist, album: track.album });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    backend.tagInfo(track.id).then((r) => { if (live) setInfo(r); }, (e) => { if (live) setError((e as Error).message); });
+    return () => { live = false; };
+  }, [track.id]);
+
+  const act = async (fn: () => Promise<Track>, msg: string) => {
+    setBusy(true); setError(null);
+    try { onDone(await fn(), msg); } catch (e) { setError((e as Error).message); setBusy(false); }
+  };
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    act(() => backend.editTags(track.id, tags), `Saved "${tags.title.trim()}"`);
+  };
+  const reset = () => {
+    const o = info?.original;
+    if (!o || !window.confirm(`Put back the original info?\n\n${o.title || '(no title)'} · ${o.artist || '(no artist)'} · ${o.album || '(no album)'}`)) return;
+    act(() => backend.resetTags(track.id), 'Restored the original info');
+  };
+  const field = (k: keyof SongTags, label: string, required = false) => (
+    <label>{label}
+      <input value={tags[k]} required={required} maxLength={500} disabled={busy || !info?.editable}
+        autoCapitalize="words" onChange={(e) => setTags({ ...tags, [k]: e.target.value })} />
+    </label>
+  );
+  const changed = tags.title.trim() !== track.title || tags.artist.trim() !== track.artist || tags.album.trim() !== track.album;
+
+  return (
+    <form className="fields" onSubmit={save}>
+      {field('title', 'Title', true)}
+      {field('artist', 'Artist')}
+      {field('album', 'Album')}
+      {info && !info.editable && <p className="muted small">This song's file type can't be edited.</p>}
+      {info?.editable && <p className="muted small">Saved into the music file, so other apps see it too.{backend.kind === 'device' ? ' Android will ask you to allow the change.' : ''}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
+      <div className="actions-row">
+        <button type="button" className="pill" onClick={onBack} disabled={busy}>Back</button>
+        {info?.original && <button type="button" className="pill" onClick={reset} disabled={busy}><Icon name="restore" size={16} /> Reset to original</button>}
+        <button type="submit" className="pill accent" disabled={busy || !info?.editable || !changed || !tags.title.trim()}>{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+    </form>
   );
 }
 

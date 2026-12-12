@@ -1,12 +1,25 @@
 package io.github.thegomtor.unifiedplayer;
 
 import android.Manifest;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.app.RecoverableSecurityException;
 import android.content.ContentResolver;
 import android.content.ContentUris;
+import android.content.Intent;
+import android.content.IntentSender;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.provider.MediaStore;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -16,8 +29,17 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Reads the phone's music from Android's MediaStore (the system's own audio index),
@@ -30,12 +52,32 @@ import java.util.List;
         @Permission(alias = MediaLibraryPlugin.ALIAS_MODERN, strings = { Manifest.permission.READ_MEDIA_AUDIO }),
         // Android 8–12 (API 26–32).
         @Permission(alias = MediaLibraryPlugin.ALIAS_LEGACY, strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        // Android 8–9 (API 26–28): writing tags into a music file needs the legacy write permission.
+        // Android 10+ asks per file instead (see ensureWriteAccess).
+        @Permission(alias = MediaLibraryPlugin.ALIAS_WRITE_LEGACY, strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }),
     }
 )
 public class MediaLibraryPlugin extends Plugin {
 
     static final String ALIAS_MODERN = "audioModern";
     static final String ALIAS_LEGACY = "audioLegacy";
+    static final String ALIAS_WRITE_LEGACY = "writeLegacy";
+
+    /** Shows Android's "Allow Unified Player to modify this audio file?" prompt (Android 10+). */
+    private ActivityResultLauncher<IntentSenderRequest> writeConsent;
+    private PluginCall pendingWrite;
+
+    @Override
+    public void load() {
+        // Must be registered while the activity is being created, which is when plugins load.
+        writeConsent = getActivity().registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), result -> {
+            PluginCall call = pendingWrite;
+            pendingWrite = null;
+            if (call == null) return;
+            if (result.getResultCode() == Activity.RESULT_OK) startWrite(call);
+            else call.reject("You didn't allow the app to change this file", "PERMISSION_DENIED");
+        });
+    }
 
     private String alias() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? ALIAS_MODERN : ALIAS_LEGACY;
@@ -93,7 +135,180 @@ public class MediaLibraryPlugin extends Plugin {
         });
     }
 
+    // ---------- editing tags ----------
+
+    /**
+     * Write title/artist/album into a song's file. Args: id (MediaStore id), title, artist, album.
+     * Resolves { original: {title, artist, album}, track } where original is what the file said before
+     * this write and track is the song's refreshed MediaStore row (same shape as listTracks).
+     *
+     * The file is copied to the app's cache, edited there (TagEditor), then written back over the
+     * original. If writing back fails part-way, the untouched copy is written back instead.
+     */
+    @PluginMethod
+    public void writeTags(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null || call.getString("title") == null || call.getString("artist") == null || call.getString("album") == null) {
+            call.reject("id, title, artist and album are required", "BAD_REQUEST");
+            return;
+        }
+        ensureWriteAccess(call, uriFor(id));
+    }
+
+    private Uri uriFor(String id) {
+        return ContentUris.withAppendedId(audioCollection(), Long.parseLong(id));
+    }
+
+    private void ensureWriteAccess(PluginCall call, Uri uri) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            int granted = getContext().checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if (granted == PackageManager.PERMISSION_GRANTED) { startWrite(call); return; }
+            PendingIntent pi = MediaStore.createWriteRequest(getContext().getContentResolver(), Collections.singletonList(uri));
+            askConsent(call, pi.getIntentSender());
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ensureWriteAccessQ(call, uri);
+            return;
+        }
+        if (getPermissionState(ALIAS_WRITE_LEGACY) == PermissionState.GRANTED) startWrite(call);
+        else requestPermissionForAlias(ALIAS_WRITE_LEGACY, call, "onWritePermissionResult");
+    }
+
+    /** Android 10: opening for writing throws RecoverableSecurityException carrying the consent prompt. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private void ensureWriteAccessQ(PluginCall call, Uri uri) {
+        try (ParcelFileDescriptor probe = getContext().getContentResolver().openFileDescriptor(uri, "rw")) {
+            startWrite(call);
+        } catch (RecoverableSecurityException e) {
+            askConsent(call, e.getUserAction().getActionIntent().getIntentSender());
+        } catch (Exception e) {
+            call.reject("Can't open the file for writing: " + e.getMessage(), "WRITE_FAILED", e);
+        }
+    }
+
+    @PermissionCallback
+    private void onWritePermissionResult(PluginCall call) {
+        if (getPermissionState(ALIAS_WRITE_LEGACY) == PermissionState.GRANTED) startWrite(call);
+        else call.reject("You didn't allow the app to change music files", "PERMISSION_DENIED");
+    }
+
+    private void askConsent(PluginCall call, IntentSender sender) {
+        if (pendingWrite != null) {
+            call.reject("Another edit is waiting for your permission", "BUSY");
+            return;
+        }
+        pendingWrite = call;
+        getActivity().runOnUiThread(() -> writeConsent.launch(new IntentSenderRequest.Builder(sender).build()));
+    }
+
+    private void startWrite(PluginCall call) {
+        getBridge().execute(() -> {
+            try {
+                call.resolve(doWrite(call));
+            } catch (UnsupportedOperationException e) {
+                call.reject(e.getMessage(), "UNSUPPORTED");
+            } catch (Exception e) {
+                call.reject("Couldn't save the song info: " + e.getMessage(), "WRITE_FAILED", e);
+            }
+        });
+    }
+
+    private JSObject doWrite(PluginCall call) throws Exception {
+        String id = call.getString("id");
+        Uri uri = uriFor(id);
+        ContentResolver resolver = getContext().getContentResolver();
+
+        String displayName = null;
+        String dataPath = null;
+        try (Cursor c = resolver.query(uri, new String[] { MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.DATA }, null, null, null)) {
+            if (c == null || !c.moveToFirst()) throw new IllegalStateException("song not found on this phone");
+            displayName = c.getString(0);
+            dataPath = c.getString(1);
+        }
+        String ext = TagEditor.supportedExtension(displayName);
+        if (ext == null) throw new UnsupportedOperationException("Editing isn't supported for this file type");
+
+        File dir = new File(getContext().getCacheDir(), "tag-edit");
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("no cache space");
+        File backup = new File(dir, id + ".orig." + ext);
+        File work = new File(dir, id + "." + ext);
+        try {
+            try (InputStream in = resolver.openInputStream(uri); OutputStream out = new FileOutputStream(backup)) {
+                if (in == null) throw new IllegalStateException("can't read the file");
+                copy(in, out);
+            }
+            copyFile(backup, work);
+
+            String[] before = TagEditor.read(work);
+            TagEditor.write(work, call.getString("title"), call.getString("artist"), call.getString("album"));
+
+            try {
+                writeBack(resolver, uri, work);
+            } catch (Exception e) {
+                try { writeBack(resolver, uri, backup); } catch (Exception ignored) { /* nothing more we can do */ }
+                throw e;
+            }
+            rescan(dataPath, uri);
+
+            JSObject original = new JSObject();
+            original.put("title", before[0]);
+            original.put("artist", before[1]);
+            original.put("album", before[2]);
+            JSObject result = new JSObject();
+            result.put("original", original);
+            JSArray rows = query(MediaStore.Audio.Media._ID + " = ?", new String[] { id }).getJSONArray("tracks");
+            if (rows.length() > 0) result.put("track", rows.getJSONObject(0));
+            return result;
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            work.delete();
+            //noinspection ResultOfMethodCallIgnored
+            backup.delete();
+        }
+    }
+
+    /** Overwrite the song's file with src, truncating it to src's length. */
+    private static void writeBack(ContentResolver resolver, Uri uri, File src) throws Exception {
+        try (ParcelFileDescriptor pfd = resolver.openFileDescriptor(uri, "rw")) {
+            if (pfd == null) throw new IllegalStateException("can't open the file for writing");
+            try (FileOutputStream out = new FileOutputStream(pfd.getFileDescriptor()); FileInputStream in = new FileInputStream(src)) {
+                FileChannel dst = out.getChannel();
+                dst.position(0);
+                FileChannel from = in.getChannel();
+                long size = from.size(), pos = 0;
+                while (pos < size) pos += from.transferTo(pos, size - pos, dst);
+                dst.truncate(size);
+                out.getFD().sync();
+            }
+        }
+    }
+
+    /** Ask MediaStore to re-read the file's tags so the library shows the new info (waits up to 10 s). */
+    private void rescan(String dataPath, Uri uri) throws InterruptedException {
+        if (dataPath == null) return;
+        CountDownLatch done = new CountDownLatch(1);
+        MediaScannerConnection.scanFile(getContext(), new String[] { dataPath }, null, (path, scanned) -> done.countDown());
+        done.await(10, TimeUnit.SECONDS);
+    }
+
+    private static void copyFile(File from, File to) throws Exception {
+        try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+            copy(in, out);
+        }
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws Exception {
+        byte[] buf = new byte[1 << 16];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    }
+
     private JSObject query() {
+        return query(null, null);
+    }
+
+    private JSObject query(String extraSelection, String[] args) {
         boolean r = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
         List<String> cols = new ArrayList<>();
         cols.add(MediaStore.Audio.Media._ID);
@@ -115,7 +330,8 @@ public class MediaLibraryPlugin extends Plugin {
         ContentResolver resolver = getContext().getContentResolver();
         JSArray tracks = new JSArray();
         String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
-        try (Cursor c = resolver.query(collection, cols.toArray(new String[0]), selection, null, null)) {
+        if (extraSelection != null) selection += " AND " + extraSelection;
+        try (Cursor c = resolver.query(collection, cols.toArray(new String[0]), selection, args, null)) {
             if (c != null) {
                 int iId = c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
                 int iTitle = c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
