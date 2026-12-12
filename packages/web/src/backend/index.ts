@@ -2,7 +2,7 @@ import type { Backend } from './types';
 import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
-import { isNativeApp, nativeMediaLibrary, nativeSecrets } from './native';
+import { isNativeApp, nativeMediaLibrary, nativeSecrets, nativeSpotify } from './native';
 
 export * from './types';
 
@@ -33,10 +33,15 @@ function createBackend(): Backend {
     // Android WebView reports 'wifi' / 'cellular' (Network Information API); undefined elsewhere.
     connectionType: () => (navigator as Navigator & { connection?: { type?: string } }).connection?.type,
     // Lets the user restrict their YouTube API key to this app (Google Cloud "Android apps" restriction).
+    spotifyNative: native ? nativeSpotify : null,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
   // Pick up new/removed songs on every launch (like the server's SCAN_ON_START).
   backend.ready.then(() => backend.refreshAll()).catch(() => {});
+  // Keep imported Spotify Liked Songs and playlists up to date (at most every 6 hours).
+  backend.spotify.status().then((s) => {
+    if (s.signedIn && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.spotify.syncLibrary();
+  }).catch(() => {});
   return backend;
 }
 

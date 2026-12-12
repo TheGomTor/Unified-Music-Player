@@ -3,9 +3,10 @@ import { backend, type SubsonicSettings } from '../backend';
 import { nativePlayback } from '../backend/native';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
-import { PageHead } from '../pages/shared';
+import { PageHead, plural } from '../pages/shared';
 import { Icon } from '../ui/icons';
 import { setKeepScreenOnEnabled, useKeepScreenOnSetting } from '../player/keepScreen';
+import { useSpotifyStatus } from '../spotify/SpotifyView';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -32,6 +33,7 @@ export function SettingsView() {
       <ArtCard />
 
       {backend.youtube && <YouTubeKeyForm />}
+      {backend.spotify && <SpotifyCard />}
 
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
         <div className="card">
@@ -230,5 +232,72 @@ function YouTubeKeyForm() {
         {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
       </div>
     </form>
+  );
+}
+
+/** Spotify: the user's own Spotify app (client ID), sign-in, the Spotify app connection and library sync. */
+function SpotifyCard() {
+  const { toast } = useAppData();
+  const sp = backend.spotify!;
+  const st = useSpotifyStatus();
+  const [id, setId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const act = async (fn: () => Promise<{ ok: boolean; message: string } | void>) => {
+    setBusy(true); setResult(null);
+    try { const r = await fn(); if (r) setResult(r); } catch (e) { setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
+  };
+  const saveId = (e: FormEvent) => { e.preventDefault(); void act(async () => { const r = await sp.setClientId(id); if (r.ok) setId(''); return r; }); };
+  const signOut = () => {
+    if (!window.confirm('Sign out of Spotify on this phone? Songs and playlists you imported stay.')) return;
+    void act(async () => { await sp.signOut(); toast('Signed out of Spotify'); });
+  };
+  const sync = st?.sync;
+  return (
+    <div className="card">
+      <h2>Spotify</h2>
+      <p className="muted small">
+        Search Spotify on the <a href="#/spotify">Spotify</a> page and import your Liked Songs and playlists. Spotify songs play in the
+        Spotify app (Spotify Premium), with the screen off too, in a queue of their own.
+      </p>
+      {st && !st.clientId && (
+        <details className="muted small">
+          <summary>How to get a client ID (one time, about 3 minutes)</summary>
+          <ol>
+            <li>Open developer.spotify.com/dashboard and log in with your Spotify account.</li>
+            <li>Create app: any name; Redirect URI <code>unifiedplayer://spotify-callback</code>; tick <b>Web API</b> and <b>Android</b>.</li>
+            <li>Under Android packages add <code>io.github.thegomtor.unifiedplayer</code> with the SHA-1 fingerprint from your signing key (in <code>github-secrets.txt</code>).</li>
+            <li>Copy the app's <b>Client ID</b> and paste it here.</li>
+          </ol>
+        </details>
+      )}
+      <form onSubmit={saveId}>
+        <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : '32 letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
+        <div className="actions-row"><button className="pill" type="submit" disabled={busy || !id.trim()}>Save client ID</button></div>
+      </form>
+      {st?.clientId && (
+        <>
+          <p className="small">{st.signedIn ? <>Signed in{st.user ? <> as <b>{st.user}</b></> : null}{st.premium === false ? ' · Spotify Premium is needed to play songs' : ''}</> : 'Not signed in'}</p>
+          <div className="actions-row">
+            {!st.signedIn && <button className="pill accent" disabled={busy} onClick={() => void act(async () => { await sp.signIn(); })}>Sign in to Spotify</button>}
+            {st.signedIn && <button className="pill" disabled={busy} onClick={() => void act(() => sp.connectApp())}>Connect the Spotify app</button>}
+            {st.appInstalled === false && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
+            {st.signedIn && <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>}
+          </div>
+        </>
+      )}
+      {st?.signedIn && sync && (
+        <>
+          <p className="muted small">
+            {sync.running ? `Importing your library… ${sync.progress ?? ''}`
+              : sync.at ? `Imported ${plural(sync.songs, 'liked song')} and ${plural(sync.playlists, 'playlist')} · ${new Date(sync.at).toLocaleString()}`
+              : 'Your Liked Songs and playlists haven\'t been imported yet.'}
+          </p>
+          <div className="actions-row"><button className="pill" disabled={sync.running} onClick={() => void sp.syncLibrary()}><Icon name="refresh" size={16} /> {sync.at ? 'Update from Spotify' : 'Import my library'}</button></div>
+        </>
+      )}
+      {sync?.error && <div className="notice error">{sync.error}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+    </div>
   );
 }

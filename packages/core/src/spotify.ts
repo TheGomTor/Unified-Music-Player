@@ -1,0 +1,205 @@
+import type { Track } from './track';
+
+/**
+ * Spotify Web API client (search, albums, the user's Liked Songs and playlists) and conversion to
+ * our Track model. Pure: the access token comes from a callback and fetch is injected. Playback
+ * isn't here: Spotify songs play in the Spotify app, remote-controlled from the Android app.
+ */
+
+export const SPOTIFY_PROVIDER = 'spotify';
+export const isSpotifyTrack = (t: { providerId: string }) => t.providerId === SPOTIFY_PROVIDER;
+/** "spotify:track:<id>", what the Spotify app plays. */
+export const spotifyTrackUri = (t: Pick<Track, 'sourceId'>) => `spotify:track:${t.sourceId}`;
+
+export const SPOTIFY_SCOPES = ['user-library-read', 'playlist-read-private', 'playlist-read-collaborative'];
+
+export class SpotifyError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+interface SpImage { url: string; width?: number | null; height?: number | null }
+interface SpArtist { id?: string; name: string }
+interface SpAlbum { id: string; name: string; artists: SpArtist[]; images?: SpImage[]; release_date?: string; total_tracks?: number; album_type?: string }
+export interface SpTrack {
+  id: string | null; name: string; artists: SpArtist[]; album?: SpAlbum; duration_ms: number;
+  track_number?: number; disc_number?: number; is_local?: boolean; type?: string; is_playable?: boolean;
+}
+
+/** A Spotify song with the cover we show for it (search results aren't in the library). */
+export interface SpotifySong { track: Track; artworkUrl: string | null }
+export interface SpotifyAlbum { id: string; title: string; artist: string; year: number | null; trackCount: number | null; artworkUrl: string | null }
+export interface SpotifyPlaylist { id: string; name: string; snapshotId: string; trackCount: number; artworkUrl: string | null }
+export interface SpotifyPage<T> { items: T[]; next: number | null; total: number }
+
+/** Mid-sized cover (~300 px) if there is one. */
+export function pickImage(images: SpImage[] | undefined | null, want = 300): string | null {
+  if (!images?.length) return null;
+  const sized = images.filter((i) => i.width);
+  if (!sized.length) return images[0].url;
+  return [...sized].sort((a, b) => Math.abs((a.width ?? 0) - want) - Math.abs((b.width ?? 0) - want))[0].url;
+}
+
+const yearOf = (d: string | undefined) => (d ? Number(d.slice(0, 4)) || null : null);
+
+export function spotifyToTrack(t: SpTrack, album?: SpAlbum): Track | null {
+  const al = t.album ?? album;
+  if (!t.id || t.is_local || (t.type && t.type !== 'track')) return null; // local files and podcast episodes can't be played by id
+  const artist = t.artists.map((a) => a.name).filter(Boolean).join(', ') || 'Unknown artist';
+  return {
+    id: `${SPOTIFY_PROVIDER}:${t.id}`,
+    providerId: SPOTIFY_PROVIDER,
+    sourceId: t.id,
+    kind: 'streaming',
+    title: t.name || 'Untitled',
+    artist,
+    album: al?.name || t.name || 'Unknown album',
+    albumArtist: al?.artists?.[0]?.name || t.artists[0]?.name || null,
+    trackNo: t.track_number ?? null,
+    discNo: t.disc_number ?? null,
+    year: yearOf(al?.release_date),
+    genre: null,
+    durationSec: t.duration_ms ? Math.round(t.duration_ms / 1000) : null,
+    hasArtwork: Boolean(al?.images?.length),
+    format: 'spotify',
+  };
+}
+
+function toSong(t: SpTrack, album?: SpAlbum): SpotifySong | null {
+  const track = spotifyToTrack(t, album);
+  return track ? { track, artworkUrl: pickImage((t.album ?? album)?.images) } : null;
+}
+
+function toAlbum(a: SpAlbum): SpotifyAlbum {
+  return { id: a.id, title: a.name, artist: a.artists.map((x) => x.name).join(', '), year: yearOf(a.release_date), trackCount: a.total_tracks ?? null, artworkUrl: pickImage(a.images) };
+}
+
+export interface SpotifyConfig {
+  /** Current access token (refreshing it is the caller's job); null = not signed in. */
+  token: () => Promise<string | null>;
+  baseUrl?: string;
+  market?: string;
+}
+
+export class SpotifyClient {
+  private base: string;
+  constructor(private cfg: SpotifyConfig, private fetchFn: typeof fetch = (...a) => fetch(...a)) {
+    this.base = (cfg.baseUrl ?? 'https://api.spotify.com/v1').replace(/\/$/, '');
+  }
+
+  private async get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+    const token = await this.cfg.token();
+    if (!token) throw new SpotifyError('Connect your Spotify account in Settings first', 401);
+    const url = new URL(this.base + path);
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
+    let res: Response;
+    try {
+      res = await this.fetchFn(url.toString(), { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+      throw new SpotifyError("Couldn't reach Spotify. Check your connection.", 0);
+    }
+    if (!res.ok) {
+      let msg = '';
+      try { msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? ''; } catch { /* not JSON */ }
+      if (res.status === 401) throw new SpotifyError('Your Spotify sign-in expired. Connect again in Settings.', 401);
+      if (res.status === 403) throw new SpotifyError(msg ? `Spotify refused: ${msg}` : 'Spotify refused the request (is your account added to the app in the Spotify dashboard?)', 403);
+      if (res.status === 429) throw new SpotifyError('Spotify says too many requests. Try again in a minute.', 429);
+      throw new SpotifyError(msg || `Spotify error ${res.status}`, res.status);
+    }
+    return res.json() as Promise<T>;
+  }
+
+  private market() { return this.cfg.market ?? 'from_token'; }
+
+  async searchSongs(query: string, offset = 0, limit = 20): Promise<SpotifyPage<SpotifySong>> {
+    const r = await this.get<{ tracks: { items: SpTrack[]; total: number; next: string | null } }>('/search', { q: query, type: 'track', limit, offset, market: this.market() });
+    const items = r.tracks.items.map((t) => toSong(t)).filter((s): s is SpotifySong => s !== null);
+    return { items, total: r.tracks.total, next: r.tracks.next ? offset + limit : null };
+  }
+
+  async searchAlbums(query: string, offset = 0, limit = 20): Promise<SpotifyPage<SpotifyAlbum>> {
+    const r = await this.get<{ albums: { items: SpAlbum[]; total: number; next: string | null } }>('/search', { q: query, type: 'album', limit, offset, market: this.market() });
+    return { items: r.albums.items.filter(Boolean).map(toAlbum), total: r.albums.total, next: r.albums.next ? offset + limit : null };
+  }
+
+  /** Every song of an album, in order. */
+  async albumSongs(albumId: string): Promise<SpotifySong[]> {
+    const album = await this.get<SpAlbum & { tracks: { items: SpTrack[]; next: string | null } }>(`/albums/${encodeURIComponent(albumId)}`, { market: this.market() });
+    const items = [...album.tracks.items];
+    for (let offset = items.length, next = album.tracks.next; next; offset += 50) {
+      const p = await this.get<{ items: SpTrack[]; next: string | null }>(`/albums/${encodeURIComponent(albumId)}/tracks`, { limit: 50, offset, market: this.market() });
+      items.push(...p.items);
+      next = p.next;
+    }
+    return items.map((t) => toSong(t, album)).filter((s): s is SpotifySong => s !== null);
+  }
+
+  /** The user's Liked Songs, newest first. */
+  async likedSongs(onProgress?: (n: number, total: number) => void): Promise<SpotifySong[]> {
+    const out: SpotifySong[] = [];
+    for (let offset = 0; ; offset += 50) {
+      const p = await this.get<{ items: { track: SpTrack | null }[]; next: string | null; total: number }>('/me/tracks', { limit: 50, offset, market: this.market() });
+      for (const it of p.items) { const s = it.track && toSong(it.track); if (s) out.push(s); }
+      onProgress?.(Math.min(offset + 50, p.total), p.total);
+      if (!p.next) return out;
+    }
+  }
+
+  /** Playlists the user owns or follows. */
+  async playlists(): Promise<SpotifyPlaylist[]> {
+    const out: SpotifyPlaylist[] = [];
+    for (let offset = 0; ; offset += 50) {
+      type P = { id: string; name: string; snapshot_id: string; images?: SpImage[] | null; tracks?: { total: number }; items?: { total: number } } | null;
+      const p = await this.get<{ items: P[]; next: string | null }>('/me/playlists', { limit: 50, offset });
+      for (const pl of p.items) if (pl) out.push({ id: pl.id, name: pl.name, snapshotId: pl.snapshot_id, trackCount: pl.tracks?.total ?? pl.items?.total ?? 0, artworkUrl: pickImage(pl.images) });
+      if (!p.next) return out;
+    }
+  }
+
+  /** A playlist's songs in order (episodes and local files are left out). */
+  async playlistSongs(playlistId: string): Promise<SpotifySong[]> {
+    const out: SpotifySong[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const p = await this.get<{ items: { track?: SpTrack | null; item?: SpTrack | null }[]; next: string | null }>(`/playlists/${encodeURIComponent(playlistId)}/tracks`, { limit: 100, offset, market: this.market() });
+      for (const it of p.items) { const t = it.track ?? it.item; const s = t && toSong(t); if (s) out.push(s); }
+      if (!p.next) return out;
+    }
+  }
+
+  async me(): Promise<{ id: string; name: string; product: string | null }> {
+    const r = await this.get<{ id: string; display_name?: string | null; product?: string }>('/me');
+    return { id: r.id, name: r.display_name || r.id, product: r.product ?? null };
+  }
+}
+
+// ---------- sign-in (Authorization Code with PKCE; no client secret) ----------
+
+export const SPOTIFY_REDIRECT_URI = 'unifiedplayer://spotify-callback';
+
+export function spotifyAuthorizeUrl(o: { clientId: string; redirectUri: string; challenge: string; state: string; scopes?: string[] }): string {
+  const u = new URL('https://accounts.spotify.com/authorize');
+  u.search = new URLSearchParams({
+    client_id: o.clientId, response_type: 'code', redirect_uri: o.redirectUri,
+    code_challenge_method: 'S256', code_challenge: o.challenge, state: o.state, scope: (o.scopes ?? SPOTIFY_SCOPES).join(' '),
+  }).toString();
+  return u.toString();
+}
+
+export interface SpotifyTokens { accessToken: string; refreshToken: string | null; expiresAt: number }
+
+/** POST to the token endpoint (code exchange or refresh). */
+export async function spotifyTokenRequest(body: Record<string, string>, now: number, fetchFn: typeof fetch = (...a) => fetch(...a)): Promise<SpotifyTokens> {
+  let res: Response;
+  try {
+    res = await fetchFn('https://accounts.spotify.com/api/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body).toString(),
+    });
+  } catch {
+    throw new SpotifyError("Couldn't reach Spotify. Check your connection.", 0);
+  }
+  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
+  if (!res.ok || !j.access_token) {
+    const why = j.error_description || j.error || `error ${res.status}`;
+    throw new SpotifyError(j.error === 'invalid_grant' ? 'Spotify sign-in expired. Connect again in Settings.' : `Spotify sign-in failed: ${why}`, res.status || 400);
+  }
+  return { accessToken: j.access_token, refreshToken: j.refresh_token ?? null, expiresAt: now + (j.expires_in ?? 3600) * 1000 };
+}

@@ -1,0 +1,82 @@
+import { describe, it, expect } from 'vitest';
+import { SpotifyClient, SpotifyError, spotifyToTrack, spotifyAuthorizeUrl, spotifyTokenRequest, pickImage, isSpotifyTrack, spotifyTrackUri } from '../src/spotify';
+
+const album = { id: 'al1', name: 'Album', artists: [{ name: 'Band' }], images: [{ url: 'big', width: 640 }, { url: 'mid', width: 300 }, { url: 'small', width: 64 }], release_date: '2001-05-02', total_tracks: 2 };
+const sp = (id: string, extra: object = {}) => ({ id, name: `Song ${id}`, artists: [{ name: 'Band' }, { name: 'Guest' }], album, duration_ms: 201_400, track_number: 3, disc_number: 1, ...extra });
+
+function fake(routes: Record<string, (u: URL) => unknown>, status = 200) {
+  const calls: string[] = [];
+  const f = (async (input: string, init?: RequestInit) => {
+    const u = new URL(input);
+    calls.push(u.pathname + u.search);
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+    const key = Object.keys(routes).find((k) => u.pathname.endsWith(k));
+    if (!key) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify(routes[key](u)), { status });
+  }) as unknown as typeof fetch;
+  return { f, calls };
+}
+const client = (f: typeof fetch) => new SpotifyClient({ token: async () => 'tok' }, f);
+
+describe('spotify', () => {
+  it('converts tracks, skipping local files and episodes', () => {
+    const t = spotifyToTrack(sp('a'))!;
+    expect(t).toMatchObject({ id: 'spotify:a', providerId: 'spotify', sourceId: 'a', kind: 'streaming', title: 'Song a', artist: 'Band, Guest', album: 'Album', albumArtist: 'Band', trackNo: 3, discNo: 1, year: 2001, durationSec: 201, hasArtwork: true });
+    expect(isSpotifyTrack(t)).toBe(true);
+    expect(spotifyTrackUri(t)).toBe('spotify:track:a');
+    expect(spotifyToTrack(sp('b', { is_local: true }))).toBeNull();
+    expect(spotifyToTrack(sp('c', { type: 'episode' }))).toBeNull();
+    expect(spotifyToTrack({ ...sp('d'), id: null })).toBeNull();
+    expect(pickImage(album.images)).toBe('mid');
+  });
+
+  it('searches songs and albums with paging', async () => {
+    const { f, calls } = fake({
+      '/search': (u) => (u.searchParams.get('type') === 'track'
+        ? { tracks: { items: [sp('a'), sp('b', { is_local: true })], total: 40, next: 'x' } }
+        : { albums: { items: [album], total: 1, next: null } }),
+    });
+    const songs = await client(f).searchSongs('band', 20);
+    expect(songs.items.map((s) => s.track.id)).toEqual(['spotify:a']);
+    expect(songs.items[0].artworkUrl).toBe('mid');
+    expect(songs.next).toBe(40);
+    expect(calls[0]).toContain('offset=20');
+    expect(calls[0]).toContain('market=from_token');
+    const albums = await client(f).searchAlbums('band');
+    expect(albums.items[0]).toMatchObject({ id: 'al1', title: 'Album', artist: 'Band', year: 2001, trackCount: 2 });
+    expect(albums.next).toBeNull();
+  });
+
+  it('reads all liked songs and playlist songs across pages', async () => {
+    const { f } = fake({
+      '/me/tracks': (u) => (u.searchParams.get('offset') === '0'
+        ? { items: [{ track: sp('1') }, { track: null }], next: 'more', total: 3 }
+        : { items: [{ track: sp('2') }], next: null, total: 3 }),
+      '/tracks': () => ({ items: [{ track: sp('p1') }, { track: sp('ep', { type: 'episode' }) }], next: null }),
+      '/me/playlists': () => ({ items: [{ id: 'pl', name: 'Mix', snapshot_id: 's1', images: null, tracks: { total: 2 } }, null], next: null }),
+    });
+    expect((await client(f).likedSongs()).map((s) => s.track.sourceId)).toEqual(['1', '2']);
+    expect(await client(f).playlists()).toEqual([{ id: 'pl', name: 'Mix', snapshotId: 's1', trackCount: 2, artworkUrl: null }]);
+    expect((await client(f).playlistSongs('pl')).map((s) => s.track.sourceId)).toEqual(['p1']);
+  });
+
+  it('maps errors to readable messages', async () => {
+    const { f } = fake({ '/search': () => ({ error: { message: 'nope' } }) }, 401);
+    await expect(client(f).searchSongs('x')).rejects.toThrow(/expired/);
+    const none = new SpotifyClient({ token: async () => null }, f);
+    await expect(none.searchSongs('x')).rejects.toBeInstanceOf(SpotifyError);
+  });
+
+  it('builds the PKCE sign-in URL and exchanges tokens', async () => {
+    const u = new URL(spotifyAuthorizeUrl({ clientId: 'cid', redirectUri: 'unifiedplayer://spotify-callback', challenge: 'ch', state: 'st' }));
+    expect(u.host).toBe('accounts.spotify.com');
+    expect(Object.fromEntries(u.searchParams)).toMatchObject({ client_id: 'cid', response_type: 'code', code_challenge_method: 'S256', code_challenge: 'ch', state: 'st' });
+    expect(u.searchParams.get('scope')).toContain('user-library-read');
+    let body = '';
+    const ok = (async (_: string, init?: RequestInit) => { body = String(init?.body); return new Response(JSON.stringify({ access_token: 'A', refresh_token: 'R', expires_in: 3600 })); }) as unknown as typeof fetch;
+    expect(await spotifyTokenRequest({ grant_type: 'authorization_code', code: 'c' }, 1000, ok)).toEqual({ accessToken: 'A', refreshToken: 'R', expiresAt: 3_601_000 });
+    expect(body).toContain('grant_type=authorization_code');
+    const bad = (async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })) as unknown as typeof fetch;
+    await expect(spotifyTokenRequest({}, 0, bad)).rejects.toThrow(/expired/);
+  });
+});

@@ -1,0 +1,186 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { Track } from '@ump/core';
+import { PlaybackEngine } from '../src/player/engine';
+import { PlayerController } from '../src/player/controller';
+import { SpotifyExternalPlayer } from '../src/spotify/externalPlayer';
+import type { SpotifyNative, SpotifyPlayerState } from '../src/backend/native';
+import { SpotifyService } from '../src/backend/spotify';
+import { DeviceBackend, type DeviceDeps } from '../src/backend/device';
+import { MemoryKV } from '../src/backend/kv';
+import { FakeAudio } from './fake-audio';
+
+const tr = (id: string, providerId: string): Track => ({
+  id: `${providerId}:${id}`, providerId, sourceId: id, kind: providerId === 'local' ? 'local' : 'streaming',
+  title: id, artist: 'A', album: 'B', durationSec: 100, hasArtwork: false,
+});
+const sp = (id: string) => tr(id, 'spotify');
+const loc = (id: string) => tr(id, 'local');
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+/** Stands in for the Android plugin: records commands and lets tests push player states. */
+function fakeNative() {
+  const log: string[] = [];
+  const listeners: Record<string, ((d: never) => void)[]> = {};
+  const n: SpotifyNative & { log: string[]; emit: (s: SpotifyPlayerState) => void; fail?: string } = {
+    log,
+    emit: (s) => (listeners.playerState ?? []).forEach((cb) => cb(s as never)),
+    isInstalled: async () => ({ installed: true }),
+    openAuth: async ({ url }) => void log.push(`auth ${url}`),
+    openStore: async () => {},
+    connect: async ({ clientId }) => { if (n.fail) throw new Error(n.fail); log.push(`connect ${clientId}`); },
+    disconnect: async () => void log.push('disconnect'),
+    play: async ({ uri }) => void log.push(`play ${uri}`),
+    pause: async () => void log.push('pause'),
+    resume: async () => void log.push('resume'),
+    seekTo: async ({ ms }) => void log.push(`seek ${ms}`),
+    addListener: (async (ev: string, cb: (d: never) => void) => { (listeners[ev] ??= []).push(cb); return { remove: async () => {} }; }) as SpotifyNative['addListener'],
+  };
+  return n;
+}
+
+let engine: PlaybackEngine;
+let player: PlayerController;
+let native: ReturnType<typeof fakeNative>;
+beforeEach(() => {
+  FakeAudio.reset();
+  native = fakeNative();
+  engine = new PlaybackEngine(() => new FakeAudio(), (t) => `/s/${t.id}`);
+  engine.addExternalPlayer(new SpotifyExternalPlayer(native, async () => 'cid'));
+  player = new PlayerController(engine, null, 1);
+});
+
+describe('Spotify songs in the player', () => {
+  it('plays only the Spotify songs of a list when a Spotify song is picked, and none otherwise', async () => {
+    player.playTracks([loc('L1'), sp('S1'), loc('L2'), sp('S2')], 1);
+    await flush();
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['spotify:S1', 'spotify:S2']);
+    expect(native.log).toEqual(['connect cid', 'play spotify:track:S1']);
+    player.playTracks([loc('L1'), sp('S1'), loc('L2')], 2);
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'local:L2']);
+    expect(player.getSnapshot().current!.id).toBe('local:L2');
+  });
+
+  it("won't mix Spotify songs into another queue (with a notice)", () => {
+    player.playTracks([loc('L1')]);
+    player.enqueue([sp('S1'), loc('L2')]);
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'local:L2']);
+    expect(player.getSnapshot().notice).toMatch(/own queue/);
+  });
+
+  it('mirrors Spotify state and moves on when Spotify finishes the song or moves to another', async () => {
+    player.playTracks([sp('S1'), sp('S2'), sp('S3')]);
+    await flush();
+    native.emit({ uri: 'spotify:track:S1', paused: false, positionMs: 5000, durationMs: 100000 });
+    expect(player.getSnapshot().engine).toMatchObject({ status: 'playing', currentTime: 5, duration: 100 });
+    // Spotify stops at the end of the song.
+    native.emit({ uri: 'spotify:track:S1', paused: true, positionMs: 99_500, durationMs: 100000 });
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('spotify:S2');
+    expect(native.log.at(-1)).toBe('play spotify:track:S2');
+    // Spotify's autoplay starts something else after S2: ours is over, so S3 plays.
+    native.emit({ uri: 'spotify:track:S2', paused: false, positionMs: 1000, durationMs: 100000 });
+    native.emit({ uri: 'spotify:track:OTHER', paused: false, positionMs: 0, durationMs: 200000 });
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('spotify:S3');
+  });
+
+  it('pauses, resumes and seeks the Spotify app; keeps playing in the background', async () => {
+    player.playTracks([sp('S1')]);
+    await flush();
+    native.emit({ uri: 'spotify:track:S1', paused: false, positionMs: 0, durationMs: 100000 });
+    player.setHidden(true); // screen off: unlike YouTube, Spotify songs keep playing
+    expect(player.getSnapshot().current!.id).toBe('spotify:S1');
+    expect(native.log).not.toContain('pause');
+    player.pause();
+    player.play();
+    player.seek(42);
+    await flush();
+    expect(native.log.slice(-3)).toEqual(['pause', 'resume', 'seek 42000']);
+  });
+
+  it('reports a failed connection as a playback error', async () => {
+    native.fail = 'Install the Spotify app to play Spotify songs';
+    player.playTracks([sp('S1')]);
+    await flush(); await flush();
+    expect(player.getSnapshot().engine.error ?? player.getSnapshot().notice).toMatch(/Install the Spotify app/);
+  });
+
+  it('pauses Spotify when another source takes over', async () => {
+    player.playTracks([sp('S1')]);
+    await flush();
+    native.emit({ uri: 'spotify:track:S1', paused: false, positionMs: 0, durationMs: 100000 });
+    player.playTracks([loc('L1')]);
+    expect(native.log.at(-1)).toBe('pause');
+  });
+});
+
+describe('SpotifyService: sign-in and library import', () => {
+  const api = (routes: Record<string, unknown>) => (async (input: string, init?: RequestInit) => {
+    const u = new URL(input);
+    if (u.host === 'accounts.spotify.com') {
+      const body = new URLSearchParams(String(init?.body));
+      return new Response(JSON.stringify({ access_token: `AT-${body.get('grant_type')}`, refresh_token: 'RT', expires_in: 3600 }));
+    }
+    const key = Object.keys(routes).find((k) => u.pathname === `/v1${k}`);
+    return key ? new Response(JSON.stringify(routes[key])) : new Response('{"error":{"message":"nope"}}', { status: 404 });
+  }) as unknown as typeof fetch;
+  const album = { id: 'al', name: 'Album', artists: [{ name: 'Band' }], images: [{ url: 'https://i.scdn.co/image/x', width: 300 }] };
+  const song = (id: string) => ({ id, name: `Song ${id}`, artists: [{ name: 'Band' }], album, duration_ms: 1000 });
+
+  function setup() {
+    const secrets = new Map<string, string>();
+    const store = new Map<string, string>();
+    const deps: DeviceDeps = {
+      kv: new MemoryKV(), mediaLibrary: null,
+      secrets: { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => void secrets.set(k, v), remove: async (k) => void secrets.delete(k) },
+      localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',
+      spotifyNative: native,
+      fetch: api({
+        '/me': { id: 'u', display_name: 'Me', product: 'premium' },
+        '/me/tracks': { items: [{ track: song('1') }, { track: song('2') }], next: null, total: 2 },
+        '/me/playlists': { items: [{ id: 'p1', name: 'Road trip', snapshot_id: 's1', tracks: { total: 1 } }], next: null },
+        '/playlists/p1/tracks': { items: [{ track: song('3') }], next: null },
+      }),
+    };
+    const b = new DeviceBackend(deps);
+    (b.spotify as unknown as { deps: { storage: unknown } }).deps.storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    return { b, secrets };
+  }
+
+  it('checks the client ID, signs in with PKCE and keeps only the refresh token, in secure storage', async () => {
+    const { b, secrets } = setup();
+    expect((await b.spotify.setClientId('nope')).ok).toBe(false);
+    expect((await b.spotify.setClientId('0123456789abcdef0123456789abcdef')).ok).toBe(true);
+    await b.spotify.signIn();
+    const auth = new URL(native.log.find((l) => l.startsWith('auth '))!.slice(5));
+    expect(auth.searchParams.get('redirect_uri')).toBe('unifiedplayer://spotify-callback');
+    await b.spotify.completeSignIn(`unifiedplayer://spotify-callback?code=C&state=${auth.searchParams.get('state')}`);
+    const st = await b.spotify.status();
+    expect(st).toMatchObject({ signedIn: true, user: 'Me', premium: true });
+    expect([...secrets.keys()]).toEqual(['spotify.refreshToken']);
+    // A redirect that doesn't match the sign-in we started is refused.
+    await b.spotify.signIn();
+    await b.spotify.completeSignIn('unifiedplayer://spotify-callback?code=C&state=forged');
+    expect((await b.spotify.status()).sync.error).toMatch(/didn't match/);
+  });
+
+  it('imports Liked Songs as likes and playlists as app playlists, once', async () => {
+    const { b } = setup();
+    await b.spotify.setClientId('0123456789abcdef0123456789abcdef');
+    await b.spotify.signIn();
+    const state = new URL(native.log.find((l) => l.startsWith('auth '))!.slice(5)).searchParams.get('state');
+    await b.spotify.completeSignIn(`unifiedplayer://spotify-callback?code=C&state=${state}`);
+    await vi.waitFor(async () => expect((await b.spotify.status()).sync.at).not.toBeNull());
+    expect((await b.likes()).tracks.map((l) => l.trackId).sort()).toEqual(['spotify:1', 'spotify:2']);
+    const pls = (await b.playlists()).playlists;
+    expect(pls.map((p) => p.name)).toEqual(['Road trip']);
+    expect((await b.playlist(pls[0].id)).entries.map((e) => e.trackId)).toEqual(['spotify:3']);
+    expect(b.artworkUrl((await b.tracks({ provider: 'spotify' })).tracks[0])).toBe('https://i.scdn.co/image/x');
+    // Un-liking one here and deleting the playlist sticks through the next import.
+    await b.setTracksLiked(['spotify:1'], false);
+    await b.deletePlaylist(pls[0].id);
+    await b.spotify.syncLibrary();
+    expect((await b.likes()).tracks.map((l) => l.trackId)).toEqual(['spotify:2']);
+    expect((await b.playlists()).playlists).toEqual([]);
+  });
+});

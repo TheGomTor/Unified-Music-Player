@@ -179,6 +179,16 @@ packages/
   (`ui/pip.ts`), which shows only the video or cover and the title; no dimming in PiP. Quota: search.list = 100 units of 10,000/day (~100 searches), so results
   are cached per kind/query/page (30 entries) for the session. Requests carry
   `X-Android-Package`/`X-Android-Cert` so a key restricted to this app (package + signing SHA-1) works.
+- **Spotify** (`#/spotify`, `web/src/spotify/`, `core/src/spotify.ts`, `backend/spotify.ts`; Android only): song and album
+  search, likes, playlists and an import of the user's Liked Songs and playlists (`syncLibrary`, on launch every 6 h and
+  from Settings; un-likes and playlists deleted in the app stay that way) through the Spotify Web API. Sign-in is PKCE
+  with the user's own client ID (Settings, `settings.spotify.v1`); only the refresh token is kept, in the Keystore
+  (`spotify.refreshToken`). Redirect `unifiedplayer://spotify-callback` (intent-filter, `SpotifyPlugin` `authRedirect`).
+  Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
+  (Premium) with the vendored App Remote SDK (`android/app/libs/spotify-app-remote-release-0.8.0.aar` + Gson):
+  `SpotifyPlugin.java` ↔ `spotify/externalPlayer.ts`, which detects the end of a song from the player state.
+  **Own queue:** Spotify's rules don't allow mixing its content with other sources, so `PlayerController.playTracks`
+  keeps a queue either all-Spotify or Spotify-free (with a notice). Spotify keeps playing with the screen off.
 
 ## Environment variables
 See `.env.example`. Summary:

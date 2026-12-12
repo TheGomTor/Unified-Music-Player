@@ -12,7 +12,8 @@ export type Route =
   | { kind: 'liked' }
   | { kind: 'queue' }
   | { kind: 'settings' }
-  | { kind: 'youtube' };
+  | { kind: 'youtube' }
+  | { kind: 'spotify' };
 
 const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'songs', 'removed'];
 const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -29,6 +30,7 @@ export function parseHash(hash: string): Route {
     case 'queue': return { kind: 'queue' };
     case 'settings': return { kind: 'settings' };
     case 'youtube': return { kind: 'youtube' };
+    case 'spotify': return { kind: 'spotify' };
   }
   return { kind: 'home' };
 }
@@ -44,6 +46,7 @@ export const href = {
   queue: () => '#/queue',
   settings: () => '#/settings',
   youtube: () => '#/youtube',
+  spotify: () => '#/spotify',
 };
 
 export function go(h: string) { if (location.hash !== h) location.hash = h; }

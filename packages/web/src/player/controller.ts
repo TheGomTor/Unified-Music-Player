@@ -1,4 +1,5 @@
 import {
+  isSpotifyTrack, isYouTubeTrack,
   createQueue, queueReducer, currentItem, peekNext, hasNext, hasPrevious,
   type QueueAction, type QueueState, type RepeatMode, type Track,
 } from '@ump/core';
@@ -38,6 +39,8 @@ export class PlayerController {
   private history: Track[] = [];
   /** App in the background / screen off: YouTube songs can't play then, so they're skipped. */
   private hidden = false;
+  /** Songs that can only play while visible (YouTube); skipped in the background. */
+  private visibleOnly = (t: Track | null | undefined) => Boolean(t && isYouTubeTrack(t) && this.engine.isExternal(t));
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
@@ -88,7 +91,7 @@ export class PlayerController {
   private skipExternal(dir: 'next' | 'previous') {
     for (let guard = this.queue.order.length; guard > 0; guard--) {
       const cur = currentItem(this.queue);
-      if (!cur || !this.engine.isExternal(cur.track) || this.queue.ended) return;
+      if (!cur || !this.visibleOnly(cur.track) || this.queue.ended) return;
       const more = dir === 'next' ? hasNext(this.queue) : hasPrevious(this.queue);
       if (!more) return;
       this.queue = queueReducer(this.queue, { type: dir });
@@ -103,14 +106,14 @@ export class PlayerController {
     if (this.hidden === hidden) return;
     this.hidden = hidden;
     const cur = currentItem(this.queue);
-    if (!hidden || !cur || !this.engine.isExternal(cur.track)) { if (cur) this.engine.preload(this.nextPlayable()); return; }
+    if (!hidden || !cur || !this.visibleOnly(cur.track)) { if (cur) this.engine.preload(this.nextPlayable()); return; }
     const wasPlaying = this.engine.state.status === 'playing' || this.engine.state.status === 'loading';
     this.engine.pause();
     if (!wasPlaying) return;
     const uid = cur.uid;
     this.flash('YouTube songs can\'t play with the screen off, so they were skipped. Use “Open in YouTube Music” to keep listening to them.');
     this.apply({ type: 'next' });
-    if (currentItem(this.queue)?.uid === uid || this.engine.isExternal(currentItem(this.queue)?.track)) this.engine.pause();
+    if (currentItem(this.queue)?.uid === uid || this.visibleOnly(currentItem(this.queue)?.track)) this.engine.pause();
   }
 
   /** The next track to preload: while hidden, YouTube songs will be skipped, so look past them. */
@@ -120,7 +123,7 @@ export class PlayerController {
     let q = this.queue;
     for (let guard = q.order.length; guard > 0; guard--) {
       const n = peekNext(q)?.track;
-      if (!n || !this.engine.isExternal(n)) return n ?? null;
+      if (!n || !this.visibleOnly(n)) return n ?? null;
       q = queueReducer(q, { type: 'next', auto: true });
     }
     return null;
@@ -169,12 +172,37 @@ export class PlayerController {
   dismissNotice() { this.notice = null; this.publish(); }
 
   // ---------- public API ----------
+  /**
+   * Spotify songs play in the Spotify app, so they get a queue of their own: playing a Spotify song
+   * plays only the Spotify songs of that list, and playing any other song leaves Spotify songs out.
+   */
   playTracks(tracks: Track[], startIndex = 0) {
     this.consecutiveErrors = 0;
+    const start = tracks[startIndex];
+    if (start) {
+      const spotify = isSpotifyTrack(start);
+      const kept = tracks.filter((t) => isSpotifyTrack(t) === spotify);
+      if (kept.length !== tracks.length) { startIndex = kept.indexOf(start); tracks = kept; }
+    }
     this.apply({ type: 'set', tracks, startIndex }, { forceReload: true });
   }
-  enqueue(tracks: Track[]) { this.apply({ type: 'enqueue', tracks }, { autoplay: this.queue.order.length === 0 }); }
-  playNext(tracks: Track[]) { this.apply({ type: 'playNext', tracks }, { autoplay: this.queue.order.length === 0 }); }
+  enqueue(tracks: Track[]) { const t = this.sameQueue(tracks); if (t.length) this.apply({ type: 'enqueue', tracks: t }, { autoplay: this.queue.order.length === 0 }); }
+  playNext(tracks: Track[]) { const t = this.sameQueue(tracks); if (t.length) this.apply({ type: 'playNext', tracks: t }, { autoplay: this.queue.order.length === 0 }); }
+
+  /** Only songs that can share the current queue (Spotify songs vs. everything else). */
+  private sameQueue(tracks: Track[]): Track[] {
+    const first = this.queue.items[0]?.track ?? tracks[0];
+    if (!first) return tracks;
+    const spotify = isSpotifyTrack(first);
+    const kept = tracks.filter((t) => isSpotifyTrack(t) === spotify);
+    if (kept.length < tracks.length) {
+      this.flash(spotify
+        ? 'Spotify songs play in their own queue, so other songs weren\'t added. Play one of them to start a new queue.'
+        : 'Spotify songs play in their own queue, so they weren\'t added. Play a Spotify song to start a Spotify queue.');
+      if (!kept.length) this.publish();
+    }
+    return kept;
+  }
   remove(uid: string) { this.apply({ type: 'remove', uid }, { autoplay: this.engine.state.status === 'playing' || this.engine.state.status === 'loading' }); }
   /** Take every queue entry of these tracks out (songs removed from the library). */
   removeTracks(trackIds: Iterable<string>) {

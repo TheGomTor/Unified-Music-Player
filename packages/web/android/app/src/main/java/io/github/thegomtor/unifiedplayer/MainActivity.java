@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         // The app's own plugin must be registered before the bridge is created in super.onCreate.
         registerPlugin(MediaLibraryPlugin.class);
         registerPlugin(PlaybackPlugin.class);
+        registerPlugin(SpotifyPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Serve phone audio/artwork with proper Range support (see MediaWebViewClient).

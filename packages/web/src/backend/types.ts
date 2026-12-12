@@ -1,7 +1,7 @@
-import type { ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
+export type { SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -15,6 +15,35 @@ export interface YouTubeSource {
   searchAlbums(query: string, pageToken?: string | null): Promise<YouTubeAlbumPage>;
   /** An album's songs as playable tracks (cached per album for the session). */
   albumTracks(album: YouTubeAlbum): Promise<Track[]>;
+}
+
+/** Spotify (Android app): search + the user's library via the Web API; playback in the Spotify app. */
+export interface SpotifyStatus {
+  clientId: string | null;
+  signedIn: boolean;
+  user: string | null;
+  /** Spotify Premium is needed to play chosen songs. */
+  premium: boolean | null;
+  appInstalled: boolean | null;
+  sync: { running: boolean; at: string | null; songs: number; playlists: number; error: string | null; progress: string | null };
+}
+export interface SpotifyResults<T> { items: T[]; next: number | null }
+export interface SpotifySource {
+  status(): Promise<SpotifyStatus>;
+  getClientId(): Promise<string | null>;
+  setClientId(id: string): Promise<{ ok: boolean; message: string }>;
+  /** Opens Spotify's sign-in page; the app comes back by itself when it's done. */
+  signIn(): Promise<void>;
+  signOut(): Promise<void>;
+  /** Connect to the Spotify app once (it asks to allow this app the first time). */
+  connectApp(): Promise<{ ok: boolean; message: string }>;
+  openStore(): Promise<void>;
+  searchSongs(query: string, offset?: number): Promise<SpotifyResults<Track>>;
+  searchAlbums(query: string, offset?: number): Promise<SpotifyResults<SpotifyAlbum>>;
+  albumTracks(album: SpotifyAlbum): Promise<Track[]>;
+  /** Import Liked Songs (as likes) and playlists (as app playlists, kept up to date). */
+  syncLibrary(): Promise<void>;
+  subscribe(cb: () => void): () => void;
 }
 
 export interface RefreshResult { providerId: string; added: number; updated: number; removed: number; total: number; errors: string[]; durationMs: number }
@@ -93,4 +122,6 @@ export interface Backend {
   };
   /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
   youtube?: YouTubeSource;
+  /** Only on-device: Spotify (needs the user's Spotify app client ID, the Spotify app and Premium). */
+  spotify?: SpotifySource;
 }
