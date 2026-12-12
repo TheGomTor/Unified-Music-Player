@@ -184,7 +184,8 @@ packages/
   from Settings; un-likes and playlists deleted in the app stay that way) through the Spotify Web API. Sign-in is PKCE
   with the user's own client ID (Settings, `settings.spotify.v1`), scopes `SPOTIFY_SCOPES` (`user-read-private` is needed by `market=from_token`; a saved sign-in missing a scope is signed out with a "sign in again" message); only the refresh token is kept, in the Keystore
   (`spotify.refreshToken`). Redirect `unifiedplayer://spotify-callback` (intent-filter, `SpotifyPlugin` `authRedirect`).
-  Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
+  Apps in development mode get smaller page sizes (search: 10, `SPOTIFY_SEARCH_LIMIT`); a refused `limit` drops the
+  client's page size to 10 and retries, and paging follows the items received. Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
   (Premium) with the vendored App Remote SDK (`android/app/libs/spotify-app-remote-release-0.8.0.aar` + Gson):
   `SpotifyPlugin.java` ↔ `spotify/externalPlayer.ts`, which detects the end of a song from the player state.
   **Own queue:** Spotify's rules don't allow mixing its content with other sources, so `PlayerController.playTracks`

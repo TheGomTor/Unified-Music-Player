@@ -39,12 +39,28 @@ describe('spotify', () => {
     const songs = await client(f).searchSongs('band', 20);
     expect(songs.items.map((s) => s.track.id)).toEqual(['spotify:a']);
     expect(songs.items[0].artworkUrl).toBe('mid');
-    expect(songs.next).toBe(40);
+    expect(songs.next).toBe(30);
     expect(calls[0]).toContain('offset=20');
+    expect(calls[0]).toContain('limit=10'); // Spotify's maximum for apps in development mode
     expect(calls[0]).toContain('market=from_token');
     const albums = await client(f).searchAlbums('band');
     expect(albums.items[0]).toMatchObject({ id: 'al1', title: 'Album', artist: 'Band', year: 2001, trackCount: 2 });
     expect(albums.next).toBeNull();
+  });
+
+  it('sends a smaller page size again when Spotify refuses one', async () => {
+    const { f, calls } = fake({
+      '/me/tracks': (u) => (Number(u.searchParams.get('limit')) > 10
+        ? { error: { status: 400, message: 'Invalid limit' } }
+        : u.searchParams.get('offset') === '0' ? { items: [{ track: sp('1') }], next: 'more', total: 2 } : { items: [{ track: sp('2') }], next: null, total: 2 }),
+    });
+    const f400 = (async (input: string, init?: RequestInit) => {
+      const r = await f(input, init);
+      return Number(new URL(input).searchParams.get('limit')) > 10 ? new Response(await r.text(), { status: 400 }) : r;
+    }) as typeof fetch;
+    expect((await client(f400).likedSongs()).map((s) => s.track.sourceId)).toEqual(['1', '2']);
+    expect(calls.map((c) => new URLSearchParams(c.split('?')[1]).get('limit'))).toEqual(['50', '10', '10']);
+    expect(calls[2]).toContain('offset=1'); // pages follow the songs actually received
   });
 
   it('reads all liked songs and playlist songs across pages', async () => {
