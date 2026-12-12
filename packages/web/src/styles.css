@@ -403,3 +403,15 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 /* Dimmed screen while a YouTube song keeps the screen on: the first tap only brightens it. */
 .dim-shield { position: fixed; inset: 0; z-index: 9999; background: transparent; }
 .dim-shield.dark { background: rgba(0, 0, 0, 0.75); }
+
+/* Picture-in-picture window (Android): only the video or cover, and the title. */
+html.pip .np { padding: 6px; gap: 4px; justify-content: center; }
+html.pip .np-head, html.pip .yt-handoff, html.pip .scrubber, html.pip .transport, html.pip .np-foot,
+html.pip .np-error, html.pip .np-queue, html.pip .np-info .badge, html.pip .np-info .heart, html.pip .np-artist,
+html.pip .toasts, html.pip .dim-shield { display: none !important; }
+/* The player fills the square (YouTube letterboxes the video), so it stays near YouTube's 200×200 minimum. */
+html.pip .np-video, html.pip .np-video.small { max-width: none; aspect-ratio: auto; flex: 1 1 auto; min-height: 0; border-radius: 6px; }
+html.pip .yt-host { border-radius: 6px; box-shadow: none; }
+html.pip .np-art { width: min(100%, 70vh); border-radius: 6px; animation: none; }
+html.pip .np-info { justify-content: center; }
+html.pip .np-title { font-size: 13px; font-weight: 700; text-align: center; }

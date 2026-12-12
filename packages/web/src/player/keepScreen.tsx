@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isYouTubeTrack } from '@ump/core';
 import type { PlayerController } from './controller';
 import { nativePlayback } from '../backend/native';
+import { usePip } from '../ui/pip';
 
 /**
  * While a YouTube song plays, keep the phone from locking itself: YouTube's player only plays while
@@ -37,6 +38,7 @@ export function KeepScreenOn({ controller: c }: { controller: PlayerController }
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const enabled = useKeepScreenOnSetting();
   const active = enabled && s.engine.status === 'playing' && s.current !== null && isYouTubeTrack(s.current);
+  const pip = usePip(); // no dimming in the floating window: it would dim the whole screen
   const [dimmed, setDimmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -49,13 +51,13 @@ export function KeepScreenOn({ controller: c }: { controller: PlayerController }
   }, [active]);
 
   useEffect(() => {
-    if (!active) { setDimmed(false); return; }
+    if (!active || pip) { setDimmed(false); return; }
     const restart = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setDimmed(true), DIM_AFTER_MS); };
     restart();
     const events = ['pointerdown', 'keydown', 'wheel'] as const;
     events.forEach((e) => window.addEventListener(e, restart, true));
     return () => { clearTimeout(timer.current); events.forEach((e) => window.removeEventListener(e, restart, true)); };
-  }, [active]);
+  }, [active, pip]);
 
   useEffect(() => {
     if (!nativePlayback) return;

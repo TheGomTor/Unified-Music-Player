@@ -57,7 +57,7 @@ function ScreenCard() {
   return (
     <div className="card">
       <h2>YouTube playback</h2>
-      <p className="muted small">YouTube songs only play while the video is on screen, so they pause when the phone locks. With this on, the phone won't lock itself while a YouTube song plays, and the screen dims after 30 seconds without a touch (tap to brighten). The power button still locks it.</p>
+      <p className="muted small">YouTube songs only play while the video is on screen, so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With this on, the phone won't lock itself while a YouTube song plays, and the screen dims after 30 seconds without a touch (tap to brighten). The power button still locks it.</p>
       <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => setKeepScreenOnEnabled(e.target.checked)} /> Keep screen on for YouTube</label>
     </div>
   );

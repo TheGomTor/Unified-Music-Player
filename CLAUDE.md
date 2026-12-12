@@ -167,7 +167,13 @@ packages/
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
   past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
   FLAG_KEEP_SCREEN_ON; Screen Wake Lock in a browser) and dims it after 30 s without a touch (`setDimmed`, window
-  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default). Quota: search.list = 100 units of 10,000/day (~100 searches), so results
+  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default).
+  Minimising while a YouTube song plays enters **picture-in-picture** instead (square window so the player stays near
+  YouTube's 200×200 minimum): `usePictureInPicture` calls `PlaybackPlugin.setPip({auto, playing})` (auto-enter on 12+,
+  `MainActivity.onUserLeaveHint` on 8–11; previous/play-pause/next RemoteActions come back as `pipAction`). PiP only
+  pauses the activity, so `umphidden` doesn't fire and the video keeps playing; closing the window or locking the
+  phone stops the activity and the song is skipped as before. `umppipenter`/`umppipexit` toggle `html.pip`
+  (`ui/pip.ts`), which shows only the video or cover and the title; no dimming in PiP. Quota: search.list = 100 units of 10,000/day (~100 searches), so results
   are cached per kind/query/page (30 entries) for the session. Requests carry
   `X-Android-Package`/`X-Android-Cert` so a key restricted to this app (package + signing SHA-1) works.
 

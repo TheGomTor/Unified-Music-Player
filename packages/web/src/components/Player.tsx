@@ -10,6 +10,7 @@ import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
 import { openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
 import { QueueList } from './QueueList';
+import { usePip } from '../ui/pip';
 
 function useProgress() {
   const { engine, current } = usePlayerState();
@@ -143,6 +144,8 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const [showQueue, setShowQueue] = useState(false);
   const drag = useDragDismiss(() => dismiss(), setDy, 120);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const pip = usePip();
+  useEffect(() => { if (pip) setShowQueue(false); }, [pip]);
   useEffect(() => { if (open) { setDy(0); setShowQueue(false); } }, [open]);
   useEffect(() => { if (open && !s.current) dismiss(); }, [open, s.current]); // queue cleared
   if (!open || !s.current) return null;

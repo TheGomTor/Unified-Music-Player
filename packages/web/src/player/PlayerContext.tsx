@@ -27,6 +27,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
+  usePictureInPicture(controller);
   return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /></YtCtx.Provider></Ctx.Provider>;
 }
 
@@ -103,4 +104,29 @@ function useMediaSession(c: PlayerController) {
   useEffect(() => {
     if (ms && duration > 0) ms.setPositionState({ duration, position: c.getSnapshot().engine.currentTime });
   }, [ms, c, duration, coarse, status, t?.id]);
+}
+
+/**
+ * Android picture-in-picture for YouTube songs: while one plays, minimising the app shrinks it into a
+ * small floating window (the video stays visible, so YouTube allows it) instead of skipping it.
+ * The window's previous / play-pause / next buttons come back here as "pipAction" events.
+ */
+function usePictureInPicture(c: PlayerController) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
+  const playing = s.engine.status === 'playing' || s.engine.status === 'loading';
+  const auto = playing && s.current !== null && isYouTubeTrack(s.current);
+  useEffect(() => {
+    if (!nativePlayback) return;
+    nativePlayback.setPip({ auto, playing }).catch(() => {});
+  }, [auto, playing]);
+  useEffect(() => {
+    if (!nativePlayback) return;
+    const h = nativePlayback.addListener('pipAction', ({ action }) => {
+      if (action === 'previous') c.previous();
+      else if (action === 'next') c.next();
+      else if (action === 'pause') c.pause();
+      else c.play();
+    });
+    return () => { void h.then((x) => x.remove()); };
+  }, [c]);
 }
