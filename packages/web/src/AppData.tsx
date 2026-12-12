@@ -12,6 +12,8 @@ interface AppData {
   /** Bumped when any playlist changes. */
   playlistVersion: number;
   reloadPlaylists: () => Promise<void>;
+  /** Re-read library counts/lists and playlists after a change (e.g. songs removed or restored). */
+  reloadLibrary: () => Promise<void>;
   startRefresh: () => Promise<void>;
   toast: (msg: string) => void;
   toasts: { id: number; msg: string }[];
@@ -76,6 +78,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     poll();
   }, [poll, toast]);
 
+  const reloadLibrary = useCallback(async () => {
+    await Promise.all([poll(), reloadPlaylists().catch(() => {})]);
+  }, [poll, reloadPlaylists]);
+
   // The on-device backend refreshes by itself (on launch); follow its changes.
   useEffect(() => backend.subscribe?.(() => { poll(); }), [poll]);
 
@@ -86,7 +92,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [poll, reloadPlaylists]);
 
   return (
-    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, startRefresh, toast, toasts, serverError }}>
+    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, serverError }}>
       {children}
     </Ctx.Provider>
   );

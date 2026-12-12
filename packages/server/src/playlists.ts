@@ -73,6 +73,30 @@ export class PlaylistRepository {
     return this.setEntries(id, pl.entries.filter((e) => e.position !== position).map((e) => e.trackId));
   }
 
+  /** Take these tracks out of every playlist (songs removed from the library), closing the gaps. */
+  removeTracks(trackIds: string[]): number {
+    if (!trackIds.length) return 0;
+    const ids = new Set(trackIds);
+    let removed = 0;
+    transaction(this.db, () => {
+      const rows = this.db.prepare('SELECT playlist_id, position, track_id FROM playlist_entries ORDER BY playlist_id, position').all() as { playlist_id: number; position: number; track_id: string }[];
+      const byPlaylist = new Map<number, typeof rows>();
+      for (const r of rows) { const l = byPlaylist.get(r.playlist_id) ?? []; l.push(r); byPlaylist.set(r.playlist_id, l); }
+      const del = this.db.prepare('DELETE FROM playlist_entries WHERE playlist_id = ? AND position = ?');
+      const move = this.db.prepare('UPDATE playlist_entries SET position = ? WHERE playlist_id = ? AND position = ?');
+      for (const [pid, list] of byPlaylist) {
+        if (!list.some((r) => ids.has(r.track_id))) continue;
+        let next = 0;
+        for (const r of list) { // ascending, so a moved entry never lands on a position still in use
+          if (ids.has(r.track_id)) { del.run(pid, r.position); removed++; }
+          else { if (r.position !== next) move.run(next, pid, r.position); next++; }
+        }
+        this.touch(pid);
+      }
+    });
+    return removed;
+  }
+
   delete(id: number): boolean {
     return Boolean(this.db.prepare('DELETE FROM playlists WHERE id = ?').run(id).changes);
   }

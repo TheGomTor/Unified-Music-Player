@@ -93,6 +93,17 @@ export class PlaylistStore {
     return this.get(id);
   }
 
+  /** Take these tracks out of every playlist (songs removed from the library). Returns entries removed. */
+  removeTracks(trackIds: Iterable<string>): number {
+    const ids = new Set(trackIds);
+    let n = 0;
+    for (const p of this.data.playlists) {
+      const kept = p.entries.filter((e) => !ids.has(e.trackId));
+      if (kept.length !== p.entries.length) { n += p.entries.length - kept.length; p.entries = kept; p.updatedAt = this.now(); }
+    }
+    return n;
+  }
+
   delete(id: number): boolean {
     const before = this.data.playlists.length;
     this.data.playlists = this.data.playlists.filter((p) => p.id !== id);

@@ -1,7 +1,7 @@
-import type { YouTubeSearchPage } from '@ump/core';
+import type { YouTubeSearchPage, RemovedTrack } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage };
+export type { TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -40,6 +40,11 @@ export interface Backend {
   setPlaylistEntries(id: number, trackIds: string[]): Promise<Playlist>;
   appendToPlaylist(id: number, trackIds: string[]): Promise<Playlist>;
   deletePlaylist(id: number): Promise<void>;
+  /** Remove songs from the library and from every playlist. Syncs won't bring them back until restored. */
+  removeTracks(trackIds: string[]): Promise<{ removed: number; playlistEntries: number }>;
+  removedTracks(): Promise<{ tracks: RemovedTrack[] }>;
+  /** Put removed songs back in the library ('all' restores everything). Playlists are not refilled. */
+  restoreTracks(trackIds: string[] | 'all'): Promise<{ restored: number }>;
   /** URL the <audio> element plays. Synchronous so gapless preload never waits. */
   streamUrl(track: Track): string;
   artworkUrl(track: Track, size?: number): string | null;

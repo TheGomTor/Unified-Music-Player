@@ -57,6 +57,27 @@ describe('CatalogStore ⇔ SQLite repository parity', () => {
     expect(store.stats()).toEqual(repo.stats());
   });
 
+  it('hides removed songs the same way', () => {
+    const hide = ['mock:demo-1-1', 'subsonic:s2', ids(repo.query({ source: 'local', limit: 1 }))[0]];
+    repo.removeTracks(hide);
+    store.setHidden(hide);
+    try {
+      for (const q of [{}, { source: 'streaming' as const }, { artist: 'aurora lane' }]) {
+        expect(ids(store.query({ ...q, limit: 1000 }))).toEqual(ids(repo.query({ ...q, limit: 1000 })));
+      }
+      // Search ranking differs slightly from bm25 (see above), so compare search results as sets.
+      expect(new Set(ids(store.query({ q: 'aurora', limit: 1000 })))).toEqual(new Set(ids(repo.query({ q: 'aurora', limit: 1000 }))));
+      expect(store.stats()).toEqual(repo.stats());
+      expect([...store.getMany(hide).keys()]).toEqual([...repo.getTracks(hide).keys()]);
+      expect(store.get(hide[0])).toBeNull();
+      expect(store.getIncludingHidden(hide[0])).not.toBeNull();
+    } finally {
+      repo.restoreTracks(null);
+      store.setHidden([]);
+    }
+    expect(store.stats()).toEqual(repo.stats());
+  });
+
   it('never leaks provider-private fields', () => {
     const t = store.query({ providerId: 'mock', limit: 1 }).tracks[0] as unknown as Record<string, unknown>;
     expect(t).not.toHaveProperty('artworkRef');
@@ -79,6 +100,17 @@ describe('CatalogStore sync', () => {
 });
 
 describe('PlaylistStore', () => {
+  it('removeTracks takes tracks out of every playlist', () => {
+    const lookup = (tids: string[]) => store.getMany(tids);
+    const ps = new PlaylistStore(lookup);
+    const a = ps.create('A', ['mock:demo-1-1', 'mock:demo-1-2', 'mock:demo-1-1']);
+    const b = ps.create('B', ['mock:demo-1-2']);
+    expect(ps.removeTracks(['mock:demo-1-1'])).toBe(2);
+    expect(ps.get(a.id)!.entries.map((e) => [e.position, e.trackId])).toEqual([[0, 'mock:demo-1-2']]);
+    expect(ps.get(b.id)!.entries).toHaveLength(1);
+    expect(ps.removeTracks(['nope'])).toBe(0);
+  });
+
   it('behaves like the server playlists (mixed sources, snapshots, validation)', () => {
     const cat = new CatalogStore();
     const t = (pid: string, id: string, kind: 'local' | 'streaming'): CatalogInput => ({ providerId: pid, sourceId: id, kind, title: `T${id}`, artist: 'A', album: 'B', durationSec: 1 });

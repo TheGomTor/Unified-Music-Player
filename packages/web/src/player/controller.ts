@@ -111,6 +111,11 @@ export class PlayerController {
   enqueue(tracks: Track[]) { this.apply({ type: 'enqueue', tracks }, { autoplay: this.queue.order.length === 0 }); }
   playNext(tracks: Track[]) { this.apply({ type: 'playNext', tracks }, { autoplay: this.queue.order.length === 0 }); }
   remove(uid: string) { this.apply({ type: 'remove', uid }, { autoplay: this.engine.state.status === 'playing' || this.engine.state.status === 'loading' }); }
+  /** Take every queue entry of these tracks out (songs removed from the library). */
+  removeTracks(trackIds: Iterable<string>) {
+    const ids = new Set(trackIds);
+    for (const it of this.queue.items.filter((i) => ids.has(i.track.id))) this.remove(it.uid);
+  }
   move(from: number, to: number) { this.apply({ type: 'move', from, to }); }
   jump(uid: string) { this.consecutiveErrors = 0; this.apply({ type: 'jump', uid }, { forceReload: true }); }
   clear() { this.apply({ type: 'clear' }); }

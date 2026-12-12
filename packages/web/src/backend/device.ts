@@ -1,6 +1,6 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
-  type CatalogInput, type PlaylistStoreData, type ProviderInfo, type Track, type CatalogEntry,
+  type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -58,7 +58,8 @@ export interface DeviceDeps {
   youtubeBaseUrl?: string;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1' };
+type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
 const UNKNOWN_ARTIST = /^<unknown>$/i;
 
@@ -113,6 +114,8 @@ export class DeviceBackend implements Backend {
   private refreshState: RefreshStatus = { running: false, providerId: null, progress: null, lastResults: {} };
   private inflight: Promise<void> | null = null;
   private demoUrls = new Map<string, string>();
+  /** Songs the user removed (newest last), with a snapshot so they're listed even if their source drops them. */
+  private removed = new Map<string, RemovedSnapshot>();
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
 
@@ -129,12 +132,15 @@ export class DeviceBackend implements Backend {
   private now() { return (this.deps.now ?? Date.now)(); }
 
   private async load() {
-    const [entries, pls, sub] = await Promise.all([
+    const [entries, pls, sub, removed] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
+      this.deps.kv.get<RemovedSnapshot[]>(K.removed),
     ]);
     this.catalog = new CatalogStore(entries ?? []);
+    this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
+    this.catalog.setHidden(this.removed.keys());
     this.playlistStore = new PlaylistStore((ids) => this.catalog.getMany(ids), pls);
     if (sub) await this.connectSubsonic(sub);
     this.status.local = this.deps.mediaLibrary
@@ -267,9 +273,52 @@ export class DeviceBackend implements Backend {
   appendToPlaylist(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.append(id, trackIds)); }
   async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
 
+  // ---------- removed songs ----------
+
+  async removeTracks(trackIds: string[]) {
+    await this.ready;
+    const at = new Date(this.now()).toISOString();
+    const done: string[] = [];
+    for (const id of new Set(trackIds)) {
+      const e = this.catalog.get(id); // only songs currently in the library
+      if (!e) continue;
+      this.removed.set(id, { id, providerId: e.providerId, kind: e.kind, title: e.title, artist: e.artist, album: e.album, removedAt: at });
+      done.push(id);
+    }
+    if (!done.length) return { removed: 0, playlistEntries: 0 };
+    this.catalog.setHidden(this.removed.keys());
+    const playlistEntries = this.playlistStore.removeTracks(done);
+    await Promise.all([this.persistRemoved(), playlistEntries ? this.persistPlaylists() : null]);
+    this.emit();
+    return { removed: done.length, playlistEntries };
+  }
+
+  async removedTracks() {
+    await this.ready;
+    const tracks = [...this.removed.values()].reverse()
+      .map((r): RemovedTrack => ({ ...r, available: this.catalog.getIncludingHidden(r.id) !== null }));
+    return { tracks };
+  }
+
+  async restoreTracks(trackIds: string[] | 'all') {
+    await this.ready;
+    let restored = 0;
+    if (trackIds === 'all') { restored = this.removed.size; this.removed.clear(); }
+    else for (const id of new Set(trackIds)) if (this.removed.delete(id)) restored++;
+    if (restored) {
+      this.catalog.setHidden(this.removed.keys());
+      await this.persistRemoved();
+      this.emit();
+    }
+    return { restored };
+  }
+
+  private persistRemoved() { return this.deps.kv.set(K.removed, [...this.removed.values()]); }
+
   // ---------- playback URLs ----------
 
   streamUrl(t: Track): string {
+    if (this.removed.has(t.id)) return 'about:invalid#removed-from-library';
     const e = this.catalog.get(t.id);
     switch (t.providerId) {
       case 'local':

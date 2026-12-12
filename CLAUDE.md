@@ -76,6 +76,11 @@ packages/
   With shuffle + repeat-all, the track after a wrap is unknown (reshuffle), so no preload happens there.
 - **Playlists survive source outages:** entries keep the global id and a title/artist snapshot, and show
   as "unavailable" instead of being deleted.
+- **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
+  and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
+  filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
+  IndexedDB + `CatalogStore.setHidden()`. Only Library › Removed › Restore un-hides it; playlists aren't refilled.
+  A song whose id changes (e.g. a local file that moves) comes back as a new song.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
   track in the queue has failed. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
   never wipes the local index.
@@ -132,7 +137,8 @@ See `.env.example`. Summary:
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
-`DELETE /api/playlists/:id/entries/:position`. Track ids contain `:`, so URL-encode them.
+`DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
+`POST /api/library/restore` (`{trackIds}` or `{all: true}`). Track ids contain `:`, so URL-encode them.
 
 ## Tests
 - `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).

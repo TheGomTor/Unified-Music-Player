@@ -1,4 +1,4 @@
-import type { Track, SourceKind } from '@ump/core';
+import type { Track, SourceKind, RemovedTrack } from '@ump/core';
 import { transaction, type DB } from '../db';
 
 /** Shape written by the scanner / streaming catalog syncs. */
@@ -63,6 +63,9 @@ export function toFtsQuery(input: string): string | null {
   return terms.map((w) => `"${w.replace(/"/g, '""')}"*`).join(' AND ');
 }
 
+/** Songs the user removed are invisible to every read below. */
+const VISIBLE = 'NOT EXISTS (SELECT 1 FROM removed_tracks r WHERE r.id = t.id)';
+
 const SORT = `ORDER BY t.artist COLLATE NOCASE, t.album COLLATE NOCASE, IFNULL(t.disc_no,1), IFNULL(t.track_no,0), t.title COLLATE NOCASE`;
 
 export class LibraryRepository {
@@ -73,7 +76,7 @@ export class LibraryRepository {
   query(qy: TrackQuery = {}): TrackPage {
     const limit = Math.min(Math.max(qy.limit ?? 100, 1), 1000);
     const offset = Math.max(qy.offset ?? 0, 0);
-    const where: string[] = [];
+    const where: string[] = [VISIBLE];
     const params: (string | number)[] = [];
     let from = 'tracks t';
     let order = SORT;
@@ -93,7 +96,7 @@ export class LibraryRepository {
     if (qy.providerId) { where.push('t.provider_id = ?'); params.push(qy.providerId); }
     if (qy.artist) { where.push('t.artist = ? COLLATE NOCASE'); params.push(qy.artist); }
     if (qy.album) { where.push('t.album = ? COLLATE NOCASE'); params.push(qy.album); }
-    const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const w = `WHERE ${where.join(' AND ')}`;
 
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM ${from} ${w}`).get(...params) as { n: number }).n;
     const rows = this.db.prepare(`SELECT t.* FROM ${from} ${w} ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as unknown as Row[];
@@ -101,13 +104,13 @@ export class LibraryRepository {
   }
 
   getTrack(id: string): Track | null {
-    const r = this.db.prepare('SELECT * FROM tracks WHERE id = ?').get(id) as Row | undefined;
+    const r = this.db.prepare(`SELECT * FROM tracks t WHERE t.id = ? AND ${VISIBLE}`).get(id) as Row | undefined;
     return r ? rowToTrack(r) : null;
   }
 
   getTracks(ids: string[]): Map<string, Track> {
     const out = new Map<string, Track>();
-    const stmt = this.db.prepare('SELECT * FROM tracks WHERE id = ?');
+    const stmt = this.db.prepare(`SELECT * FROM tracks t WHERE t.id = ? AND ${VISIBLE}`);
     for (const id of new Set(ids)) {
       const r = stmt.get(id) as Row | undefined;
       if (r) out.set(id, rowToTrack(r));
@@ -117,7 +120,7 @@ export class LibraryRepository {
 
   /** Internal record incl. path/artwork pointers (never sent to clients as-is). */
   getRecord(id: string): (Row & { rowid?: number }) | null {
-    return (this.db.prepare('SELECT * FROM tracks WHERE id = ?').get(id) as Row | undefined) ?? null;
+    return (this.db.prepare(`SELECT * FROM tracks t WHERE t.id = ? AND ${VISIBLE}`).get(id) as Row | undefined) ?? null;
   }
 
   getArtwork(hash: string): { mime: string; data: Uint8Array } | null {
@@ -125,10 +128,42 @@ export class LibraryRepository {
   }
 
   stats(): { total: number; local: number; streaming: number; byProvider: Record<string, number> } {
-    const rows = this.db.prepare('SELECT provider_id, kind, COUNT(*) AS n FROM tracks GROUP BY provider_id, kind').all() as { provider_id: string; kind: SourceKind; n: number }[];
+    const rows = this.db.prepare(`SELECT provider_id, kind, COUNT(*) AS n FROM tracks t WHERE ${VISIBLE} GROUP BY provider_id, kind`).all() as { provider_id: string; kind: SourceKind; n: number }[];
     const s = { total: 0, local: 0, streaming: 0, byProvider: {} as Record<string, number> };
     for (const r of rows) { s.total += r.n; s[r.kind] += r.n; s.byProvider[r.provider_id] = r.n; }
     return s;
+  }
+
+  // ---------- removed songs ----------
+
+  /** Hide songs from the library until restored. Unknown or already-removed ids are ignored. */
+  removeTracks(ids: string[]): string[] {
+    const done: string[] = [];
+    const get = this.db.prepare(`SELECT id, provider_id, kind, title, artist, album FROM tracks t WHERE t.id = ? AND ${VISIBLE}`);
+    const ins = this.db.prepare('INSERT INTO removed_tracks(id, provider_id, kind, title, artist, album) VALUES (?,?,?,?,?,?)');
+    transaction(this.db, () => {
+      for (const id of new Set(ids)) {
+        const r = get.get(id) as { id: string; provider_id: string; kind: string; title: string; artist: string; album: string } | undefined;
+        if (r) { ins.run(r.id, r.provider_id, r.kind, r.title, r.artist, r.album); done.push(id); }
+      }
+    });
+    return done;
+  }
+
+  listRemoved(): RemovedTrack[] {
+    const rows = this.db.prepare(`
+      SELECT r.*, EXISTS (SELECT 1 FROM tracks t WHERE t.id = r.id) AS available
+      FROM removed_tracks r ORDER BY r.removed_at DESC, r.artist COLLATE NOCASE, r.title COLLATE NOCASE`).all() as any[];
+    return rows.map((r) => ({ id: r.id, providerId: r.provider_id, kind: r.kind, title: r.title, artist: r.artist, album: r.album, removedAt: r.removed_at, available: Boolean(r.available) }));
+  }
+
+  /** Put removed songs back (null = all). Returns how many were restored. */
+  restoreTracks(ids: string[] | null): number {
+    if (ids === null) return Number(this.db.prepare('DELETE FROM removed_tracks').run().changes);
+    const del = this.db.prepare('DELETE FROM removed_tracks WHERE id = ?');
+    let n = 0;
+    transaction(this.db, () => { for (const id of new Set(ids)) n += Number(del.run(id).changes); });
+    return n;
   }
 
   /** Local-file fingerprint lookup used by the incremental scanner. */
