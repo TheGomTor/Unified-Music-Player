@@ -8,6 +8,7 @@ import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
+import { openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
 import { QueueList } from './QueueList';
 
 function useProgress() {
@@ -158,6 +159,11 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       </header>
 
       {isYouTubeTrack(t) && <YouTubeStage small={showQueue} />}
+      {isYouTubeTrack(t) && !showQueue && (
+        <button className="pill small yt-handoff" onClick={() => { player.pause(); void openInYouTubeMusic(youtubeMusicSongUrl(t.sourceId)); }}>
+          <Icon name="youtube" size={16} /> Open in YouTube Music <span className="muted">· plays with the screen off</span>
+        </button>
+      )}
       {showQueue ? (
         <div className="np-queue"><h2>Up next</h2><QueueList compact /></div>
       ) : isYouTubeTrack(t) ? null : (

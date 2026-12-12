@@ -42,3 +42,17 @@ export const nativeSecrets: SecretStore = {
 };
 
 export const isNativeApp = () => Capacitor.isNativePlatform();
+
+/** JS side of PlaybackPlugin.java: background-playback locks, battery exemption, YouTube hand-off. */
+interface PlaybackNative {
+  setKeepAwake(o: { on: boolean }): Promise<void>;
+  batteryStatus(): Promise<{ unrestricted: boolean }>;
+  requestUnrestrictedBattery(): Promise<void>;
+  openAppSettings(): Promise<void>;
+  openYouTube(o: { url: string }): Promise<{ opened: boolean }>;
+}
+
+const PlaybackPlugin = registerPlugin<PlaybackNative>('Playback');
+
+/** Only in the Android app (null in a browser). */
+export const nativePlayback: PlaybackNative | null = Capacitor.isNativePlatform() ? PlaybackPlugin : null;

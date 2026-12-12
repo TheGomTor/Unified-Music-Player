@@ -398,3 +398,4 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .pl-tile.pl-art.mosaic { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .pl-tile.pl-art .art-fill { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; margin: 0; }
 .pl-tile.pl-art .art-fill img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.yt-handoff { align-self: center; margin-top: -6px; }

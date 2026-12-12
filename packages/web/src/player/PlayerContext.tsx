@@ -4,6 +4,8 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
+import { nativePlayback } from '../backend/native';
+import { isYouTubeTrack } from '@ump/core';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -23,6 +25,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return { controller, youtube };
   }, []);
   useMediaSession(controller);
+  useBackgroundPlayback(controller);
   return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}</YtCtx.Provider></Ctx.Provider>;
 }
 
@@ -42,6 +45,30 @@ export function usePlayer(): PlayerController {
 export function usePlayerState(): PlayerSnapshot {
   const c = usePlayer();
   return useSyncExternalStore(c.subscribe, c.getSnapshot);
+}
+
+export const BATTERY_ASKED_KEY = 'ump.batteryAsked.v1';
+
+/**
+ * Keep playing with the screen off or the app minimised (Android): hold CPU + Wi-Fi locks while a song
+ * our engine plays is playing (YouTube songs can't play in the background), and the first time
+ * something plays, ask once to be exempt from battery optimisation (Xiaomi & co. stop apps otherwise).
+ */
+function useBackgroundPlayback(c: PlayerController) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
+  const status = s.engine.status;
+  const awake = (status === 'playing' || status === 'loading') && s.current !== null && !isYouTubeTrack(s.current);
+  useEffect(() => {
+    if (!nativePlayback) return;
+    nativePlayback.setKeepAwake({ on: awake }).catch(() => {});
+  }, [awake]);
+  useEffect(() => {
+    if (!nativePlayback || status !== 'playing' || localStorage.getItem(BATTERY_ASKED_KEY)) return;
+    localStorage.setItem(BATTERY_ASKED_KEY, '1');
+    nativePlayback.batteryStatus()
+      .then((b) => (b.unrestricted ? undefined : nativePlayback!.requestUnrestrictedBattery()))
+      .catch(() => {});
+  }, [status]);
 }
 
 /** Lock-screen / notification / headset controls. */
