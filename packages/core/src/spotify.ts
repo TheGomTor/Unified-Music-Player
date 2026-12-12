@@ -11,10 +11,20 @@ export const isSpotifyTrack = (t: { providerId: string }) => t.providerId === SP
 /** "spotify:track:<id>", what the Spotify app plays. */
 export const spotifyTrackUri = (t: Pick<Track, 'sourceId'>) => `spotify:track:${t.sourceId}`;
 
-export const SPOTIFY_SCOPES = ['user-library-read', 'playlist-read-private', 'playlist-read-collaborative'];
+/** user-read-private lets searches use the account's country (market=from_token) and shows whether it's Premium. */
+export const SPOTIFY_SCOPES = ['user-read-private', 'user-library-read', 'playlist-read-private', 'playlist-read-collaborative'];
+/** Message for a sign-in that is missing permissions this version needs. */
+export const SPOTIFY_REAUTH_MESSAGE = 'Spotify needs a new sign-in to allow searching. Tap "Sign in to Spotify" in Settings.';
+/** Scopes from SPOTIFY_SCOPES that a token's granted `scope` string lacks ([] when it has them all or Spotify didn't say). */
+export function missingSpotifyScopes(granted: string | null | undefined): string[] {
+  if (granted == null) return [];
+  const have = new Set(granted.split(/\s+/).filter(Boolean));
+  return SPOTIFY_SCOPES.filter((s) => !have.has(s));
+}
 
 export class SpotifyError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  /** needsSignIn: the sign-in lacks a permission this version asks for, so the user must sign in again. */
+  constructor(message: string, readonly status: number, readonly needsSignIn = false) { super(message); }
 }
 
 interface SpImage { url: string; width?: number | null; height?: number | null }
@@ -78,6 +88,8 @@ export interface SpotifyConfig {
   token: () => Promise<string | null>;
   baseUrl?: string;
   market?: string;
+  /** Called with every request error before it is thrown. */
+  onError?: (e: SpotifyError) => void | Promise<void>;
 }
 
 export class SpotifyClient {
@@ -87,6 +99,13 @@ export class SpotifyClient {
   }
 
   private async get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+    try { return await this.request<T>(path, params); } catch (e) {
+      if (e instanceof SpotifyError) await this.cfg.onError?.(e);
+      throw e;
+    }
+  }
+
+  private async request<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
     const token = await this.cfg.token();
     if (!token) throw new SpotifyError('Connect your Spotify account in Settings first', 401);
     const url = new URL(this.base + path);
@@ -101,6 +120,7 @@ export class SpotifyClient {
       let msg = '';
       try { msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? ''; } catch { /* not JSON */ }
       if (res.status === 401) throw new SpotifyError('Your Spotify sign-in expired. Connect again in Settings.', 401);
+      if (res.status === 403 && /scope/i.test(msg)) throw new SpotifyError(SPOTIFY_REAUTH_MESSAGE, 403, true);
       if (res.status === 403) throw new SpotifyError(msg ? `Spotify refused: ${msg}` : 'Spotify refused the request (is your account added to the app in the Spotify dashboard?)', 403);
       if (res.status === 429) throw new SpotifyError('Spotify says too many requests. Try again in a minute.', 429);
       throw new SpotifyError(msg || `Spotify error ${res.status}`, res.status);
@@ -184,7 +204,7 @@ export function spotifyAuthorizeUrl(o: { clientId: string; redirectUri: string; 
   return u.toString();
 }
 
-export interface SpotifyTokens { accessToken: string; refreshToken: string | null; expiresAt: number }
+export interface SpotifyTokens { accessToken: string; refreshToken: string | null; expiresAt: number; scope: string | null }
 
 /** POST to the token endpoint (code exchange or refresh). */
 export async function spotifyTokenRequest(body: Record<string, string>, now: number, fetchFn: typeof fetch = (...a) => fetch(...a)): Promise<SpotifyTokens> {
@@ -196,10 +216,10 @@ export async function spotifyTokenRequest(body: Record<string, string>, now: num
   } catch {
     throw new SpotifyError("Couldn't reach Spotify. Check your connection.", 0);
   }
-  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; error_description?: string };
+  const j = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; expires_in?: number; error?: string; error_description?: string };
   if (!res.ok || !j.access_token) {
     const why = j.error_description || j.error || `error ${res.status}`;
     throw new SpotifyError(j.error === 'invalid_grant' ? 'Spotify sign-in expired. Connect again in Settings.' : `Spotify sign-in failed: ${why}`, res.status || 400);
   }
-  return { accessToken: j.access_token, refreshToken: j.refresh_token ?? null, expiresAt: now + (j.expires_in ?? 3600) * 1000 };
+  return { accessToken: j.access_token, refreshToken: j.refresh_token ?? null, expiresAt: now + (j.expires_in ?? 3600) * 1000, scope: j.scope ?? null };
 }

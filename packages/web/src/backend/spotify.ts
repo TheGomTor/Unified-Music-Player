@@ -1,5 +1,5 @@
 import {
-  SpotifyClient, SpotifyError, spotifyAuthorizeUrl, spotifyTokenRequest, SPOTIFY_REDIRECT_URI,
+  SpotifyClient, SpotifyError, spotifyAuthorizeUrl, spotifyTokenRequest, SPOTIFY_REDIRECT_URI, SPOTIFY_REAUTH_MESSAGE, missingSpotifyScopes,
   type SpotifyAlbum, type SpotifySong, type Track,
 } from '@ump/core';
 import type { SpotifySource, SpotifyStatus, SpotifyResults } from './types';
@@ -65,7 +65,7 @@ export class SpotifyService implements SpotifySource {
   private signInError: string | null = null;
 
   constructor(private deps: SpotifyDeps) {
-    this.client = new SpotifyClient({ token: () => this.token() }, deps.fetch);
+    this.client = new SpotifyClient({ token: () => this.token(), onError: (e) => this.checkReauth(e) }, deps.fetch);
     this.loaded = (async () => {
       const [settings, sync, refresh] = await Promise.all([
         deps.kv.get<{ clientId: string }>(K.settings).catch(() => null),
@@ -142,6 +142,8 @@ export class SpotifyService implements SpotifySource {
       if (err) throw new Error(err === 'access_denied' ? 'Spotify sign-in was cancelled' : `Spotify sign-in failed: ${err}`);
       if (!code || !saved || saved.state !== u.searchParams.get('state') || !this.clientId) throw new Error('Spotify sign-in didn\'t match. Try again.');
       const t = await spotifyTokenRequest({ grant_type: 'authorization_code', code, redirect_uri: SPOTIFY_REDIRECT_URI, client_id: this.clientId, code_verifier: saved.verifier }, this.now(), this.deps.fetch);
+      const missing = missingSpotifyScopes(t.scope);
+      if (missing.length) throw new Error(`Spotify didn't grant: ${missing.join(', ')}. Sign in again and allow everything.`);
       this.access = { token: t.accessToken, expiresAt: t.expiresAt };
       if (t.refreshToken) await this.deps.secrets.set(SPOTIFY_REFRESH_SECRET, t.refreshToken);
       this.signedIn = true;
@@ -165,6 +167,10 @@ export class SpotifyService implements SpotifySource {
       if (!refresh) { this.signedIn = false; return null; }
       try {
         const t = await spotifyTokenRequest({ grant_type: 'refresh_token', refresh_token: refresh, client_id: this.clientId! }, this.now(), this.deps.fetch);
+        if (missingSpotifyScopes(t.scope).length) {
+          await this.needReauth();
+          throw new SpotifyError(SPOTIFY_REAUTH_MESSAGE, 401, true);
+        }
         this.access = { token: t.accessToken, expiresAt: t.expiresAt };
         if (t.refreshToken && t.refreshToken !== refresh) await this.deps.secrets.set(SPOTIFY_REFRESH_SECRET, t.refreshToken);
         return t.accessToken;
@@ -174,6 +180,16 @@ export class SpotifyService implements SpotifySource {
       }
     })().finally(() => { this.refreshing = null; });
     return this.refreshing;
+  }
+
+  private async needReauth() {
+    await this.forget();
+    this.signInError = SPOTIFY_REAUTH_MESSAGE;
+    this.emit();
+  }
+
+  private async checkReauth(e: unknown) {
+    if (e instanceof SpotifyError && e.needsSignIn && this.signedIn) await this.needReauth();
   }
 
   /** Sign out: drop tokens (the client ID and imported songs stay). */

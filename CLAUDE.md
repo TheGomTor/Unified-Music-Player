@@ -182,7 +182,7 @@ packages/
 - **Spotify** (`#/spotify`, `web/src/spotify/`, `core/src/spotify.ts`, `backend/spotify.ts`; Android only): song and album
   search, likes, playlists and an import of the user's Liked Songs and playlists (`syncLibrary`, on launch every 6 h and
   from Settings; un-likes and playlists deleted in the app stay that way) through the Spotify Web API. Sign-in is PKCE
-  with the user's own client ID (Settings, `settings.spotify.v1`); only the refresh token is kept, in the Keystore
+  with the user's own client ID (Settings, `settings.spotify.v1`), scopes `SPOTIFY_SCOPES` (`user-read-private` is needed by `market=from_token`; a saved sign-in missing a scope is signed out with a "sign in again" message); only the refresh token is kept, in the Keystore
   (`spotify.refreshToken`). Redirect `unifiedplayer://spotify-callback` (intent-filter, `SpotifyPlugin` `authRedirect`).
   Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
   (Premium) with the vendored App Remote SDK (`android/app/libs/spotify-app-remote-release-0.8.0.aar` + Gson):
