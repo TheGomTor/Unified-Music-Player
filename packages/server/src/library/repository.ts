@@ -174,6 +174,29 @@ export class LibraryRepository {
     return n;
   }
 
+  // ---------- edited tags ----------
+
+  /** The file's tags before its first edit, or null if the song was never edited. */
+  getTagOriginal(id: string): { title: string; artist: string; album: string } | null {
+    const r = this.db.prepare('SELECT title, artist, album FROM tag_originals WHERE id = ?').get(id) as any;
+    return r ? { title: r.title, artist: r.artist, album: r.album } : null;
+  }
+
+  /** Remember the pre-edit tags; later edits keep the first snapshot. */
+  saveTagOriginal(id: string, t: { title: string; artist: string; album: string }): void {
+    this.db.prepare('INSERT OR IGNORE INTO tag_originals(id, title, artist, album) VALUES (?,?,?,?)').run(id, t.title, t.artist, t.album);
+  }
+
+  clearTagOriginal(id: string): void {
+    this.db.prepare('DELETE FROM tag_originals WHERE id = ?').run(id);
+  }
+
+  /** Replace one song's row after its file changed, keeping its scan generation and added date. */
+  replaceRecord(record: CatalogRecord): void {
+    const row = this.db.prepare('SELECT scan_gen FROM tracks WHERE id = ?').get(`${record.providerId}:${record.sourceId}`) as { scan_gen: number } | undefined;
+    this.upsertMany([record], row?.scan_gen ?? 0);
+  }
+
   /** Local-file fingerprint lookup used by the incremental scanner. */
   localFingerprints(providerId: string): Map<string, { id: string; mtimeMs: number; size: number }> {
     const rows = this.db.prepare('SELECT id, path, mtime_ms, size FROM tracks WHERE provider_id = ? AND path IS NOT NULL').all(providerId) as { id: string; path: string; mtime_ms: number; size: number }[];

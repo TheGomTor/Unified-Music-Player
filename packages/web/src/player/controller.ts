@@ -141,6 +141,15 @@ export class PlayerController {
       this.publish();
     }
   }
+  /** Show a song's edited info in the queue and history without interrupting playback. */
+  updateTrack(track: Track) {
+    if (!this.queue.items.some((i) => i.track.id === track.id) && !this.history.some((t) => t.id === track.id)) return;
+    this.queue = { ...this.queue, items: this.queue.items.map((i) => (i.track.id === track.id ? { ...i, track } : i)) };
+    this.history = this.history.map((t) => (t.id === track.id ? track : t));
+    try { this.storage?.setItem(HISTORY_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
+    this.persist();
+    this.publish();
+  }
   move(from: number, to: number) { this.apply({ type: 'move', from, to }); }
   jump(uid: string) { this.consecutiveErrors = 0; this.apply({ type: 'jump', uid }, { forceReload: true }); }
   clear() { this.apply({ type: 'clear' }); }

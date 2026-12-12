@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin, type PermissionState } from '@capacitor/core';
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
+import type { SongTags } from '@ump/core';
 import type { MediaLibrary, NativeAudioTrack, PermissionResult, SecretStore } from './device';
 
 /**
@@ -10,6 +11,7 @@ interface MediaLibraryPlugin {
   checkPermissions(): Promise<{ audio: PermissionState }>;
   requestPermissions(): Promise<{ audio: PermissionState }>;
   listTracks(): Promise<{ tracks: NativeAudioTrack[] }>;
+  writeTags(o: { id: string; title: string; artist: string; album: string }): Promise<{ original: SongTags; track?: NativeAudioTrack }>;
 }
 
 const MediaLibraryNative = registerPlugin<MediaLibraryPlugin>('MediaLibrary');
@@ -24,6 +26,9 @@ export const nativeMediaLibrary: MediaLibrary = {
   },
   async list() {
     return (await MediaLibraryNative.listTracks()).tracks;
+  },
+  async writeTags(id, tags) {
+    return MediaLibraryNative.writeTags({ id, ...tags });
   },
 };
 

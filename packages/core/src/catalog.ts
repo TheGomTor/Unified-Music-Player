@@ -119,6 +119,14 @@ export class CatalogStore {
     return { added, updated, removed, total: incoming.size };
   }
 
+  /** Add or replace one song (e.g. after its tags were edited), keeping its added date. */
+  upsert(r: CatalogInput, now = new Date().toISOString()): CatalogEntry {
+    const e = CatalogStore.entryFrom(r);
+    e.addedAt = this.byId.get(e.id)?.entry.addedAt ?? r.addedAt ?? now;
+    this.put(e);
+    return e;
+  }
+
   /** Replace the set of removed (hidden) ids. */
   setHidden(ids: Iterable<string>) { this.hidden = new Set(ids); this.sorted = null; }
 

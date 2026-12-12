@@ -44,6 +44,10 @@ export interface MusicProvider {
   refresh(repo: LibraryRepository): Promise<RefreshResult>;
   resolveStream(sourceId: string): Promise<StreamSource>;
   getArtwork(sourceId: string, opts?: ArtworkOptions): Promise<Artwork | null>;
+  /** Write title/artist/album into the song's own file (local files only). */
+  editTags?(sourceId: string, tags: { title: string; artist: string; album: string }): Promise<void>;
+  /** Write back the tags from before the first edit; false if the song was never edited. */
+  resetTags?(sourceId: string): Promise<boolean>;
 }
 
 export class ProviderError extends Error {

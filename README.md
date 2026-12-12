@@ -13,6 +13,8 @@ Play your **local music files** and **streaming sources** from a single library,
   them from Library › Removed
 - A dark, phone-first design: Home (recently played/added, playlists, artists), Search, Library with Albums, Artists,
   Songs and Playlists, and a full-screen player whose colors follow the album art
+- Edit a local song's title, artist and album (⋯ › Edit info…). The change is saved into the music file, and
+  **Reset to original** puts the old info back
 - Swipe a song right to add it to the queue, left to play it next, or long-press for its menu
 - Keyboard shortcuts (space, ←/→, m, s, r, f, /) and OS media keys
 

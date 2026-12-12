@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { LibraryRepository } from '../library/repository';
-import { scanLibrary, type ScanProgress } from '../library/scanner';
+import { readTrackRecord, scanLibrary, type ScanProgress } from '../library/scanner';
+import { readFileTags, writeFileTags, type TagFields } from '../library/tags';
 import { MIME_BY_EXT, ProviderError, type Artwork, type MusicProvider, type ProviderStatus, type RefreshResult, type StreamSource } from './types';
 
 export class LocalFileProvider implements MusicProvider {
@@ -44,6 +45,49 @@ export class LocalFileProvider implements MusicProvider {
     try { await fs.access(rec.path!); } catch { throw new ProviderError('file no longer exists; rescan the library', 404); }
     const ext = path.extname(rec.path!).slice(1).toLowerCase();
     return { type: 'file', path: rec.path!, mimeType: MIME_BY_EXT[ext] ?? 'application/octet-stream' };
+  }
+
+  /**
+   * Write title/artist/album into the song's file and re-read it into the library.
+   * The tags the file had before its first edit are kept so resetTags() can restore them.
+   */
+  async editTags(sourceId: string, tags: TagFields): Promise<void> {
+    const rec = this.record(sourceId);
+    const id = `${this.id}:${sourceId}`;
+    const file = await this.writableFile(rec.path!);
+    if (!this.repo.getTagOriginal(id)) this.repo.saveTagOriginal(id, await readFileTags(file));
+    await this.writeAndReindex(file, tags);
+  }
+
+  /** Write the pre-edit tags back into the file. No-op for a song that was never edited. */
+  async resetTags(sourceId: string): Promise<boolean> {
+    const rec = this.record(sourceId);
+    const id = `${this.id}:${sourceId}`;
+    const original = this.repo.getTagOriginal(id);
+    if (!original) return false;
+    const file = await this.writableFile(rec.path!);
+    await this.writeAndReindex(file, original, true);
+    this.repo.clearTagOriginal(id);
+    return true;
+  }
+
+  private async writableFile(file: string): Promise<string> {
+    try { await fs.access(file, fs.constants.W_OK); } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') throw new ProviderError('file no longer exists; rescan the library', 404);
+      throw new ProviderError('the music file is read-only', 403);
+    }
+    return file;
+  }
+
+  private async writeAndReindex(file: string, tags: TagFields, allowEmptyTitle = false): Promise<void> {
+    if (!tags.title && !allowEmptyTitle) throw new ProviderError('title cannot be empty', 400);
+    try {
+      await writeFileTags(file, tags);
+    } catch (e) {
+      throw new ProviderError(`could not write tags: ${(e as Error).message}`, 422);
+    }
+    this.repo.replaceRecord(await readTrackRecord(this.root, file, this.id, this.repo, new Map()));
   }
 
   async getArtwork(sourceId: string): Promise<Artwork | null> {

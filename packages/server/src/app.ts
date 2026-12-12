@@ -13,6 +13,7 @@ import { LocalFileProvider } from './providers/local';
 import { MockStreamingProvider } from './providers/mock';
 import { SubsonicProvider } from './providers/subsonic';
 import { ProviderError } from './providers/types';
+import { cleanTags } from './library/tags';
 import { sendStream } from './routes/stream';
 
 export interface AppContext {
@@ -139,6 +140,30 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     const art = track.hasArtwork ? await provider.getArtwork(track.sourceId, { size: Number(req.query.size) || 300, artworkRef: rec?.artwork_ref }) : null;
     if (!art) return reply.code(404).send({ error: 'no artwork' });
     return reply.type(art.mime).header('Cache-Control', 'public, max-age=86400').send(Buffer.from(art.data));
+  });
+
+  // ---------- editing a local song's tags (written into the file itself) ----------
+  const editable = (id: string) => {
+    const { track, provider } = lookup(id);
+    if (!provider.editTags || !provider.resetTags) throw Object.assign(new Error('only local songs can be edited'), { statusCode: 400 });
+    return { track, provider: provider as Required<Pick<typeof provider, 'editTags' | 'resetTags'>> & typeof provider };
+  };
+  app.get<{ Params: { id: string } }>('/api/tracks/:id/tags', async (req) => {
+    const { track } = lookup(req.params.id);
+    const p = providers.get(track.providerId);
+    return { editable: Boolean(p?.editTags), original: library.getTagOriginal(track.id) };
+  });
+  app.put<{ Params: { id: string } }>('/api/tracks/:id/tags', async (req) => {
+    const { track, provider } = editable(req.params.id);
+    let tags;
+    try { tags = cleanTags(req.body); } catch (e) { throw Object.assign(new Error((e as Error).message), { statusCode: 400 }); }
+    await provider.editTags(track.sourceId, tags);
+    return lookup(track.id).track;
+  });
+  app.delete<{ Params: { id: string } }>('/api/tracks/:id/tags', async (req) => {
+    const { track, provider } = editable(req.params.id);
+    await provider.resetTags(track.sourceId);
+    return lookup(track.id).track;
   });
 
   // ---------- playlists ----------
