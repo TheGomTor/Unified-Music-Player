@@ -13,6 +13,8 @@ export const spotifyTrackUri = (t: Pick<Track, 'sourceId'>) => `spotify:track:${
 
 /** user-read-private lets searches use the account's country (market=from_token) and shows whether it's Premium. */
 export const SPOTIFY_SCOPES = ['user-read-private', 'user-library-read', 'playlist-read-private', 'playlist-read-collaborative'];
+/** Results per search page: the most Spotify allows apps in development mode. */
+export const SPOTIFY_SEARCH_LIMIT = 10;
 /** Message for a sign-in that is missing permissions this version needs. */
 export const SPOTIFY_REAUTH_MESSAGE = 'Spotify needs a new sign-in to allow searching. Tap "Sign in to Spotify" in Settings.';
 /** Scopes from SPOTIFY_SCOPES that a token's granted `scope` string lacks ([] when it has them all or Spotify didn't say). */
@@ -98,8 +100,21 @@ export class SpotifyClient {
     this.base = (cfg.baseUrl ?? 'https://api.spotify.com/v1').replace(/\/$/, '');
   }
 
+  /**
+   * Largest page size Spotify accepts from this app. Apps in development mode get smaller limits (search: 10), so a
+   * refused size drops this to 10 and the request is sent again.
+   */
+  private maxLimit = 50;
+
   private async get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-    try { return await this.request<T>(path, params); } catch (e) {
+    const send = () => this.request<T>(path, typeof params.limit === 'number' ? { ...params, limit: Math.min(params.limit, this.maxLimit) } : params);
+    try {
+      try { return await send(); } catch (e) {
+        if (!(e instanceof SpotifyError && e.status === 400 && /limit/i.test(e.message) && typeof params.limit === 'number' && this.maxLimit > 10)) throw e;
+        this.maxLimit = 10;
+        return await send();
+      }
+    } catch (e) {
       if (e instanceof SpotifyError) await this.cfg.onError?.(e);
       throw e;
     }
@@ -130,13 +145,13 @@ export class SpotifyClient {
 
   private market() { return this.cfg.market ?? 'from_token'; }
 
-  async searchSongs(query: string, offset = 0, limit = 20): Promise<SpotifyPage<SpotifySong>> {
+  async searchSongs(query: string, offset = 0, limit = SPOTIFY_SEARCH_LIMIT): Promise<SpotifyPage<SpotifySong>> {
     const r = await this.get<{ tracks: { items: SpTrack[]; total: number; next: string | null } }>('/search', { q: query, type: 'track', limit, offset, market: this.market() });
     const items = r.tracks.items.map((t) => toSong(t)).filter((s): s is SpotifySong => s !== null);
     return { items, total: r.tracks.total, next: r.tracks.next ? offset + limit : null };
   }
 
-  async searchAlbums(query: string, offset = 0, limit = 20): Promise<SpotifyPage<SpotifyAlbum>> {
+  async searchAlbums(query: string, offset = 0, limit = SPOTIFY_SEARCH_LIMIT): Promise<SpotifyPage<SpotifyAlbum>> {
     const r = await this.get<{ albums: { items: SpAlbum[]; total: number; next: string | null } }>('/search', { q: query, type: 'album', limit, offset, market: this.market() });
     return { items: r.albums.items.filter(Boolean).map(toAlbum), total: r.albums.total, next: r.albums.next ? offset + limit : null };
   }
@@ -145,10 +160,10 @@ export class SpotifyClient {
   async albumSongs(albumId: string): Promise<SpotifySong[]> {
     const album = await this.get<SpAlbum & { tracks: { items: SpTrack[]; next: string | null } }>(`/albums/${encodeURIComponent(albumId)}`, { market: this.market() });
     const items = [...album.tracks.items];
-    for (let offset = items.length, next = album.tracks.next; next; offset += 50) {
-      const p = await this.get<{ items: SpTrack[]; next: string | null }>(`/albums/${encodeURIComponent(albumId)}/tracks`, { limit: 50, offset, market: this.market() });
+    for (let next = album.tracks.next; next;) {
+      const p = await this.get<{ items: SpTrack[]; next: string | null }>(`/albums/${encodeURIComponent(albumId)}/tracks`, { limit: 50, offset: items.length, market: this.market() });
       items.push(...p.items);
-      next = p.next;
+      next = p.items.length ? p.next : null;
     }
     return items.map((t) => toSong(t, album)).filter((s): s is SpotifySong => s !== null);
   }
@@ -156,32 +171,35 @@ export class SpotifyClient {
   /** The user's Liked Songs, newest first. */
   async likedSongs(onProgress?: (n: number, total: number) => void): Promise<SpotifySong[]> {
     const out: SpotifySong[] = [];
-    for (let offset = 0; ; offset += 50) {
+    for (let offset = 0; ;) {
       const p = await this.get<{ items: { track: SpTrack | null }[]; next: string | null; total: number }>('/me/tracks', { limit: 50, offset, market: this.market() });
       for (const it of p.items) { const s = it.track && toSong(it.track); if (s) out.push(s); }
-      onProgress?.(Math.min(offset + 50, p.total), p.total);
-      if (!p.next) return out;
+      offset += p.items.length;
+      onProgress?.(Math.min(offset, p.total), p.total);
+      if (!p.next || !p.items.length) return out;
     }
   }
 
   /** Playlists the user owns or follows. */
   async playlists(): Promise<SpotifyPlaylist[]> {
     const out: SpotifyPlaylist[] = [];
-    for (let offset = 0; ; offset += 50) {
+    for (let offset = 0; ;) {
       type P = { id: string; name: string; snapshot_id: string; images?: SpImage[] | null; tracks?: { total: number }; items?: { total: number } } | null;
       const p = await this.get<{ items: P[]; next: string | null }>('/me/playlists', { limit: 50, offset });
       for (const pl of p.items) if (pl) out.push({ id: pl.id, name: pl.name, snapshotId: pl.snapshot_id, trackCount: pl.tracks?.total ?? pl.items?.total ?? 0, artworkUrl: pickImage(pl.images) });
-      if (!p.next) return out;
+      offset += p.items.length;
+      if (!p.next || !p.items.length) return out;
     }
   }
 
   /** A playlist's songs in order (episodes and local files are left out). */
   async playlistSongs(playlistId: string): Promise<SpotifySong[]> {
     const out: SpotifySong[] = [];
-    for (let offset = 0; ; offset += 100) {
+    for (let offset = 0; ;) {
       const p = await this.get<{ items: { track?: SpTrack | null; item?: SpTrack | null }[]; next: string | null }>(`/playlists/${encodeURIComponent(playlistId)}/tracks`, { limit: 100, offset, market: this.market() });
       for (const it of p.items) { const t = it.track ?? it.item; const s = t && toSong(t); if (s) out.push(s); }
-      if (!p.next) return out;
+      offset += p.items.length;
+      if (!p.next || !p.items.length) return out;
     }
   }
 
