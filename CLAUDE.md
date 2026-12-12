@@ -82,6 +82,11 @@ packages/
   With shuffle + repeat-all, the track after a wrap is unknown (reshuffle), so no preload happens there.
 - **Playlists survive source outages:** entries keep the global id and a title/artist snapshot, and show
   as "unavailable" instead of being deleted.
+- **Generated playlist art:** core `playlistArt` picks the playlist's most common genre (first genre of each tag,
+  case/accent-insensitive; ties go to the one that appears first), then the first songs with a cover from different
+  albums of that genre (all songs if there's no genre or none of its songs have a cover). Four covers make a 2×2 mosaic,
+  1–3 show the first one, none falls back to the coloured name tile. Recomputed from the songs every time (the `art`
+  field of `PlaylistSummary` on both backends; the playlist page computes it from its entries), so nothing is stored.
 - **Albums and artists** are grouped by `core/browse.ts` (album artist, falling back to artist; case- and
   accent-insensitive) on both backends, so the server and the phone agree. "Recently added" uses `added_at`, kept
   across syncs; "Recently played" is the player's local history (`ump.history.v1`, 50 entries).

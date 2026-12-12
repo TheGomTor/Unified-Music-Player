@@ -56,7 +56,7 @@ function Sidebar({ route }: { route: Route }) {
         {playlists.length === 0 && <div className="muted small pad">No playlists yet</div>}
         {playlists.map((p) => (
           <a key={p.id} href={href.playlist(p.id)} className={`side-pl${route.kind === 'playlist' && route.id === p.id ? ' on' : ''}`}>
-            <PlaylistTile name={p.name} size={32} /><span className="ellipsis">{p.name}</span>
+            <PlaylistTile name={p.name} size={32} art={p.art} /><span className="ellipsis">{p.name}</span>
           </a>
         ))}
       </div>

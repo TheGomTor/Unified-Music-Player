@@ -303,6 +303,18 @@ describe('liked songs and albums', () => {
     expect((await call('PUT', '/api/likes/tracks', { trackIds: [local.id], liked: false })).body.tracks).toEqual([]);
   });
 
+  it('gives playlists generated cover art from their most common genre', async () => {
+    const stream = (await call('GET', '/api/tracks?source=streaming&limit=100')).body.tracks as any[];
+    const genre = stream[0].genre;
+    const same = stream.filter((t) => t.genre === genre);
+    const other = stream.find((t) => t.genre !== genre);
+    const pl = (await call('POST', '/api/playlists', { name: 'Art', trackIds: [other.id, ...same.map((t) => t.id)] })).body;
+    const art = (await call('GET', '/api/playlists')).body.playlists.find((p: any) => p.id === pl.id).art;
+    expect(art.genre).toBe(genre);
+    expect(art.covers.length).toBeGreaterThan(0);
+    expect(art.covers.every((c: any) => c.genre === genre && c.hasArtwork)).toBe(true);
+  });
+
   it('likes albums case- and accent-insensitively', async () => {
     let r = await call('PUT', '/api/likes/albums', { album: 'Café', artist: 'Björk', liked: true });
     expect(r.body.albums).toEqual([{ key: expect.any(String), album: 'Café', artist: 'Björk', likedAt: expect.any(String) }]);
