@@ -1,4 +1,4 @@
-import type { Track, SourceKind, RemovedTrack } from '@ump/core';
+import type { Track, SourceKind, RemovedTrack, ArtLookup } from '@ump/core';
 import { transaction, type DB } from '../db';
 
 /** Shape written by the scanner / streaming catalog syncs. */
@@ -37,6 +37,8 @@ interface Row {
   duration_sec: number | null; format: string | null;
   artwork_hash: string | null; artwork_ref: string | null;
   path: string | null; mtime_ms: number | null; size: number | null;
+  /** Downloaded cover (track_art), used when the song has no artwork of its own. */
+  fetched_hash?: string | null;
 }
 
 export function rowToTrack(r: Row): Track {
@@ -45,7 +47,7 @@ export function rowToTrack(r: Row): Track {
     title: r.title, artist: r.artist, album: r.album, albumArtist: r.album_artist,
     trackNo: r.track_no, discNo: r.disc_no, year: r.year, genre: r.genre,
     durationSec: r.duration_sec, format: r.format,
-    hasArtwork: Boolean(r.artwork_hash || r.artwork_ref),
+    hasArtwork: Boolean(r.artwork_hash || r.artwork_ref || r.fetched_hash),
   };
 }
 
@@ -101,24 +103,24 @@ export class LibraryRepository {
     const w = `WHERE ${where.join(' AND ')}`;
 
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM ${from} ${w}`).get(...params) as { n: number }).n;
-    const rows = this.db.prepare(`SELECT t.* FROM ${from} ${w} ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as unknown as Row[];
+    const rows = this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM ${from} ${w} ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as unknown as Row[];
     return { tracks: rows.map(rowToTrack), total, limit, offset };
   }
 
   /** Every visible song with its addedAt, for album/artist summaries (see core/browse.ts). */
   browseTracks(): (Track & { addedAt: string })[] {
-    const rows = this.db.prepare(`SELECT * FROM tracks t WHERE ${VISIBLE}`).all() as unknown as (Row & { added_at: string })[];
+    const rows = this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM tracks t WHERE ${VISIBLE}`).all() as unknown as (Row & { added_at: string })[];
     return rows.map((r) => ({ ...rowToTrack(r), addedAt: r.added_at }));
   }
 
   getTrack(id: string): Track | null {
-    const r = this.db.prepare(`SELECT * FROM tracks t WHERE t.id = ? AND ${VISIBLE}`).get(id) as Row | undefined;
+    const r = this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM tracks t WHERE t.id = ? AND ${VISIBLE}`).get(id) as Row | undefined;
     return r ? rowToTrack(r) : null;
   }
 
   getTracks(ids: string[]): Map<string, Track> {
     const out = new Map<string, Track>();
-    const stmt = this.db.prepare(`SELECT * FROM tracks t WHERE t.id = ? AND ${VISIBLE}`);
+    const stmt = this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM tracks t WHERE t.id = ? AND ${VISIBLE}`);
     for (const id of new Set(ids)) {
       const r = stmt.get(id) as Row | undefined;
       if (r) out.set(id, rowToTrack(r));
@@ -128,7 +130,7 @@ export class LibraryRepository {
 
   /** Internal record incl. path/artwork pointers (never sent to clients as-is). */
   getRecord(id: string): (Row & { rowid?: number }) | null {
-    return (this.db.prepare(`SELECT * FROM tracks t WHERE t.id = ? AND ${VISIBLE}`).get(id) as Row | undefined) ?? null;
+    return (this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM tracks t WHERE t.id = ? AND ${VISIBLE}`).get(id) as Row | undefined) ?? null;
   }
 
   getArtwork(hash: string): { mime: string; data: Uint8Array } | null {
@@ -197,6 +199,33 @@ export class LibraryRepository {
     this.upsertMany([record], row?.scan_gen ?? 0);
   }
 
+  // ---------- downloaded cover art ----------
+
+  getArtLookup(key: string): ArtLookup | null {
+    const r = this.db.prepare('SELECT key, status, artwork_hash, checked_at FROM art_lookups WHERE key = ?').get(key) as any;
+    return r ? { key: r.key, status: r.status, hash: r.artwork_hash, checkedAt: r.checked_at } : null;
+  }
+
+  putArtLookup(l: ArtLookup): void {
+    this.db.prepare(`INSERT INTO art_lookups(key, status, artwork_hash, checked_at) VALUES (?,?,?,?)
+      ON CONFLICT(key) DO UPDATE SET status = excluded.status, artwork_hash = excluded.artwork_hash, checked_at = excluded.checked_at`)
+      .run(l.key, l.status, l.hash, l.checkedAt);
+  }
+
+  assignArt(trackIds: string[], hash: string): void {
+    const stmt = this.db.prepare('INSERT INTO track_art(track_id, artwork_hash) VALUES (?, ?) ON CONFLICT(track_id) DO UPDATE SET artwork_hash = excluded.artwork_hash');
+    transaction(this.db, () => { for (const id of trackIds) stmt.run(id, hash); });
+  }
+
+  /** Songs with a downloaded cover, and songs with no cover at all. */
+  artCounts(): { found: number; missing: number } {
+    const r = this.db.prepare(`SELECT
+        SUM(CASE WHEN t.artwork_hash IS NULL AND t.artwork_ref IS NULL AND a.track_id IS NOT NULL THEN 1 ELSE 0 END) AS found,
+        SUM(CASE WHEN t.artwork_hash IS NULL AND t.artwork_ref IS NULL AND a.track_id IS NULL THEN 1 ELSE 0 END) AS missing
+      FROM tracks t LEFT JOIN track_art a ON a.track_id = t.id WHERE ${VISIBLE}`).get() as { found: number | null; missing: number | null };
+    return { found: r.found ?? 0, missing: r.missing ?? 0 };
+  }
+
   /** Local-file fingerprint lookup used by the incremental scanner. */
   localFingerprints(providerId: string): Map<string, { id: string; mtimeMs: number; size: number }> {
     const rows = this.db.prepare('SELECT id, path, mtime_ms, size FROM tracks WHERE provider_id = ? AND path IS NOT NULL').all(providerId) as { id: string; path: string; mtime_ms: number; size: number }[];
@@ -247,7 +276,8 @@ export class LibraryRepository {
   /** Delete rows of a provider not seen in generation `gen`. Returns number removed. */
   prune(providerId: string, gen: number): number {
     const res = this.db.prepare('DELETE FROM tracks WHERE provider_id = ? AND scan_gen < ?').run(providerId, gen);
-    this.db.exec('DELETE FROM artwork WHERE hash NOT IN (SELECT artwork_hash FROM tracks WHERE artwork_hash IS NOT NULL)');
+    this.db.exec(`DELETE FROM artwork WHERE hash NOT IN (SELECT artwork_hash FROM tracks WHERE artwork_hash IS NOT NULL)
+      AND hash NOT IN (SELECT artwork_hash FROM art_lookups WHERE artwork_hash IS NOT NULL)`);
     return Number(res.changes);
   }
 

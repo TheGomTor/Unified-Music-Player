@@ -15,6 +15,8 @@ export interface RefreshStatus {
 export class LibraryService {
   private inflight = new Map<string, Promise<RefreshResult>>();
   readonly status: RefreshStatus = { running: false, providerId: null, progress: null, lastResults: {} };
+  /** Called whenever the last running refresh finishes. */
+  onIdle?: () => void;
 
   constructor(private repo: LibraryRepository, private providers: ProviderRegistry) {
     for (const p of providers.all()) {
@@ -42,7 +44,7 @@ export class LibraryService {
         this.inflight.delete(providerId);
         this.status.running = this.inflight.size > 0;
         this.status.providerId = this.status.running ? [...this.inflight.keys()][0] : null;
-        if (!this.status.running) this.status.progress = null;
+        if (!this.status.running) { this.status.progress = null; this.onIdle?.(); }
       }
     })();
     this.inflight.set(providerId, run);

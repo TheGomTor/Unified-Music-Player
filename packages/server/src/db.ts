@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -107,6 +107,20 @@ const MIGRATIONS: Record<number, string> = {
       artist    TEXT NOT NULL,
       album     TEXT NOT NULL,
       edited_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
+  `,
+  // Downloaded cover art (MusicBrainz / Cover Art Archive) for songs that have none. Kept apart
+  // from `tracks` so scans and syncs don't wipe it; the image itself lives in `artwork`.
+  4: `
+    CREATE TABLE art_lookups (
+      key          TEXT PRIMARY KEY,
+      status       TEXT NOT NULL,
+      artwork_hash TEXT,
+      checked_at   TEXT NOT NULL
+    );
+    CREATE TABLE track_art (
+      track_id     TEXT PRIMARY KEY,
+      artwork_hash TEXT NOT NULL
     );
   `,
 };

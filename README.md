@@ -15,6 +15,8 @@ Play your **local music files** and **streaming sources** from a single library,
   Songs and Playlists, and a full-screen player whose colors follow the album art
 - Edit a local song's title, artist and album (⋯ › Edit info…). The change is saved into the music file, and
   **Reset to original** puts the old info back
+- Songs without a cover get one automatically from MusicBrainz and the Cover Art Archive (kept in the app; Settings ›
+  Album art, with a Wi-Fi-only switch on the phone)
 - Swipe a song right to add it to the queue, left to play it next, or long-press for its menu
 - Keyboard shortcuts (space, ←/→, m, s, r, f, /) and OS media keys
 

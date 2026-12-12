@@ -382,3 +382,6 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 .error { color: #fda4af; }
+
+.settings label.toggle { flex-direction: row; align-items: center; gap: 10px; font-size: 15px; color: var(--text); font-weight: 500; }
+.settings label.toggle input { width: 20px; height: 20px; accent-color: var(--accent); padding: 0; }

@@ -30,6 +30,8 @@ function createBackend(): Backend {
     localArtworkUrl: (albumId) => `/_ump_art_/${encodeURIComponent(albumId)}`,
     objectUrl: (data, mime) => URL.createObjectURL(new Blob([data as BlobPart], { type: mime })),
     revokeObjectUrl: (u) => URL.revokeObjectURL(u),
+    // Android WebView reports 'wifi' / 'cellular' (Network Information API); undefined elsewhere.
+    connectionType: () => (navigator as Navigator & { connection?: { type?: string } }).connection?.type,
     // Lets the user restrict their YouTube API key to this app (Google Cloud "Android apps" restriction).
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });

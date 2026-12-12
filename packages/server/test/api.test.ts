@@ -334,6 +334,82 @@ describe('editing a local song\'s tags', () => {
   });
 });
 
+describe('downloading missing cover art', () => {
+  let a: FastifyInstance;
+  let srv: import('node:http').Server;
+  const hits: string[] = [];
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9]);
+  const call = async (method: string, url: string, payload?: object) => {
+    const r = await a.inject({ method: method as any, url, payload });
+    return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+  beforeAll(async () => {
+    const http = await import('node:http');
+    // Fake MusicBrainz + Cover Art Archive: every album/song search matches, every cover exists.
+    srv = http.createServer((req, res) => {
+      const u = new URL(req.url!, 'http://x');
+      hits.push(u.pathname);
+      const q = u.searchParams.get('query') ?? '';
+      const [, name, artist] = q.match(/:"((?:[^"\\]|\\.)*)" AND artist:"((?:[^"\\]|\\.)*)"/) ?? [];
+      if (u.pathname === '/ws/2/release-group/') {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ 'release-groups': [{ id: `rg-${encodeURIComponent(name)}`, score: 100, title: name, 'artist-credit': [{ name: artist }] }] }));
+      }
+      if (u.pathname === '/ws/2/recording/') {
+        res.setHeader('content-type', 'application/json');
+        return res.end(JSON.stringify({ recordings: [{ score: 100, title: name, 'artist-credit': [{ name: artist }], releases: [{ 'release-group': { id: 'rg-song' } }] }] }));
+      }
+      if (u.pathname.startsWith('/caa/release-group/')) { res.setHeader('content-type', 'image/jpeg'); return res.end(JPEG); }
+      res.statusCode = 404; res.end();
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+    const port = (srv.address() as import('node:net').AddressInfo).port;
+    const config = loadConfig({ MUSIC_DIR: fixtureLibrary(), DB_PATH: ':memory:', WEB_DIST: '' });
+    const db = openDatabase(':memory:');
+    const lib = new LibraryRepository(db);
+    const providers = new ProviderRegistry().register(new LocalFileProvider(config.musicDir, lib)).register(new MockStreamingProvider());
+    a = await buildApp(config, createContext(config, db, {
+      providers, art: { musicBrainzUrl: `http://127.0.0.1:${port}/ws/2`, coverArtUrl: `http://127.0.0.1:${port}/caa`, minIntervalMs: 0 },
+    }));
+  });
+  afterAll(async () => { await a.close(); srv.close(); });
+
+  it('gives songs without covers a downloaded one, keeps own covers, and survives rescans without searching again', async () => {
+    await call('POST', '/api/library/refresh');
+    const before = (await call('GET', '/api/tracks?limit=100')).body.tracks as any[];
+    const bare = before.filter((t) => !t.hasArtwork);
+    const own = before.filter((t) => t.hasArtwork && t.kind === 'local');
+    expect(bare.length).toBeGreaterThan(0);
+    expect(own.length).toBeGreaterThan(0);
+    const ownArt = await a.inject({ method: 'GET', url: `/api/tracks/${enc(own[0].id)}/artwork` });
+
+    const st = (await call('POST', '/api/artwork/fetch')).body;
+    expect(st).toMatchObject({ enabled: true, running: false, lastError: null });
+    const after = new Map(((await call('GET', '/api/tracks?limit=100')).body.tracks as any[]).map((t) => [t.id, t]));
+    const searchable = bare.filter((t) => t.artist !== 'Unknown Artist');
+    expect(searchable.length).toBeGreaterThan(0);
+    for (const t of searchable) {
+      expect(after.get(t.id).hasArtwork).toBe(true);
+      const r = await a.inject({ method: 'GET', url: `/api/tracks/${enc(t.id)}/artwork` });
+      expect(r.statusCode).toBe(200);
+      expect(r.headers['content-type']).toBe('image/jpeg');
+      expect(r.rawPayload.equals(JPEG)).toBe(true);
+    }
+    expect(st.found).toBe(searchable.length);
+    // Songs that already had a cover keep theirs (and are never searched).
+    const ownAfter = await a.inject({ method: 'GET', url: `/api/tracks/${enc(own[0].id)}/artwork` });
+    expect(ownAfter.rawPayload.equals(ownArt.rawPayload)).toBe(true);
+
+    // A rescan keeps downloaded covers; the next run reuses lookups without searching.
+    const n = hits.length;
+    await call('POST', '/api/library/refresh');
+    await call('POST', '/api/artwork/fetch');
+    expect(hits.length).toBe(n);
+    for (const t of searchable) expect((await call('GET', `/api/tracks/${enc(t.id)}`)).body.hasArtwork).toBe(true);
+    expect((await call('GET', '/api/albums')).body.albums.every((al: any) => al.cover.hasArtwork || al.artist === 'Unknown Artist')).toBe(true);
+  });
+});
+
 describe('refresh service', () => {
   it('coalesces concurrent refreshes of the same provider', async () => {
     const [a, b] = await Promise.all([ctx.service.refresh('local'), ctx.service.refresh('local')]);

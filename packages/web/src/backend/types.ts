@@ -1,4 +1,4 @@
-import type { SongTags, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { ArtStatus, SongTags, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { SongTags, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
@@ -61,6 +61,14 @@ export interface Backend {
   artworkUrl(track: Track, size?: number): string | null;
   /** Notified when the library or refresh state changes (on-device backend). Returns unsubscribe. */
   subscribe?(cb: () => void): () => void;
+  /** Downloaded covers for songs without artwork (MusicBrainz + Cover Art Archive). */
+  artwork: {
+    status(): Promise<ArtStatus & { wifiOnly?: boolean }>;
+    /** Only on-device (the server is configured with FETCH_ARTWORK). */
+    setOptions?(o: { enabled?: boolean; wifiOnly?: boolean }): Promise<void>;
+    /** Look for missing covers now (also retries after an error). */
+    fetchNow(): Promise<void>;
+  };
   /** Only on-device: sources are configured in the app (on the server they come from .env). */
   settings?: {
     getSubsonic(): Promise<SubsonicSettings | null>;
