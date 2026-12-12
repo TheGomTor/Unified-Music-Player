@@ -47,7 +47,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
 
   handles(t: Track) { return isYouTubeTrack(t); }
 
-  /** Called when a YouTube song wants to play but no Now Playing screen is open. */
+  /** Called when a YouTube song wants to play but there's nowhere to show it (no Now Playing, no floating box). */
   onNeedStage(cb: () => void) { this.needStage.add(cb); return () => { this.needStage.delete(cb); }; }
 
   /** The element the video should cover (null when it's gone). */
@@ -57,7 +57,9 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
     cancelAnimationFrame(this.frame);
     if (!el) {
       if (this.host) this.host.style.visibility = 'hidden';
-      if (this.videoId && this.yt) this.pauseNow(true);
+      // Moving between stages (Now Playing <-> the floating box) detaches one and attaches the other in
+      // the same render: only pause if no stage turns up.
+      setTimeout(() => { if (!this.stage && this.videoId && this.yt) this.pauseNow(true); }, 0);
       return;
     }
     const follow = () => {
@@ -70,6 +72,9 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
     follow();
     if (this.wantPlay) this.play();
   }
+
+  /** A stage going away: only detaches if it's still the current one (another may have taken over). */
+  release(el: HTMLElement | null) { if (el && el === this.stage) this.attach(null); }
 
   /** The app went to the background: YouTube may not play there. */
   appHidden() { if (this.videoId) this.pauseNow(false); }

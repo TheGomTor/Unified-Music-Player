@@ -1,7 +1,6 @@
 package io.github.thegomtor.unifiedplayer;
 
 import android.content.res.Configuration;
-import android.os.Build;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
@@ -34,11 +33,12 @@ public class MainActivity extends BridgeActivity {
         super.onStop();
     }
 
-    // Android 12+ enters picture-in-picture by itself (setAutoEnterEnabled); older versions do it here.
+    // Android 12+ can enter picture-in-picture by itself (setAutoEnterEnabled), but some phones (Xiaomi's
+    // MIUI/HyperOS) ignore that, so ask for it here on every version when it hasn't happened yet.
     @Override
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && PlaybackPlugin.pipWanted) {
+        if (PlaybackPlugin.pipWanted && !isInPictureInPictureMode()) {
             try {
                 enterPictureInPictureMode(PlaybackPlugin.pipParams(this));
             } catch (IllegalStateException | IllegalArgumentException ignored) {
