@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App icon foreground: a music note whose head is a play button. Also the monochrome (themed) icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 55.32,33.08 A 2.33,2.33 0 0 1 57.64,35.40 L 57.64,58.96 A 2.33,2.33 0 0 1 52.99,58.96 L 52.99,35.40 A 2.33,2.33 0 0 1 55.32,33.08Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 55.32,34.01 C 62.29,37.73 71.59,39.28 67.87,54.77 C 69.73,45.48 63.84,42.69 57.33,42.38Z"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M 54.28,62.08 Q 58.26,64.39 54.28,66.69 L 44.11,72.55 Q 40.13,74.85 40.13,70.24 L 40.13,58.53 Q 40.13,53.92 44.11,56.22Z"/>
+</vector>
