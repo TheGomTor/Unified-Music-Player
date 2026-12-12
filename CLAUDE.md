@@ -165,7 +165,9 @@ packages/
   reloads it); a YouTube song that wants to play opens Now Playing, and closing it pauses the video. In the background
   (`visibilitychange`, plus `umphidden`/`umpvisible` document events from `MainActivity.onStop/onStart`, since Capacitor
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
-  past them. YouTube songs are never preloaded. Quota: search.list = 100 units of 10,000/day (~100 searches), so results
+  past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
+  FLAG_KEEP_SCREEN_ON; Screen Wake Lock in a browser) and dims it after 30 s without a touch (`setDimmed`, window
+  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default). Quota: search.list = 100 units of 10,000/day (~100 searches), so results
   are cached per kind/query/page (30 entries) for the session. Requests carry
   `X-Android-Package`/`X-Android-Cert` so a key restricted to this app (package + signing SHA-1) works.
 

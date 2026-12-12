@@ -50,6 +50,8 @@ interface PlaybackNative {
   requestUnrestrictedBattery(): Promise<void>;
   openAppSettings(): Promise<void>;
   openYouTube(o: { url: string }): Promise<{ opened: boolean }>;
+  setKeepScreenOn(o: { on: boolean }): Promise<void>;
+  setDimmed(o: { on: boolean }): Promise<void>;
 }
 
 const PlaybackPlugin = registerPlugin<PlaybackNative>('Playback');
