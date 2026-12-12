@@ -6,6 +6,7 @@ import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
 import { nativePlayback } from '../backend/native';
 import { isYouTubeTrack } from '@ump/core';
+import { KeepScreenOn } from './keepScreen';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -26,7 +27,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
-  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}</YtCtx.Provider></Ctx.Provider>;
+  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /></YtCtx.Provider></Ctx.Provider>;
 }
 
 /** The YouTube player: Now Playing gives it a place to show the video (attach). */

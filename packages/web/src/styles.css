@@ -399,3 +399,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .pl-tile.pl-art .art-fill { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; margin: 0; }
 .pl-tile.pl-art .art-fill img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .yt-handoff { align-self: center; margin-top: -6px; }
+
+/* Dimmed screen while a YouTube song keeps the screen on: the first tap only brightens it. */
+.dim-shield { position: fixed; inset: 0; z-index: 9999; background: transparent; }
+.dim-shield.dark { background: rgba(0, 0, 0, 0.75); }

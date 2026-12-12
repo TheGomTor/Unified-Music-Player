@@ -5,6 +5,7 @@ import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead } from '../pages/shared';
 import { Icon } from '../ui/icons';
+import { setKeepScreenOnEnabled, useKeepScreenOnSetting } from '../player/keepScreen';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -39,11 +40,25 @@ export function SettingsView() {
         </div>
       )}
 
+      <ScreenCard />
+
       <div className="card">
         <h2>Listening history</h2>
         <p className="muted small">Recently played songs shown on Home ({history.length}). Kept only on this device.</p>
         <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
       </div>
+    </div>
+  );
+}
+
+/** Keep the screen on while a YouTube song plays (YouTube only plays while visible). */
+function ScreenCard() {
+  const on = useKeepScreenOnSetting();
+  return (
+    <div className="card">
+      <h2>YouTube playback</h2>
+      <p className="muted small">YouTube songs only play while the video is on screen, so they pause when the phone locks. With this on, the phone won't lock itself while a YouTube song plays, and the screen dims after 30 seconds without a touch (tap to brighten). The power button still locks it.</p>
+      <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => setKeepScreenOnEnabled(e.target.checked)} /> Keep screen on for YouTube</label>
     </div>
   );
 }

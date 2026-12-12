@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Window;
+import android.view.WindowManager;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -111,5 +113,37 @@ public class PlaybackPlugin extends Plugin {
         } catch (ActivityNotFoundException | SecurityException e) {
             return false;
         }
+    }
+
+    /** Stop the phone from locking itself while a YouTube video plays (it has to stay visible). */
+    @PluginMethod
+    public void setKeepScreenOn(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        onWindow(call, (w) -> {
+            if (on) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
+    /** Lower the app's screen brightness to save battery, or give it back to the system setting. */
+    @PluginMethod
+    public void setDimmed(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        onWindow(call, (w) -> {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.screenBrightness = on ? 0.02f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            w.setAttributes(lp);
+        });
+    }
+
+    private interface WindowChange { void apply(Window w); }
+
+    private void onWindow(PluginCall call, WindowChange change) {
+        if (getActivity() == null) { call.resolve(); return; }
+        getActivity().runOnUiThread(() -> {
+            Window w = getActivity().getWindow();
+            if (w != null) change.apply(w);
+            call.resolve();
+        });
     }
 }
