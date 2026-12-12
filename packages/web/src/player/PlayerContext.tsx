@@ -48,8 +48,11 @@ function useMediaSession(c: PlayerController) {
   }, [ms, t]);
   const status = s.engine.status;
   useEffect(() => {
-    if (ms) ms.setPlaybackState(status === 'playing' || status === 'loading' ? 'playing' : status === 'paused' ? 'paused' : 'none');
-  }, [ms, status]);
+    // "loading" says nothing yet (restoring the queue at launch loads a song without playing it).
+    // A song that errored or stopped still counts as "paused" while it's loaded; "none" only when nothing is.
+    if (!ms || status === 'loading') return;
+    ms.setPlaybackState(status === 'playing' ? 'playing' : t ? 'paused' : 'none');
+  }, [ms, status, t]);
   // Keep the notification's progress bar in sync on state changes and every ~5 s.
   const duration = s.engine.duration ?? 0;
   const coarse = Math.floor(s.engine.currentTime / 5);

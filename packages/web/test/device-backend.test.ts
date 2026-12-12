@@ -138,7 +138,16 @@ describe('DeviceBackend: downloading missing covers', () => {
     made.deps.connectionType = () => over.type;
     return { ...made, hits, urls };
   }
-  const settle = async (b: DeviceBackend) => { await b.refreshAll(); await b.artwork.fetchNow(); for (let i = 0; i < 50 && (await b.artwork.status()).running; i++) await new Promise((r) => setTimeout(r, 5)); };
+  /** Wait (up to 5 s) until the background cover search is idle and `done` holds. */
+  const until = async (b: DeviceBackend, done: (s: Awaited<ReturnType<DeviceBackend['artwork']['status']>>) => boolean = () => true) => {
+    for (let i = 0; i < 500; i++) {
+      const s = await b.artwork.status();
+      if (!s.running && done(s)) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error('cover search did not finish');
+  };
+  const settle = async (b: DeviceBackend) => { await b.refreshAll(); await b.artwork.fetchNow(); await until(b); };
 
   it('finds covers for phone albums without art, keeps own art, and reuses everything after a restart', async () => {
     const { deps, hits } = artDeps({ type: 'wifi' });
@@ -184,7 +193,7 @@ describe('DeviceBackend: downloading missing covers', () => {
     await b.artwork.setOptions({ wifiOnly: false });
     expect(hits.some((h) => h.includes('mb.test'))).toBe(false);
     await b.artwork.setOptions({ enabled: true });
-    for (let i = 0; i < 50 && !(await b.artwork.status()).found; i++) await new Promise((r) => setTimeout(r, 5));
+    await until(b, (st) => st.found === 2);
     expect((await b.artwork.status()).found).toBe(2);
     expect(await new DeviceBackend(deps).artwork.status()).toMatchObject({ enabled: true, wifiOnly: false });
   });

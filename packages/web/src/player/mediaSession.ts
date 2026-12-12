@@ -19,12 +19,51 @@ export interface MediaSessionAdapter {
 
 const ignore = (p: Promise<unknown> | undefined) => { p?.catch(() => {}); };
 
+type PlaybackState = 'playing' | 'paused' | 'none';
+
+/** How long after "playing" a "none" is held back (the service must reach startForeground first). */
+export const NONE_HOLD_MS = 3000;
+
+/**
+ * Filters playback states sent to the native media-session plugin.
+ * "playing" makes the plugin start its foreground service; "none" shortly afterwards makes it stop
+ * that service before it called startForeground, which Android 12+ punishes by crashing the app
+ * (ForegroundServiceDidNotStartInTimeException). So a "none" within NONE_HOLD_MS of "playing" is
+ * delayed until then (and dropped if playback resumes), and repeated states are not resent.
+ */
+export function createPlaybackStateGate(
+  send: (s: PlaybackState) => void,
+  timers: { now: () => number; setTimeout: (fn: () => void, ms: number) => unknown; clearTimeout: (h: unknown) => void } = {
+    now: Date.now, setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  },
+) {
+  let sent: PlaybackState | null = null;
+  let playingSince = -Infinity;
+  let pending: unknown = null;
+  const emit = (s: PlaybackState) => {
+    if (s === sent) return;
+    if (s === 'playing' && sent !== 'playing' && sent !== 'paused') playingSince = timers.now();
+    sent = s;
+    send(s);
+  };
+  return (s: PlaybackState) => {
+    if (pending !== null) { timers.clearTimeout(pending); pending = null; }
+    const wait = playingSince + NONE_HOLD_MS - timers.now();
+    if (s === 'none' && wait > 0) {
+      pending = timers.setTimeout(() => { pending = null; emit('none'); }, wait);
+      return;
+    }
+    emit(s);
+  };
+}
+
 function nativeAdapter(): MediaSessionAdapter {
+  const playbackState = createPlaybackStateGate((s) => ignore(NativeMediaSession.setPlaybackState({ playbackState: s })));
   return {
     setMetadata: (m) => ignore(NativeMediaSession.setMetadata(m
       ? { title: m.title, artist: m.artist, album: m.album, artwork: m.artwork ? [{ src: m.artwork, sizes: '512x512' }] : [] }
       : { title: '', artist: '', album: '', artwork: [] })),
-    setPlaybackState: (s) => ignore(NativeMediaSession.setPlaybackState({ playbackState: s })),
+    setPlaybackState: playbackState,
     setPositionState: (p) => ignore(NativeMediaSession.setPositionState({ duration: p.duration, position: p.position, playbackRate: 1 })),
     setActionHandler: (a, h) => ignore(NativeMediaSession.setActionHandler({ action: a }, h ? (d) => h({ seekTime: d.seekTime }) : null)),
   };

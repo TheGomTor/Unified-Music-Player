@@ -105,6 +105,10 @@ packages/
   images in `artwork`; `GET /api/artwork/status`, `POST /api/artwork/fetch`; `FETCH_ARTWORK=false` turns it off.
   Phone: `backend/deviceArt.ts` (IndexedDB `art.*` keys, blob: URLs; Settings switches incl. Wi-Fi only). Phone albums
   are probed once via `/_ump_art_/{albumId}` (404 = no art of their own).
+- **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
+  and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
+  So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
+  errored or stopped reports "paused", and "loading" reports nothing.
 - **Crash screen (Android):** `App.java` catches uncaught exceptions and opens `CrashActivity` (process `:crash`) with the
   stack trace, Android version and phone model, plus Copy/Share/Restart.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
