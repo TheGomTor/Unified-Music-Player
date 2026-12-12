@@ -7,6 +7,7 @@ import { Artwork } from '../components/common';
 import { albumArtistOf } from '@ump/core';
 import { Icon, type IconName } from './icons';
 import { Sheet } from './Sheet';
+import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
 import { useBackLayer } from './layers';
 import { go, href } from './router';
 
@@ -125,6 +126,10 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
         <Item icon="queue" label="Add to queue" disabled={!n} onClick={() => run(() => { player.enqueue(tracks); toast(`Added ${what} to the queue`); })} />
         <Item icon="listPlus" label="Add to playlist…" disabled={!n} onClick={() => setMode('playlists')} chevron />
         {one?.kind === 'local' && <Item icon="edit" label="Edit info…" onClick={() => setMode('edit')} chevron />}
+        {canHandOff(one) && <Item icon="youtube" label="Open in YouTube Music" onClick={() => run(async () => {
+          if (player.getSnapshot().current?.id === one.id) player.pause();
+          if (!(await openInYouTubeMusic(youtubeMusicSongUrl(one.sourceId)))) toast('Could not open YouTube Music');
+        })} />}
         {one && <Item icon="disc" label="Go to album" onClick={() => run(() => go(href.album(albumArtistOf(one), one.album)))} />}
         {one && <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(albumArtistOf(one))))} />}
         {req.extra?.map((a) => <Item key={a.label} icon={a.icon} label={a.label} danger={a.danger} onClick={() => run(a.run)} />)}

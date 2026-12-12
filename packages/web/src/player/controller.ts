@@ -108,6 +108,7 @@ export class PlayerController {
     this.engine.pause();
     if (!wasPlaying) return;
     const uid = cur.uid;
+    this.flash('YouTube songs can\'t play with the screen off, so they were skipped. Use “Open in YouTube Music” to keep listening to them.');
     this.apply({ type: 'next' });
     if (currentItem(this.queue)?.uid === uid || this.engine.isExternal(currentItem(this.queue)?.track)) this.engine.pause();
   }

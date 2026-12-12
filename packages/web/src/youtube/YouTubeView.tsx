@@ -7,6 +7,7 @@ import { TrackList } from '../components/TrackList';
 import { AlbumLikeButton } from '../components/Like';
 import { Icon } from '../ui/icons';
 import { useBackLayer } from '../ui/layers';
+import { openInYouTubeMusic, youtubeMusicAlbumUrl } from './handoff';
 
 type Kind = 'songs' | 'albums';
 interface Results<T> { query: string; items: T[]; next: string | null }
@@ -91,7 +92,7 @@ export function YouTubeView() {
       {current.items.length === 0 && !busy && hasKey && (
         <div className="empty">
           Search YouTube Music, then play songs, mix them into playlists with your own music, or tap <Icon name="heart" size={16} /> to keep them.<br />
-          <span className="muted small">YouTube songs play in YouTube's player on the Now Playing screen and are skipped while the app is in the background.</span>
+          <span className="muted small">YouTube songs play in YouTube's player on the Now Playing screen and are skipped while the app is in the background. To listen with the screen off, use “Open in YouTube Music” (background play there needs YouTube Premium).</span>
         </div>
       )}
       {kind === 'songs' && songs.items.length > 0 && (
@@ -141,6 +142,11 @@ function AlbumView({ album, onBack }: { album: YouTubeAlbum; onBack: () => void 
       </div>
       {error && <div className="notice error">{error}</div>}
       <PlayRow tracks={list} title={album.title} subtitle={album.artist} extra={<AlbumLikeButton album={album.title} artist={album.artist} tracks={list} />} />
+      <div className="row-gap">
+        <button className="pill small" onClick={() => { void openInYouTubeMusic(youtubeMusicAlbumUrl(album.playlistId)); }}>
+          <Icon name="youtube" size={16} /> Open album in YouTube Music
+        </button>
+      </div>
       {tracks && <TrackList showLike variant="album" items={list.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(list, i)} empty="This album has no songs that can be played here." />}
     </div>
   );

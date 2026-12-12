@@ -143,7 +143,11 @@ packages/
   READ_EXTERNAL_STORAGE; `MediaWebViewClient` serves `/_ump_media_/{id}` with real HTTP Range (Capacitor's
   content:// handler ignores Range, which breaks seeking) and `/_ump_art_/{albumId}` thumbnails.
 - Background playback / lock screen: `@capgo/capacitor-media-session` (foreground service), wired in
-  `player/mediaSession.ts`. Subsonic password: `capacitor-secure-storage-plugin` (Keystore), never in IndexedDB.
+  `player/mediaSession.ts`. `PlaybackPlugin.java` holds a partial wake lock + Wi-Fi lock while a non-YouTube song plays
+  or buffers (`useBackgroundPlayback` in PlayerContext, 6 h cap), asks once (`ump.batteryAsked.v1`) for the battery
+  optimisation exemption, and backs Settings › Background playback (status, App settings shortcut for Xiaomi's Battery
+  saver/Autostart). It also opens YouTube songs/albums in YouTube Music (`youtube/handoff.ts`, https YouTube hosts only),
+  the way to hear them with the screen off. Subsonic password: `capacitor-secure-storage-plugin` (Keystore), never in IndexedDB.
 - Capacitor CLI needs **Node ≥ 24**. Building locally needs JDK 21 + Android SDK:
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:

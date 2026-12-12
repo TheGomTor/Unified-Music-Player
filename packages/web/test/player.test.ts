@@ -334,6 +334,7 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(ext.log).toContain('pause');
     expect(player.getSnapshot().current!.id).toBe('local:L1');
     expect(engine.preloadedTrackId).toBe('local:L2'); // looks past Y2 and Y3
+    expect(player.getSnapshot().notice).toMatch(/Open in YouTube Music/);
 
     active()!.end();
     await flush();

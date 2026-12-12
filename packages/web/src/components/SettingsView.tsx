@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { backend, type SubsonicSettings } from '../backend';
+import { nativePlayback } from '../backend/native';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead } from '../pages/shared';
@@ -25,6 +26,8 @@ export function SettingsView() {
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </div>
 
+      {nativePlayback && <BackgroundCard />}
+
       <ArtCard />
 
       {backend.youtube && <YouTubeKeyForm />}
@@ -40,6 +43,37 @@ export function SettingsView() {
         <h2>Listening history</h2>
         <p className="muted small">Recently played songs shown on Home ({history.length}). Kept only on this device.</p>
         <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
+      </div>
+    </div>
+  );
+}
+
+/** Keep playing with the screen off: battery exemption status and shortcuts (Android only). */
+function BackgroundCard() {
+  const [unrestricted, setUnrestricted] = useState<boolean | null>(null);
+  const check = () => { nativePlayback?.batteryStatus().then((b) => setUnrestricted(b.unrestricted), () => {}); };
+  useEffect(() => {
+    check();
+    // Coming back from Android's settings: re-check.
+    const onVis = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onVis);
+    document.addEventListener('umpvisible', onVis);
+    return () => { document.removeEventListener('visibilitychange', onVis); document.removeEventListener('umpvisible', onVis); };
+  }, []);
+  return (
+    <div className="card">
+      <h2>Background playback</h2>
+      <p className="muted small">
+        Songs from your phone, your server and the demo stream keep playing when the app is minimised or the phone is locked.
+        Battery saving: {unrestricted === null ? '…' : unrestricted ? <strong>unrestricted ✓</strong> : <strong>restricted — the phone may stop playback</strong>}.
+      </p>
+      <p className="muted small">
+        On Xiaomi, Redmi and POCO phones also open <em>App settings › Battery saver</em>, choose <em>No restrictions</em>, and turn on <em>Autostart</em>.
+        YouTube songs can't play with the screen off (YouTube's rule); open them in YouTube Music for that.
+      </p>
+      <div className="actions-row">
+        {unrestricted === false && <button className="pill accent" onClick={() => { void nativePlayback!.requestUnrestrictedBattery(); }}>Allow background playback</button>}
+        <button className="pill" onClick={() => { void nativePlayback!.openAppSettings(); }}>App settings</button>
       </div>
     </div>
   );
