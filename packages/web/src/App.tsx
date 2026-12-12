@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { backend } from './backend';
 import { AppDataProvider, useAppData } from './AppData';
-import { PlayerProvider, usePlayer, usePlayerState, useYouTubePlayer } from './player/PlayerContext';
+import { PlayerProvider, usePlayer, usePlayerState } from './player/PlayerContext';
 import { TrackMenuProvider } from './ui/TrackMenu';
 import { useApplyTheme, useArtColor } from './ui/theme';
 import { Icon, type IconName } from './ui/icons';
 import { href, useRoute, type Route } from './ui/router';
 import { LikedSongsPage } from './pages/Liked';
 import { MiniPlayer, NowPlaying, PlayerBar } from './components/Player';
+import { YouTubeFloat } from './components/YouTubeFloat';
 import { PlaylistTile } from './components/Cards';
 import { Home } from './pages/Home';
 import { Search } from './pages/Search';
@@ -108,9 +109,6 @@ function Shell() {
   const main = useRef<HTMLElement>(null);
   useApplyTheme(useArtColor(current));
   useKeyboardShortcuts(() => setNpOpen(true));
-  // A YouTube song can only play visibly: open Now Playing when one wants to start.
-  const youtube = useYouTubePlayer();
-  useEffect(() => youtube.onNeedStage(() => setNpOpen(true)), [youtube]);
   // New page: start at the top (but keep position when only the library tab changes).
   const pageKey = route.kind === 'library' ? 'library' : JSON.stringify(route);
   useEffect(() => { main.current?.scrollTo({ top: 0 }); }, [pageKey]);
@@ -130,6 +128,8 @@ function Shell() {
         <div className="desktop-only"><PlayerBar onOpen={() => setNpOpen(true)} /></div>
         <TabBar route={route} />
       </div>
+      {/* A YouTube song can only play visibly: with Now Playing closed it plays in a floating box. */}
+      <YouTubeFloat npOpen={npOpen} onOpen={() => setNpOpen(true)} />
       <NowPlaying open={npOpen} onClose={() => setNpOpen(false)} />
     </div>
   );

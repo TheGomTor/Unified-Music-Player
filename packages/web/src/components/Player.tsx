@@ -131,7 +131,7 @@ export function PlayerBar({ onOpen }: { onOpen: () => void }) {
 function YouTubeStage({ small }: { small: boolean }) {
   const yt = useYouTubePlayer();
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { yt.attach(ref.current); return () => yt.attach(null); }, [yt]);
+  useEffect(() => { const el = ref.current; yt.attach(el); return () => yt.release(el); }, [yt]);
   return <div className={`np-video${small ? ' small' : ''}`} ref={ref} />;
 }
 

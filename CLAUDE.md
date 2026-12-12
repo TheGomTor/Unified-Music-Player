@@ -162,7 +162,10 @@ packages/
   **Playback:** YouTube's terms forbid extracting audio and require visible playback that stops in the background, so the
   engine hands these tracks to an `ExternalPlayer` (`youtube/externalPlayer.ts`, the official IFrame player) instead of
   `<audio>`. The iframe lives in one fixed `.yt-host` that follows the `.np-video` stage in Now Playing (moving an iframe
-  reloads it); a YouTube song that wants to play opens Now Playing, and closing it pauses the video. In the background
+  reloads it); with Now Playing closed it plays in a 200×200 box floating above the mini player
+  (`components/YouTubeFloat.tsx`: drag the bar to switch corners, tap to open Now Playing, ✕ pauses; the box shows
+  while a YouTube song plays or loads). Stages hand over with `attach(el)` / `release(el)` (release only detaches its
+  own stage, and a detach only pauses if no stage attached in the same tick). In the background
   (`visibilitychange`, plus `umphidden`/`umpvisible` document events from `MainActivity.onStop/onStart`, since Capacitor
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
   past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
@@ -170,7 +173,7 @@ packages/
   brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default).
   Minimising while a YouTube song plays enters **picture-in-picture** instead (square window so the player stays near
   YouTube's 200×200 minimum): `usePictureInPicture` calls `PlaybackPlugin.setPip({auto, playing})` (auto-enter on 12+,
-  `MainActivity.onUserLeaveHint` on 8–11; previous/play-pause/next RemoteActions come back as `pipAction`). PiP only
+  `MainActivity.onUserLeaveHint` on every version, since MIUI ignores auto-enter; previous/play-pause/next RemoteActions come back as `pipAction`). PiP only
   pauses the activity, so `umphidden` doesn't fire and the video keeps playing; closing the window or locking the
   phone stops the activity and the song is skipped as before. `umppipenter`/`umppipexit` toggle `html.pip`
   (`ui/pip.ts`), which shows only the video or cover and the title; no dimming in PiP. Quota: search.list = 100 units of 10,000/day (~100 searches), so results

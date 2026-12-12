@@ -415,3 +415,17 @@ html.pip .yt-host { border-radius: 6px; box-shadow: none; }
 html.pip .np-art { width: min(100%, 70vh); border-radius: 6px; animation: none; }
 html.pip .np-info { justify-content: center; }
 html.pip .np-title { font-size: 13px; font-weight: 700; text-align: center; }
+
+/* YouTube video floating above the mini player while Now Playing is closed (YouTube needs 200×200). */
+.yt-float { position: fixed; z-index: 44; right: 12px; bottom: calc(var(--tab-h) + var(--mini-h) + var(--safe-b) + 18px); width: 200px;
+  border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 18px 50px rgb(0 0 0 / .6); transition: transform .2s ease; }
+.yt-float.left { right: auto; left: 12px; }
+.yt-float-bar { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 2px 0 10px; background: rgb(255 255 255 / .1); color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.yt-float-title { flex: 1; min-width: 0; font-size: 12px; font-weight: 650; color: var(--text); }
+.yt-float-bar .icon-btn { width: 32px; height: 32px; }
+.yt-float-stage { width: 200px; height: 200px; }
+@media (min-width: 821px) { .yt-float { bottom: 108px; right: 20px; } .yt-float.left { left: 20px; } }
+/* In the picture-in-picture window the floating box fills it. */
+html.pip .yt-float { inset: 0; width: auto; border-radius: 0; transform: none !important; display: flex; flex-direction: column; }
+html.pip .yt-float-bar { display: none; }
+html.pip .yt-float-stage { flex: 1; width: 100%; height: auto; }
