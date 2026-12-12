@@ -1,20 +1,36 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { PlaybackEngine } from './engine';
+import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlayer';
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
 
 const Ctx = createContext<PlayerController | null>(null);
+const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const controller = useMemo(() => {
+  const { controller, youtube } = useMemo(() => {
     // Every source resolves to a plain URL via the backend (server stream route, Android
     // content URI, Subsonic stream URL or a synthesized demo blob), so the engine stays source-agnostic.
+    // YouTube songs are the exception: YouTube's own visible player plays them.
     const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t));
-    return new PlayerController(engine, window.localStorage);
+    const controller = new PlayerController(engine, window.localStorage);
+    let vis: ReturnType<typeof createVisibility> | null = null;
+    const youtube = new YouTubeExternalPlayer(() => vis?.hidden() ?? document.visibilityState === 'hidden');
+    engine.setExternalPlayer(youtube);
+    vis = createVisibility((hidden) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden); });
+    controller.setHidden(vis.hidden());
+    return { controller, youtube };
   }, []);
   useMediaSession(controller);
-  return <Ctx.Provider value={controller}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}</YtCtx.Provider></Ctx.Provider>;
+}
+
+/** The YouTube player: Now Playing gives it a place to show the video (attach). */
+export function useYouTubePlayer(): YouTubeExternalPlayer {
+  const y = useContext(YtCtx);
+  if (!y) throw new Error('useYouTubePlayer outside PlayerProvider');
+  return y;
 }
 
 export function usePlayer(): PlayerController {

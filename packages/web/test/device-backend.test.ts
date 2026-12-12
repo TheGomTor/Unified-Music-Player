@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { DEMO_CATALOG } from '@ump/core';
+import { DEMO_CATALOG, youtubeToTrack, type Track } from '@ump/core';
 import { DeviceBackend, nativeToRecord, type DeviceDeps, type NativeAudioTrack, type PermissionResult } from '../src/backend/device';
 import { MemoryKV } from '../src/backend/kv';
 import { startFakeSubsonic } from '../../server/test/fake-subsonic';
@@ -473,5 +473,50 @@ describe('DeviceBackend YouTube Music search', () => {
     await b2.youtube.removeKey();
     expect(state.secrets.has('youtube.apiKey')).toBe(false);
     expect(await b2.youtube.hasKey()).toBe(false);
+  });
+});
+
+describe('DeviceBackend likes and saved YouTube songs', () => {
+  const yt = (id: string, over: Partial<Track> = {}): Track => youtubeToTrack(
+    { videoId: id, title: `Video ${id}`, artist: 'Tuber', channelTitle: 'Tuber - Topic', durationSec: 200, thumbnailUrl: null, publishedAt: null }, over.album ? { title: over.album, artist: 'Tuber' } : undefined);
+
+  it('saves YouTube songs into the library, mixes them with local songs, and keeps likes across restarts', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const song = yt('abc', { album: 'Tube Album' });
+    await b.saveTracks([song, { ...song, id: 'local:1', providerId: 'local' } as Track]); // only YouTube songs are added
+
+    const found = (await b.tracks({ q: 'Video abc' })).tracks;
+    expect(found.map((t) => t.id)).toEqual(['youtube:abc']);
+    expect(found[0]).toMatchObject({ kind: 'streaming', album: 'Tube Album', hasArtwork: true });
+    expect(b.artworkUrl(found[0])).toBe('https://i.ytimg.com/vi/abc/mqdefault.jpg');
+    expect((await b.albums({ q: 'Tube Album' })).albums[0]).toMatchObject({ album: 'Tube Album', artist: 'Tuber', trackCount: 1 });
+
+    // A mixed playlist and liked songs.
+    const pl = await b.createPlaylist('Mix', ['local:1', 'youtube:abc', 'local:2']);
+    expect(pl.entries.map((e) => e.track?.id)).toEqual(['local:1', 'youtube:abc', 'local:2']);
+    await b.setTracksLiked(['youtube:abc', 'local:2', 'youtube:notSaved'], true);
+    expect((await b.likes()).tracks.map((t) => t.trackId).sort()).toEqual(['local:2', 'youtube:abc']);
+    await b.setAlbumLiked('Tube Album', 'Tuber', true);
+
+    // A sync of the other sources doesn't drop saved YouTube songs; a restart keeps everything.
+    await b.refreshAll();
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.tracks({ q: 'Video abc' })).tracks).toHaveLength(1);
+    expect((await b2.likedSongs()).entries.map((e) => e.track?.id).sort()).toEqual(['local:2', 'youtube:abc']);
+    expect((await b2.likes()).albums.map((a) => a.album)).toEqual(['Tube Album']);
+
+    // Removing drops the like; saving it again (a manual re-add) brings the song back.
+    await b2.removeTracks(['youtube:abc']);
+    expect((await b2.likes()).tracks.map((t) => t.trackId)).toEqual(['local:2']);
+    expect((await b2.tracks({ q: 'Video abc' })).tracks).toHaveLength(0);
+    await b2.saveTracks([song]);
+    expect((await b2.tracks({ q: 'Video abc' })).tracks).toHaveLength(1);
+    expect((await b2.removedTracks()).tracks).toEqual([]);
+
+    await b2.setTracksLiked(['local:2'], false);
+    await b2.setAlbumLiked('tube album', 'TUBER', false);
+    expect(await b2.likes()).toEqual({ tracks: [], albums: [] });
   });
 });

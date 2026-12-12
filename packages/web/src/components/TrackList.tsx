@@ -6,6 +6,7 @@ import { useTrackMenu, type MenuAction } from '../ui/TrackMenu';
 import { useRowGestures, SWIPE_THRESHOLD } from '../ui/gestures';
 import { Icon } from '../ui/icons';
 import { Artwork, SourceIcon } from './common';
+import { LikeButton } from './Like';
 
 export interface TrackRowItem {
   key: string;
@@ -24,23 +25,25 @@ export interface TrackListProps {
   /** Extra menu entries per row (e.g. "Remove from this playlist"). */
   menuExtra?: (item: TrackRowItem, index: number) => MenuAction[];
   empty?: ReactNode;
+  /** A tappable heart on every row (otherwise liked songs just show a small heart). */
+  showLike?: boolean;
 }
 
 /** Song list: tap plays, ⋯ / long-press / right-click opens the menu, swipe right queues, swipe left plays next. */
-export function TrackList({ items, onPlay, variant = 'default', activeKey, menuExtra, empty }: TrackListProps) {
+export function TrackList({ items, onPlay, variant = 'default', activeKey, menuExtra, empty, showLike }: TrackListProps) {
   if (items.length === 0) return <div className="empty">{empty ?? 'Nothing here yet.'}</div>;
   return (
     <div className="track-list" role="list">
-      {items.map((it, i) => <TrackRow key={it.key} item={it} index={i} onPlay={onPlay} variant={variant} activeKey={activeKey} menuExtra={menuExtra} />)}
+      {items.map((it, i) => <TrackRow key={it.key} item={it} index={i} onPlay={onPlay} variant={variant} activeKey={activeKey} menuExtra={menuExtra} showLike={showLike} />)}
     </div>
   );
 }
 
-function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra }: { item: TrackRowItem; index: number } & Pick<TrackListProps, 'onPlay' | 'variant' | 'activeKey' | 'menuExtra'>) {
+function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra, showLike }: { item: TrackRowItem; index: number } & Pick<TrackListProps, 'onPlay' | 'variant' | 'activeKey' | 'menuExtra' | 'showLike'>) {
   const t = item.track;
   const { current, engine } = usePlayerState();
   const player = usePlayer();
-  const { toast } = useAppData();
+  const { toast, isLiked: liked } = useAppData();
   const openMenu = useTrackMenu();
   const [dx, setDx] = useState(0);
   const active = activeKey != null ? activeKey === item.key : t != null && current?.id === t.id;
@@ -78,6 +81,7 @@ function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra }: { item
             {t ? (variant === 'album' ? t.artist : `${t.artist} · ${t.album}`) : `${item.placeholder?.artist ?? ''} · unavailable`}
           </span>
         </span>
+        {t && showLike ? <LikeButton track={t} size={20} /> : t && liked(t.id) && <Icon name="heartFill" size={15} className="trow-heart" />}
         <span className="trow-dur">{formatDuration(t?.durationSec)}</span>
         <button className="icon-btn trow-more" aria-label="More actions" disabled={!t}
           onClick={(e) => { e.stopPropagation(); menu(); }} onPointerDown={(e) => e.stopPropagation()}>

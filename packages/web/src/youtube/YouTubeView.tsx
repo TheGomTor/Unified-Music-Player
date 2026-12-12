@@ -1,147 +1,147 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { formatDuration, type YouTubeVideo } from '@ump/core';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { youtubeToTrack, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
-import { useAppData } from '../AppData';
-import { usePlayer, usePlayerState } from '../player/PlayerContext';
-import { PageHead } from '../pages/shared';
+import { usePlayer } from '../player/PlayerContext';
+import { PageHead, PlayRow, formatLong, plural } from '../pages/shared';
+import { TrackList } from '../components/TrackList';
+import { AlbumLikeButton } from '../components/Like';
 import { Icon } from '../ui/icons';
-import { loadYouTubeApi, playerErrorMessage, isPerVideoError, YTState, type YTPlayer } from './iframeApi';
+import { useBackLayer } from '../ui/layers';
+
+type Kind = 'songs' | 'albums';
+interface Results<T> { query: string; items: T[]; next: string | null }
 
 /** Kept outside the component so leaving and reopening the tab doesn't spend search quota again. */
-const memory: { query: string; items: YouTubeVideo[]; next: string | null } = { query: '', items: [], next: null };
+const memory = {
+  query: '', kind: 'songs' as Kind,
+  songs: { query: '', items: [], next: null } as Results<YouTubeVideo>,
+  albums: { query: '', items: [], next: null } as Results<YouTubeAlbum>,
+  album: null as YouTubeAlbum | null,
+};
 
 /**
- * YouTube Music, kept separate from the library and queue: YouTube's terms only allow playback
- * through its own visible embedded player, which must stop when the app is in the background.
+ * YouTube Music search. Songs play from our queue (mixed with any other source) in YouTube's own
+ * player, shown in Now Playing: YouTube's terms only allow visible playback, so in the background
+ * YouTube songs are skipped. Liking a song or album, or adding songs to a playlist, saves them to
+ * the library.
  */
 export function YouTubeView() {
   const yt = backend.youtube;
-  const { toast } = useAppData();
   const player = usePlayer();
-  const { status } = usePlayerState().engine;
-
   const [hasKey, setHasKey] = useState<boolean | null>(null);
   const [query, setQuery] = useState(memory.query);
-  const [items, setItems] = useState<YouTubeVideo[]>(memory.items);
-  const [next, setNext] = useState<string | null>(memory.next);
+  const [kind, setKind] = useState<Kind>(memory.kind);
+  const [songs, setSongs] = useState(memory.songs);
+  const [albums, setAlbums] = useState(memory.albums);
+  const [album, setAlbum] = useState<YouTubeAlbum | null>(memory.album);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [current, setCurrent] = useState<YouTubeVideo | null>(null);
-  const [playerError, setPlayerError] = useState<string | null>(null);
-
-  const hostRef = useRef<HTMLDivElement>(null);
-  const ytRef = useRef<YTPlayer | null>(null);
-  const itemsRef = useRef(items);
-  const currentRef = useRef(current);
-  itemsRef.current = items;
-  currentRef.current = current;
 
   useEffect(() => { yt?.hasKey().then(setHasKey); }, [yt]);
-  useEffect(() => { Object.assign(memory, { query, items, next }); }, [query, items, next]);
+  useEffect(() => { Object.assign(memory, { query, kind, songs, albums, album }); }, [query, kind, songs, albums, album]);
 
-  const search = async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (!yt || !query.trim()) return;
+  const songTracks = useMemo(() => songs.items.map((v) => youtubeToTrack(v)), [songs.items]);
+
+  const run = async (k: Kind, q: string, page?: string | null) => {
+    if (!yt || !q.trim()) return;
     setBusy(true); setError(null);
-    try { const p = await yt.search(query); setItems(p.items); setNext(p.nextPageToken); }
-    catch (err) { setError((err as Error).message); }
-    finally { setBusy(false); }
-  };
-
-  const more = async () => {
-    if (!yt || !next) return;
-    setBusy(true);
-    try { const p = await yt.search(query, next); setItems((x) => [...x, ...p.items.filter((i) => !x.some((y) => y.videoId === i.videoId))]); setNext(p.nextPageToken); }
-    catch (err) { setError((err as Error).message); }
-    finally { setBusy(false); }
-  };
-
-  const playNextAfter = (v: YouTubeVideo | null) => {
-    const list = itemsRef.current;
-    const i = v ? list.findIndex((x) => x.videoId === v.videoId) : -1;
-    if (i >= 0 && i + 1 < list.length) play(list[i + 1]);
-  };
-
-  const play = async (v: YouTubeVideo) => {
-    setCurrent(v); setPlayerError(null);
-    player.pause(); // never two things playing at once
     try {
-      if (ytRef.current) { ytRef.current.loadVideoById(v.videoId); return; }
-      const YT = await loadYouTubeApi();
-      if (!hostRef.current) return;
-      ytRef.current = new YT.Player(hostRef.current, {
-        videoId: v.videoId, width: '100%', height: '100%',
-        playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin, widget_referrer: location.origin },
-        events: {
-          onStateChange: (e) => {
-            if (e.data === YTState.PLAYING) player.pause();
-            if (e.data === YTState.ENDED) playNextAfter(currentRef.current);
-          },
-          onError: (e) => {
-            const msg = playerErrorMessage(e.data);
-            setPlayerError(msg);
-            if (isPerVideoError(e.data)) { toast(`Skipped: ${msg}`); playNextAfter(currentRef.current); }
-          },
-        },
-      });
-    } catch (err) { setPlayerError((err as Error).message); }
+      if (k === 'songs') {
+        const p = await yt.search(q, page);
+        setSongs((prev) => ({ query: q, next: p.nextPageToken, items: page ? [...prev.items, ...p.items.filter((i) => !prev.items.some((x) => x.videoId === i.videoId))] : p.items }));
+      } else {
+        const p = await yt.searchAlbums(q, page);
+        setAlbums((prev) => ({ query: q, next: p.nextPageToken, items: page ? [...prev.items, ...p.items.filter((i) => !prev.items.some((x) => x.playlistId === i.playlistId))] : p.items }));
+      }
+    } catch (err) { setError((err as Error).message); }
+    finally { setBusy(false); }
   };
-
-  // Our own player started (e.g. from the now-playing bar): pause YouTube.
-  useEffect(() => {
-    if ((status === 'playing' || status === 'loading') && ytRef.current?.getPlayerState() === YTState.PLAYING) ytRef.current.pauseVideo();
-  }, [status]);
-
-  // YouTube's terms: embedded playback must not continue in the background.
-  useEffect(() => {
-    const onVis = () => { if (document.visibilityState === 'hidden') ytRef.current?.pauseVideo(); };
-    document.addEventListener('visibilitychange', onVis);
-    return () => { document.removeEventListener('visibilitychange', onVis); ytRef.current?.destroy(); ytRef.current = null; };
-  }, []);
+  const submit = (e?: FormEvent) => { e?.preventDefault(); setAlbum(null); void run(kind, query); };
+  // Switching to the other kind searches it too (only if it hasn't been searched for this query yet).
+  const switchKind = (k: Kind) => {
+    setKind(k);
+    const done = (k === 'songs' ? songs.query : albums.query) === query.trim();
+    if (query.trim() && !done) void run(k, query.trim());
+  };
 
   if (!yt) {
-    return <div className="page"><PageHead title="YouTube Music" /><div className="empty">YouTube Music is available in the Android app.</div></div>;
+    return <div className="page"><PageHead title="YouTube Music" /><div className="empty">YouTube Music search is available in the Android app.</div></div>;
   }
+  if (album) return <AlbumView album={album} onBack={() => setAlbum(null)} />;
 
+  const current = kind === 'songs' ? songs : albums;
   return (
     <div className="page youtube">
       <PageHead title="YouTube Music" />
-      <header>
-        {hasKey === false && (
-          <div className="notice">Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search YouTube Music.</div>
-        )}
-        <form className="search-box" onSubmit={search} role="search">
-          <Icon name="search" size={20} />
-          <input type="search" placeholder="Search YouTube Music" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!hasKey} enterKeyHint="search" aria-label="Search YouTube Music" />
-          <button className="pill small accent" type="submit" disabled={!hasKey || busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
-        </form>
-        {error && <div className="notice error">{error}</div>}
-      </header>
-
-      <div className={`yt-stage ${current ? 'on' : ''}`}>
-        <div className="yt-frame"><div ref={hostRef} /></div>
-        {current && (
-          <div className="yt-now">
-            <div className="strong">{current.title}</div>
-            <div className="muted small">{current.artist}</div>
-            {playerError && <div className="notice error">{playerError}</div>}
-          </div>
-        )}
-      </div>
-
-      {items.length === 0 && !busy && hasKey && <div className="empty">Search YouTube Music. Songs play here in YouTube's player and stop when you leave the app.</div>}
-      <ul className="yt-results">
-        {items.map((v) => (
-          <li key={v.videoId}>
-            <button className={`yt-row ${current?.videoId === v.videoId ? 'on' : ''}`} onClick={() => play(v)} title={`Play ${v.title}`}>
-              {v.thumbnailUrl ? <img src={v.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="yt-thumb" />}
-              <span className="title-stack"><span className="t-title">{v.title}</span><span className="t-artist">{v.artist}</span></span>
-              <span className="yt-dur muted small">{v.durationSec ? formatDuration(v.durationSec) : ''}</span>
-            </button>
-          </li>
+      {hasKey === false && <div className="notice">Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search YouTube Music.</div>}
+      <form className="search-box" onSubmit={submit} role="search">
+        <Icon name="search" size={20} />
+        <input type="search" placeholder="Search YouTube Music" value={query} onChange={(e) => setQuery(e.target.value)} disabled={!hasKey} enterKeyHint="search" aria-label="Search YouTube Music" />
+        <button className="pill small accent" type="submit" disabled={!hasKey || busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
+      </form>
+      <div className="chips tabs" role="tablist">
+        {(['songs', 'albums'] as Kind[]).map((k) => (
+          <button key={k} role="tab" aria-selected={kind === k} className={`chip${kind === k ? ' on' : ''}`} onClick={() => switchKind(k)} disabled={!hasKey}>
+            {k === 'songs' ? 'Songs' : 'Albums'}
+          </button>
         ))}
-      </ul>
-      {next && <div className="more"><button className="pill" onClick={more} disabled={busy}>{busy ? 'Loading…' : 'Load more'}</button></div>}
+      </div>
+      {error && <div className="notice error">{error}</div>}
+
+      {current.items.length === 0 && !busy && hasKey && (
+        <div className="empty">
+          Search YouTube Music, then play songs, mix them into playlists with your own music, or tap <Icon name="heart" size={16} /> to keep them.<br />
+          <span className="muted small">YouTube songs play in YouTube's player on the Now Playing screen and are skipped while the app is in the background.</span>
+        </div>
+      )}
+      {kind === 'songs' && songs.items.length > 0 && (
+        <TrackList showLike items={songTracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(songTracks, i)} />
+      )}
+      {kind === 'albums' && albums.items.length > 0 && (
+        <div className="grid">
+          {albums.items.map((a) => (
+            <button key={a.playlistId} className="card" onClick={() => setAlbum(a)}>
+              {a.thumbnailUrl ? <img className="art-fill yt-cover" src={a.thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="art-fill yt-cover" />}
+              <span className="card-title ellipsis">{a.title}</span>
+              <span className="card-sub ellipsis">{a.artist}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {current.next && <div className="more"><button className="pill" onClick={() => run(kind, current.query, current.next)} disabled={busy}>{busy ? 'Loading…' : 'Load more'}</button></div>}
+    </div>
+  );
+}
+
+function AlbumView({ album, onBack }: { album: YouTubeAlbum; onBack: () => void }) {
+  const player = usePlayer();
+  const back = useBackLayer(true, onBack);
+  const [tracks, setTracks] = useState<Track[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    backend.youtube!.albumTracks(album).then((t) => { if (live) setTracks(t); }, (e) => { if (live) setError((e as Error).message); });
+    return () => { live = false; };
+  }, [album]);
+  const list = tracks ?? [];
+  const total = list.reduce((s, t) => s + (t.durationSec ?? 0), 0);
+  return (
+    <div className="page detail">
+      <header className="page-head">
+        <button className="icon-btn back" onClick={() => back()} aria-label="Back"><Icon name="chevronLeft" size={26} /></button>
+      </header>
+      <div className="detail-hero">
+        <div className="detail-art">{album.thumbnailUrl ? <img className="art-fill yt-cover" src={album.thumbnailUrl} alt="" referrerPolicy="no-referrer" /> : <span className="art-fill yt-cover" />}</div>
+        <div className="detail-text">
+          <span className="eyebrow">YouTube album</span>
+          <h1>{album.title}</h1>
+          <span className="detail-link">{album.artist}</span>
+          <span className="muted small">{tracks ? [plural(list.length, 'song'), total ? formatLong(total) : null].filter(Boolean).join(' · ') : 'Loading…'}</span>
+        </div>
+      </div>
+      {error && <div className="notice error">{error}</div>}
+      <PlayRow tracks={list} title={album.title} subtitle={album.artist} extra={<AlbumLikeButton album={album.title} artist={album.artist} tracks={list} />} />
+      {tracks && <TrackList showLike variant="album" items={list.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(list, i)} empty="This album has no songs that can be played here." />}
     </div>
   );
 }

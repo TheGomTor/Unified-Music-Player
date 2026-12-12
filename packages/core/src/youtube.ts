@@ -1,3 +1,4 @@
+import type { Track } from './track';
 /**
  * Minimal YouTube Data API v3 client for searching music, used by the Android app.
  * Environment-agnostic like SubsonicClient: `fetch` is injected.
@@ -30,6 +31,37 @@ export interface YouTubeVideo {
 }
 
 export interface YouTubeSearchPage { items: YouTubeVideo[]; nextPageToken: string | null }
+
+/** A YouTube Music album, which the Data API exposes as a playlist. */
+export interface YouTubeAlbum {
+  playlistId: string;
+  /** Album name with YouTube Music's "Album - " prefix removed. */
+  title: string;
+  artist: string;
+  channelTitle: string;
+  thumbnailUrl: string | null;
+}
+
+export interface YouTubeAlbumPage { items: YouTubeAlbum[]; nextPageToken: string | null }
+
+const stripTopic = (channel: string) => channel.replace(/\s+-\s+Topic$/, '').replace(/VEVO$/, '').trim();
+
+/** Thumbnail for a video id (no API call needed). */
+export const youtubeThumbnail = (videoId: string) => `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/mqdefault.jpg`;
+
+/**
+ * Song title and artist from a video. Auto-generated "Artist - Topic" channels already use the
+ * song title; other music videos are usually titled "Artist - Song (Official Video)".
+ */
+export function songFromVideo(title: string, channelTitle: string): { title: string; artist: string } {
+  const channelArtist = stripTopic(channelTitle) || 'YouTube';
+  if (/\s+-\s+Topic$/.test(channelTitle)) return { title: title.trim(), artist: channelArtist };
+  let t = title.replace(/\s*[([]\s*(official\s*)?(music\s*)?(video|audio|lyrics?|lyric video|visuali[sz]er|hd|hq|4k|remastered)[^)\]]*[)\]]/gi, '').trim();
+  let artist = channelArtist;
+  const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m) { artist = m[1].trim(); t = m[2].trim(); }
+  return { title: t || title.trim(), artist };
+}
 
 export class YouTubeError extends Error {
   constructor(message: string, readonly status: number, readonly reason?: string) { super(message); }
@@ -132,7 +164,7 @@ export class YouTubeClient {
       return {
         videoId: h.id!.videoId!,
         title: decodeHtmlEntities(sn.title ?? 'Untitled'),
-        artist: channelTitle.replace(/\s+-\s+Topic$/, '') || 'YouTube',
+        artist: stripTopic(channelTitle) || 'YouTube',
         channelTitle,
         durationSec: durations.get(h.id!.videoId!) ?? null,
         thumbnailUrl: th.medium?.url ?? th.high?.url ?? th.default?.url ?? null,
@@ -142,8 +174,96 @@ export class YouTubeClient {
     return { items, nextPageToken: s.nextPageToken ?? null };
   }
 
+  /** Search YouTube Music albums (search.list type=playlist: 100 quota units). */
+  async searchAlbums(query: string, pageToken?: string | null, maxResults = 20): Promise<YouTubeAlbumPage> {
+    const q = query.trim();
+    if (!q) return { items: [], nextPageToken: null };
+    type Res = { nextPageToken?: string; items?: { id?: { playlistId?: string }; snippet?: { title?: string; channelTitle?: string; thumbnails?: Record<string, { url?: string }> } }[] };
+    const s = await this.get<Res>('search', {
+      part: 'snippet', type: 'playlist', safeSearch: 'none', q: `${q} album`,
+      maxResults: Math.min(Math.max(maxResults, 1), 50), pageToken: pageToken ?? undefined, regionCode: this.cfg.regionCode,
+    });
+    const items = (s.items ?? []).filter((i) => i.id?.playlistId).map((i): YouTubeAlbum => {
+      const sn = i.snippet ?? {};
+      const channelTitle = decodeHtmlEntities(sn.channelTitle ?? '');
+      const th = sn.thumbnails ?? {};
+      return {
+        playlistId: i.id!.playlistId!,
+        title: decodeHtmlEntities(sn.title ?? 'Untitled').replace(/^Album\s*[-–—:]\s*/i, '').trim(),
+        artist: stripTopic(channelTitle),
+        channelTitle,
+        thumbnailUrl: th.high?.url ?? th.medium?.url ?? th.default?.url ?? null,
+      };
+    });
+    return { items, nextPageToken: s.nextPageToken ?? null };
+  }
+
+  /**
+   * The songs of an album/playlist in order (playlistItems.list, 1 unit per 50 songs, up to `max`),
+   * with durations (videos.list, 1 unit per 50). Deleted, private and non-embeddable videos are left out.
+   */
+  async albumSongs(playlistId: string, max = 200): Promise<YouTubeVideo[]> {
+    type Item = { snippet?: { title?: string; videoOwnerChannelTitle?: string; publishedAt?: string; resourceId?: { videoId?: string }; thumbnails?: Record<string, { url?: string }> } };
+    const raw: Item[] = [];
+    let token: string | undefined;
+    do {
+      const r = await this.get<{ nextPageToken?: string; items?: Item[] }>('playlistItems', { part: 'snippet', playlistId, maxResults: 50, pageToken: token });
+      raw.push(...(r.items ?? []));
+      token = r.nextPageToken;
+    } while (token && raw.length < max);
+    const items = raw.filter((i) => i.snippet?.resourceId?.videoId && i.snippet.videoOwnerChannelTitle !== undefined).slice(0, max);
+    const details = new Map<string, { durationSec: number | null; embeddable: boolean }>();
+    for (let i = 0; i < items.length; i += 50) {
+      const ids = items.slice(i, i + 50).map((x) => x.snippet!.resourceId!.videoId!).join(',');
+      type V = { items?: { id: string; contentDetails?: { duration?: string }; status?: { embeddable?: boolean } }[] };
+      const v = await this.get<V>('videos', { part: 'contentDetails,status', id: ids, maxResults: 50 });
+      for (const it of v.items ?? []) details.set(it.id, { durationSec: parseIsoDuration(it.contentDetails?.duration), embeddable: it.status?.embeddable !== false });
+    }
+    return items.flatMap((i): YouTubeVideo[] => {
+      const sn = i.snippet!;
+      const id = sn.resourceId!.videoId!;
+      const d = details.get(id);
+      if (!d?.embeddable) return [];
+      const channelTitle = decodeHtmlEntities(sn.videoOwnerChannelTitle ?? '');
+      const th = sn.thumbnails ?? {};
+      return [{
+        videoId: id, title: decodeHtmlEntities(sn.title ?? 'Untitled'), artist: stripTopic(channelTitle) || 'YouTube', channelTitle,
+        durationSec: d.durationSec, thumbnailUrl: th.medium?.url ?? th.high?.url ?? th.default?.url ?? null, publishedAt: sn.publishedAt ?? null,
+      }];
+    });
+  }
+
   /** Cheapest call that proves the key works (videos.list, 1 quota unit). */
   async test(): Promise<void> {
     await this.get('videos', { part: 'id', id: 'dQw4w9WgXcQ' });
   }
+}
+
+export const YOUTUBE_PROVIDER = 'youtube';
+export const isYouTubeTrack = (t: { providerId: string }) => t.providerId === YOUTUBE_PROVIDER;
+
+/**
+ * A YouTube video as a library song (`youtube:<videoId>`). It is played by YouTube's own visible
+ * player, never by our audio engine. Songs saved from an album keep the album and track number;
+ * a single is its own album.
+ */
+export function youtubeToTrack(v: YouTubeVideo, album?: { title: string; artist: string; trackNo?: number }): Track {
+  const song = songFromVideo(v.title, v.channelTitle || v.artist);
+  return {
+    id: `${YOUTUBE_PROVIDER}:${v.videoId}`,
+    providerId: YOUTUBE_PROVIDER,
+    sourceId: v.videoId,
+    kind: 'streaming',
+    title: song.title,
+    artist: song.artist,
+    album: album?.title || song.title,
+    albumArtist: album?.artist || song.artist,
+    trackNo: album?.trackNo ?? null,
+    discNo: null,
+    year: v.publishedAt ? Number(v.publishedAt.slice(0, 4)) || null : null,
+    genre: null,
+    durationSec: v.durationSec,
+    hasArtwork: true,
+    format: 'youtube',
+  };
 }

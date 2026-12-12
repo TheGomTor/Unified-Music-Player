@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { albumArtistOf, formatDuration, playOrder } from '@ump/core';
-import { usePlayer, usePlayerState } from '../player/PlayerContext';
+import { albumArtistOf, formatDuration, isYouTubeTrack, playOrder } from '@ump/core';
+import { usePlayer, usePlayerState, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
 import { useBackLayer } from '../ui/layers';
 import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { Artwork, SourceBadge } from './common';
+import { LikeButton } from './Like';
 import { QueueList } from './QueueList';
 
 function useProgress() {
@@ -124,6 +125,14 @@ export function PlayerBar({ onOpen }: { onOpen: () => void }) {
 }
 
 /** Full-screen Now Playing: big cover, swipe down (or back) to close, swipe the cover to skip. */
+/** Where YouTube's player shows while a YouTube song is current (it must be visible to play). */
+function YouTubeStage({ small }: { small: boolean }) {
+  const yt = useYouTubePlayer();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { yt.attach(ref.current); return () => yt.attach(null); }, [yt]);
+  return <div className={`np-video${small ? ' small' : ''}`} ref={ref} />;
+}
+
 export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => void }) {
   const player = usePlayer();
   const s = usePlayerState();
@@ -148,9 +157,10 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <button className="icon-btn" onClick={() => openMenu({ tracks: [t] })} aria-label="More actions"><Icon name="more" /></button>
       </header>
 
+      {isYouTubeTrack(t) && <YouTubeStage small={showQueue} />}
       {showQueue ? (
         <div className="np-queue"><h2>Up next</h2><QueueList compact /></div>
-      ) : (
+      ) : isYouTubeTrack(t) ? null : (
         <div className="np-cover" {...drag}
           onPointerDown={(e) => { drag.onPointerDown(e); swipe.current = { x: e.clientX, y: e.clientY }; }}
           onPointerUp={(e) => {
@@ -170,6 +180,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
           <a className="np-artist" href={href.artist(albumArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(albumArtistOf(t)))); }}>{t.artist}</a>
         </div>
         <SourceBadge track={t} />
+        <LikeButton track={t} size={26} />
       </div>
       <Scrubber big />
       <Transport size="lg" />

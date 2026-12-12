@@ -48,19 +48,27 @@ export function TrackMenuProvider({ children }: { children: ReactNode }) {
 
 function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode: Mode; setMode: (m: Mode) => void; dismiss: (then?: () => void) => void }) {
   const player = usePlayer();
-  const { playlists, reloadPlaylists, reloadLibrary, toast } = useAppData();
+  const { playlists, reloadPlaylists, reloadLibrary, toast, isLiked, setLiked, saveTracks } = useAppData();
   const { tracks } = req;
   const n = tracks.length;
   const one = n === 1 ? tracks[0] : null;
   const what = one ? `"${one.title}"` : `${n} songs`;
   const run = (fn: () => void | Promise<void>) => dismiss(() => { Promise.resolve(fn()).catch((e) => toast(`Something went wrong: ${(e as Error).message}`)); });
 
+  const allLiked = n > 0 && tracks.every((t) => isLiked(t.id));
+  const like = () => run(async () => {
+    await setLiked(tracks, !allLiked);
+    toast(allLiked ? `Removed ${what} from Liked songs` : `Added ${what} to Liked songs`);
+  });
+
   const addTo = (id: number, name: string) => run(async () => {
+    await saveTracks(tracks);
     await backend.appendToPlaylist(id, tracks.map((t) => t.id)); await reloadPlaylists(); toast(`Added ${what} to ${name}`);
   });
   const addToNew = () => run(async () => {
     const name = window.prompt('New playlist name', one ? one.album : req.title ?? 'New playlist');
     if (!name?.trim()) return;
+    await saveTracks(tracks);
     const p = await backend.createPlaylist(name, tracks.map((t) => t.id)); await reloadPlaylists(); toast(`Created ${p.name}`);
   });
   const remove = () => run(async () => {
@@ -112,6 +120,7 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
     <>
       {head}
       <div className="sheet-list">
+        <Item icon={allLiked ? 'heartFill' : 'heart'} label={allLiked ? 'Remove from Liked songs' : n > 1 ? 'Like all' : 'Like'} disabled={!n} onClick={like} />
         <Item icon="playNext" label="Play next" disabled={!n} onClick={() => run(() => { player.playNext(tracks); toast(`${what} will play next`); })} />
         <Item icon="queue" label="Add to queue" disabled={!n} onClick={() => run(() => { player.enqueue(tracks); toast(`Added ${what} to the queue`); })} />
         <Item icon="listPlus" label="Add to playlist…" disabled={!n} onClick={() => setMode('playlists')} chevron />

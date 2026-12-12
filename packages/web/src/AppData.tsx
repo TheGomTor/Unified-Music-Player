@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { PlaylistSummary, ProviderInfo } from '@ump/core';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { LikesStore, type LikesState, type PlaylistSummary, type ProviderInfo, type Track } from '@ump/core';
 import { backend, type LibraryStats, type RefreshStatus } from './backend';
 
 interface AppData {
@@ -18,6 +18,15 @@ interface AppData {
   toast: (msg: string) => void;
   toasts: { id: number; msg: string }[];
   serverError: string | null;
+  likes: LikesState;
+  isLiked: (trackId: string) => boolean;
+  isAlbumLiked: (album: string, artist: string) => boolean;
+  /** Like/unlike songs; YouTube songs are saved to the library first. */
+  setLiked: (tracks: Track[], liked: boolean) => Promise<void>;
+  /** Like/unlike an album; `tracks` (YouTube albums) are saved to the library first. */
+  setAlbumLiked: (album: string, artist: string, liked: boolean, tracks?: Track[]) => Promise<void>;
+  /** Make sure songs from outside the synced sources (YouTube) are in the library. */
+  saveTracks: (tracks: Track[]) => Promise<void>;
 }
 
 const Ctx = createContext<AppData | null>(null);
@@ -32,6 +41,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [playlistVersion, setPlaylistVersion] = useState(0);
   const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
+  const [likes, setLikes] = useState<LikesState>({ tracks: [], albums: [] });
   const toastId = useRef(0);
   const lastTotal = useRef<number | null>(null);
 
@@ -82,6 +92,31 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     await Promise.all([poll(), reloadPlaylists().catch(() => {})]);
   }, [poll, reloadPlaylists]);
 
+  const likedIds = useMemo(() => new Set(likes.tracks.map((t) => t.trackId)), [likes]);
+  const likedAlbums = useMemo(() => new Set(likes.albums.map((a) => a.key)), [likes]);
+  const isLiked = useCallback((id: string) => likedIds.has(id), [likedIds]);
+  const isAlbumLiked = useCallback((album: string, artist: string) => likedAlbums.has(LikesStore.albumKey(album, artist)), [likedAlbums]);
+  const saveTracks = useCallback(async (tracks: Track[]) => {
+    if (!backend.saveTracks || !tracks.some((t) => t.providerId === 'youtube')) return;
+    await backend.saveTracks(tracks);
+    setLibraryVersion((v) => v + 1);
+  }, []);
+  const setLiked = useCallback(async (tracks: Track[], liked: boolean) => {
+    try {
+      if (liked) await saveTracks(tracks);
+      setLikes(await backend.setTracksLiked(tracks.map((t) => t.id), liked));
+      setPlaylistVersion((v) => v + 1);
+    } catch (e) { toast(`Couldn't update Liked songs: ${(e as Error).message}`); }
+  }, [saveTracks, toast]);
+  const setAlbumLiked = useCallback(async (album: string, artist: string, liked: boolean, tracks: Track[] = []) => {
+    try {
+      if (liked) await saveTracks(tracks);
+      setLikes(await backend.setAlbumLiked(album, artist, liked));
+      toast(liked ? `Added "${album}" to Liked albums` : `Removed "${album}" from Liked albums`);
+    } catch (e) { toast(`Couldn't update Liked albums: ${(e as Error).message}`); }
+  }, [saveTracks, toast]);
+  useEffect(() => { backend.likes().then(setLikes, () => {}); }, [libraryVersion]);
+
   // The on-device backend refreshes by itself (on launch); follow its changes.
   useEffect(() => backend.subscribe?.(() => { poll(); }), [poll]);
 
@@ -92,7 +127,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [poll, reloadPlaylists]);
 
   return (
-    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, serverError }}>
+    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, serverError,
+      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks }}>
       {children}
     </Ctx.Provider>
   );

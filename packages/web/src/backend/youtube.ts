@@ -1,4 +1,4 @@
-import { YouTubeClient, type YouTubeSearchPage } from '@ump/core';
+import { YouTubeClient, youtubeToTrack, type Track, type YouTubeAlbum, type YouTubeAlbumPage, type YouTubeSearchPage } from '@ump/core';
 import type { YouTubeSource } from './types';
 import type { SecretStore } from './device';
 
@@ -21,7 +21,7 @@ export class YouTubeService implements YouTubeSource {
   private client: YouTubeClient | null = null;
   private loaded: Promise<void>;
   /** query+page → results; YouTube search costs 100 of the 10,000 free daily quota units. */
-  private cache = new Map<string, YouTubeSearchPage>();
+  private cache = new Map<string, unknown>();
 
   constructor(private deps: YouTubeDeps) {
     this.loaded = deps.secrets.get(YOUTUBE_KEY_SECRET).then((k) => { if (k) this.client = this.make(k); }).catch(() => {});
@@ -53,17 +53,31 @@ export class YouTubeService implements YouTubeSource {
     this.cache.clear();
   }
 
-  async search(query: string, pageToken?: string | null): Promise<YouTubeSearchPage> {
+  search(query: string, pageToken?: string | null): Promise<YouTubeSearchPage> {
+    return this.cached('songs', query, pageToken, (c, q) => c.search(q, pageToken));
+  }
+
+  searchAlbums(query: string, pageToken?: string | null): Promise<YouTubeAlbumPage> {
+    return this.cached('albums', query, pageToken, (c, q) => c.searchAlbums(q, pageToken));
+  }
+
+  async albumTracks(album: YouTubeAlbum): Promise<Track[]> {
+    const songs = await this.cached('album', album.playlistId, null, (c) => c.albumSongs(album.playlistId));
+    return songs.map((v, i) => youtubeToTrack(v, { title: album.title, artist: album.artist, trackNo: i + 1 }));
+  }
+
+  /** Every result is cached per kind/query/page for the session (LRU, 30 entries) to save quota. */
+  private async cached<T>(kind: string, query: string, pageToken: string | null | undefined, run: (c: YouTubeClient, q: string) => Promise<T>): Promise<T> {
     await this.loaded;
     if (!this.client) throw new Error('Add your YouTube API key in Settings first');
     const q = query.trim().replace(/\s+/g, ' ');
-    if (!q) return { items: [], nextPageToken: null };
-    const ck = `${q.toLowerCase()}\u0000${pageToken ?? ''}`;
-    const hit = this.cache.get(ck);
+    if (!q) return { items: [], nextPageToken: null } as T;
+    const ck = `${kind}\u0000${q.toLowerCase()}\u0000${pageToken ?? ''}`;
+    const hit = this.cache.get(ck) as T | undefined;
     if (hit) { this.cache.delete(ck); this.cache.set(ck, hit); return hit; }
-    const page = await this.client.search(q, pageToken);
-    this.cache.set(ck, page);
+    const out = await run(this.client, q);
+    this.cache.set(ck, out);
     while (this.cache.size > CACHE_SIZE) this.cache.delete(this.cache.keys().next().value!);
-    return page;
+    return out;
   }
 }

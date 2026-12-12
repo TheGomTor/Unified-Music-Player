@@ -173,7 +173,7 @@ function YouTubeKeyForm() {
   return (
     <form className="card" onSubmit={submit}>
       <h2>YouTube Music</h2>
-      <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Songs play in YouTube's own player on the <a href="#/youtube">YouTube Music</a> page and stop when you leave the app — that's YouTube's rule for apps like this.</p>
+      <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
       <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
       <div className="actions-row">

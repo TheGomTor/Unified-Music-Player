@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -121,6 +121,23 @@ const MIGRATIONS: Record<number, string> = {
     CREATE TABLE track_art (
       track_id     TEXT PRIMARY KEY,
       artwork_hash TEXT NOT NULL
+    );
+  `,
+  // "Liked" songs and albums from every source. Songs keep a snapshot so they still show while
+  // their source is offline; albums are keyed like browse albums (core albumKey).
+  5: `
+    CREATE TABLE liked_tracks (
+      track_id TEXT PRIMARY KEY,
+      title    TEXT NOT NULL,
+      artist   TEXT NOT NULL,
+      album    TEXT NOT NULL,
+      liked_at TEXT NOT NULL
+    );
+    CREATE TABLE liked_albums (
+      key      TEXT PRIMARY KEY,
+      album    TEXT NOT NULL,
+      artist   TEXT NOT NULL,
+      liked_at TEXT NOT NULL
     );
   `,
 };
