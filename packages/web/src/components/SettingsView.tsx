@@ -19,6 +19,8 @@ export function SettingsView() {
         <button className="btn" onClick={startRefresh} disabled={refresh?.running}>{refresh?.running ? 'Refreshing…' : '⟳ Rescan all sources'}</button>
       </div>
 
+      {backend.youtube && <YouTubeKeyForm />}
+
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
         <div className="card">
           <h2>Subsonic / Navidrome</h2>
@@ -82,6 +84,45 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
       <div className="actions-row">
         <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
         {current && <button className="btn danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
+      </div>
+    </form>
+  );
+}
+
+function YouTubeKeyForm() {
+  const { toast } = useAppData();
+  const yt = backend.youtube!;
+  const [hasKey, setHasKey] = useState<boolean | null>(null);
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  useEffect(() => { yt.hasKey().then(setHasKey); }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setResult(null);
+    try {
+      const r = await yt.saveKey(key);
+      setResult(r);
+      if (r.ok) { setKey(''); setHasKey(true); }
+    } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm('Remove the YouTube API key from this phone?')) return;
+    await yt.removeKey();
+    setHasKey(false); setResult(null);
+    toast('YouTube API key removed');
+  };
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h2>YouTube Music</h2>
+      <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Songs play in YouTube's own player on the <a href="#/youtube">YouTube Music</a> page and stop when you leave the app — that's YouTube's rule for apps like this.</p>
+      <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      <div className="actions-row">
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
+        {hasKey && <button className="btn danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
       </div>
     </form>
   );

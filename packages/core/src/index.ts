@@ -7,3 +7,4 @@ export * from './demo';
 export * from './subsonic';
 export * from './catalog';
 export * from './playlist-store';
+export * from './youtube';

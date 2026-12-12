@@ -1,6 +1,17 @@
+import type { YouTubeSearchPage } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { TrackPage, LibraryStats, SourceFilter };
+export type { TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage };
+
+/** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
+export interface YouTubeSource {
+  hasKey(): Promise<boolean>;
+  /** Test the key with a 1-unit API call and save it to secure storage only if it works. */
+  saveKey(apiKey: string): Promise<{ ok: boolean; message: string }>;
+  removeKey(): Promise<void>;
+  /** Results are cached per query/page for the session to save quota. */
+  search(query: string, pageToken?: string | null): Promise<YouTubeSearchPage>;
+}
 
 export interface RefreshResult { providerId: string; added: number; updated: number; removed: number; total: number; errors: string[]; durationMs: number }
 export interface RefreshStatus { running: boolean; providerId: string | null; progress: { phase: string; processed: number; total: number } | null; lastResults: Record<string, RefreshResult> }
@@ -40,4 +51,6 @@ export interface Backend {
     saveSubsonic(input: SubsonicSettingsInput): Promise<{ ok: boolean; message: string }>;
     removeSubsonic(): Promise<void>;
   };
+  /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
+  youtube?: YouTubeSource;
 }

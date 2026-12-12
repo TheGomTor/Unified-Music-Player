@@ -187,6 +187,20 @@ input[type=range].volume { width: 110px; height: 4px; border-radius: 4px; backgr
 .strong { font-weight: 600; }
 .notice.ok { background: #12301f; color: #86efac; }
 
+/* ---------- YouTube Music ---------- */
+.yt-stage { display: none; position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 12px; }
+.yt-stage.on { display: block; }
+.yt-frame { position: relative; width: 100%; max-width: 720px; aspect-ratio: 16 / 9; background: #000; border-radius: var(--radius); overflow: hidden; }
+.yt-frame > div, .yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.yt-now { max-width: 720px; padding-top: 8px; }
+.yt-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.yt-row { width: 100%; display: grid; grid-template-columns: 96px 1fr auto; gap: 12px; align-items: center; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.yt-row .title-stack { min-width: 0; }
+.yt-dur { font-variant-numeric: tabular-nums; }
+.yt-row:hover { background: var(--panel-2); }
+.yt-row.on .t-title { color: var(--accent-2); }
+.yt-row img, .yt-thumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--panel-2); display: block; }
+
 /* ---------- Android app: respect status/navigation bars ---------- */
 .app { padding-top: env(safe-area-inset-top); }
 .nowbar { padding-bottom: env(safe-area-inset-bottom); }

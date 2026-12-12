@@ -211,3 +211,57 @@ describe('DeviceBackend change notifications', () => {
     expect(seen.length).toBeLessThan(10); // unsubscribed
   });
 });
+
+describe('DeviceBackend YouTube Music search', () => {
+  function fakeYouTube(validKey = 'GOODKEY') {
+    const calls: { url: URL; headers: Record<string, string> }[] = [];
+    const fetchImpl = (async (input: string, init?: RequestInit) => {
+      const url = new URL(input);
+      calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> });
+      const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+      if (url.searchParams.get('key') !== validKey) return json(400, { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', errors: [{ reason: 'badRequest' }] } });
+      if (url.pathname.endsWith('/search')) {
+        const q = url.searchParams.get('q')!;
+        return json(200, { nextPageToken: url.searchParams.get('pageToken') ? undefined : 'P2', items: [{ id: { videoId: `v-${q}` }, snippet: { title: `${q} song`, channelTitle: 'Artist - Topic' } }] });
+      }
+      return json(200, { items: (url.searchParams.get('id') ?? '').split(',').filter(Boolean).map((id) => ({ id, contentDetails: { duration: 'PT2M' } })) });
+    }) as unknown as typeof fetch;
+    return { fetchImpl, calls };
+  }
+
+  it('tests the key before saving it to secure storage, then searches with caching', async () => {
+    const { fetchImpl, calls } = fakeYouTube();
+    const { deps, state } = makeDeps({ fetch: fetchImpl, youtubeHeaders: { 'X-Android-Package': 'io.example' } });
+    const b = new DeviceBackend(deps);
+    expect(await b.youtube.hasKey()).toBe(false);
+    await expect(b.youtube.search('x')).rejects.toThrow(/Settings/);
+
+    expect(await b.youtube.saveKey('  ')).toMatchObject({ ok: false });
+    expect(await b.youtube.saveKey('BAD KEY')).toMatchObject({ ok: false, message: expect.stringMatching(/no spaces/) });
+    expect(await b.youtube.saveKey('WRONG')).toMatchObject({ ok: false, message: expect.stringMatching(/rejected the API key/) });
+    expect(state.secrets.size).toBe(0);
+
+    expect(await b.youtube.saveKey(' GOODKEY ')).toMatchObject({ ok: true });
+    expect(state.secrets.get('youtube.apiKey')).toBe('GOODKEY');
+    expect(JSON.stringify((deps.kv as MemoryKV).data)).not.toContain('GOODKEY'); // never in IndexedDB
+
+    const before = calls.length;
+    const p1 = await b.youtube.search('Daft  Punk');
+    expect(p1.items[0]).toMatchObject({ videoId: 'v-Daft Punk', artist: 'Artist', durationSec: 120 });
+    expect(p1.nextPageToken).toBe('P2');
+    expect(calls.length).toBe(before + 2);
+    await b.youtube.search(' daft punk '); // same query: served from cache, no quota spent
+    expect(calls.length).toBe(before + 2);
+    expect((await b.youtube.search('Daft Punk', 'P2')).nextPageToken).toBeNull();
+    expect(calls.length).toBe(before + 4);
+    expect(calls.every((c) => c.headers['X-Android-Package'] === 'io.example')).toBe(true);
+
+    // The key survives an app restart.
+    const b2 = new DeviceBackend(deps);
+    expect(await b2.youtube.hasKey()).toBe(true);
+
+    await b2.youtube.removeKey();
+    expect(state.secrets.has('youtube.apiKey')).toBe(false);
+    expect(await b2.youtube.hasKey()).toBe(false);
+  });
+});
