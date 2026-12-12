@@ -16,9 +16,7 @@ import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.provider.MediaStore;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.IntentSenderRequest;
-import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.activity.result.ActivityResult;
 import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -26,6 +24,7 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -63,21 +62,6 @@ public class MediaLibraryPlugin extends Plugin {
     static final String ALIAS_LEGACY = "audioLegacy";
     static final String ALIAS_WRITE_LEGACY = "writeLegacy";
 
-    /** Shows Android's "Allow Unified Player to modify this audio file?" prompt (Android 10+). */
-    private ActivityResultLauncher<IntentSenderRequest> writeConsent;
-    private PluginCall pendingWrite;
-
-    @Override
-    public void load() {
-        // Must be registered while the activity is being created, which is when plugins load.
-        writeConsent = getActivity().registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), result -> {
-            PluginCall call = pendingWrite;
-            pendingWrite = null;
-            if (call == null) return;
-            if (result.getResultCode() == Activity.RESULT_OK) startWrite(call);
-            else call.reject("You didn't allow the app to change this file", "PERMISSION_DENIED");
-        });
-    }
 
     private String alias() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? ALIAS_MODERN : ALIAS_LEGACY;
@@ -193,13 +177,17 @@ public class MediaLibraryPlugin extends Plugin {
         else call.reject("You didn't allow the app to change music files", "PERMISSION_DENIED");
     }
 
+    /** Show Android's "Allow Unified Player to modify this audio file?" prompt (Android 10+). */
     private void askConsent(PluginCall call, IntentSender sender) {
-        if (pendingWrite != null) {
-            call.reject("Another edit is waiting for your permission", "BUSY");
-            return;
-        }
-        pendingWrite = call;
-        getActivity().runOnUiThread(() -> writeConsent.launch(new IntentSenderRequest.Builder(sender).build()));
+        Intent intent = new Intent(getContext(), WriteConsentActivity.class).putExtra(WriteConsentActivity.EXTRA_SENDER, sender);
+        startActivityForResult(call, intent, "onWriteConsent");
+    }
+
+    @ActivityCallback
+    private void onWriteConsent(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() == Activity.RESULT_OK) startWrite(call);
+        else call.reject("You didn't allow the app to change this file", "PERMISSION_DENIED");
     }
 
     private void startWrite(PluginCall call) {

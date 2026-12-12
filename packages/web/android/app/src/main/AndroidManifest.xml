@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
+        android:name=".App"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -24,6 +25,19 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Shows Android's per-file "allow modifying" prompt when editing song info. -->
+        <activity
+            android:name=".WriteConsentActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Crash details screen; runs in its own process so it works even if the app's process is broken. -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
