@@ -1,5 +1,5 @@
 import type { Track, Playlist, PlaylistSummary, ProviderInfo } from '@ump/core';
-import type { Backend, LibraryStats, RefreshStatus, TrackPage, TracksQuery } from './types';
+import type { Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -35,6 +35,11 @@ export class HttpBackend implements Backend {
   setPlaylistEntries(id: number, trackIds: string[]) { return req<Playlist>('PUT', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   appendToPlaylist(id: number, trackIds: string[]) { return req<Playlist>('POST', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   deletePlaylist(id: number) { return req<void>('DELETE', `${this.base}/api/playlists/${id}`); }
+  removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
+  removedTracks() { return req<{ tracks: RemovedTrack[] }>('GET', `${this.base}/api/library/removed`); }
+  restoreTracks(trackIds: string[] | 'all') {
+    return req<{ restored: number }>('POST', `${this.base}/api/library/restore`, trackIds === 'all' ? { all: true } : { trackIds });
+  }
   streamUrl(t: Track) { return `${this.base}/api/tracks/${encodeURIComponent(t.id)}/stream`; }
   artworkUrl(t: Track, size = 300) { return t.hasArtwork ? `${this.base}/api/tracks/${encodeURIComponent(t.id)}/artwork?size=${size}` : null; }
 }

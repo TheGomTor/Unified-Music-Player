@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -84,6 +84,19 @@ const MIGRATIONS: Record<number, string> = {
     );
 
     CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
+  // Songs the user removed from the library. Kept apart from `tracks` so syncs and rescans,
+  // which rewrite and prune `tracks`, can never bring them back; only a restore deletes the row.
+  2: `
+    CREATE TABLE removed_tracks (
+      id          TEXT PRIMARY KEY,
+      provider_id TEXT NOT NULL,
+      kind        TEXT NOT NULL,
+      title       TEXT NOT NULL,
+      artist      TEXT NOT NULL,
+      album       TEXT NOT NULL,
+      removed_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    );
   `,
 };
 

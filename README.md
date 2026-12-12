@@ -9,6 +9,8 @@ Play your **local music files** and **streaming sources** from a single library,
 - Streaming via **Subsonic/Navidrome** (and a built-in **demo stream** that needs no setup)
 - One queue mixing both: shuffle, repeat (off/all/one), seek, volume, near-gapless preloaded transitions
 - Playlists that mix local and streaming tracks, with drag-and-drop ordering
+- Remove songs you don't want (⋯ › Remove from library): rescans and syncs won't bring them back until you restore
+  them from Library › Removed
 - A persistent now-playing bar with source badges, keyboard shortcuts and OS media keys
 
 ```bash

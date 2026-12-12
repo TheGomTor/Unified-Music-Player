@@ -74,6 +74,20 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
 
   app.get('/api/library/status', async () => service.status);
 
+  // Removing songs: hidden from the library and taken out of every playlist; syncs and rescans
+  // don't bring them back. Only an explicit restore does.
+  app.post('/api/library/remove', async (req) => {
+    const ids = idsBody(req.body);
+    const removed = library.removeTracks(ids);
+    const playlistEntries = playlists.removeTracks(removed);
+    return { removed: removed.length, playlistEntries };
+  });
+  app.get('/api/library/removed', async () => ({ tracks: library.listRemoved() }));
+  app.post('/api/library/restore', async (req) => {
+    const all = (req.body as { all?: unknown } | undefined)?.all === true;
+    return { restored: library.restoreTracks(all ? null : idsBody(req.body)) };
+  });
+
   // ---------- tracks ----------
   app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; limit?: string; offset?: string } }>(
     '/api/tracks', async (req) => {

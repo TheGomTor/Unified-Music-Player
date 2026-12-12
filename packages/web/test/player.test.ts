@@ -192,6 +192,17 @@ describe('PlayerController', () => {
     expect(player.getSnapshot().current).toBeNull();
   });
 
+  it('removeTracks drops every queue entry of removed songs and keeps playing', async () => {
+    player.playTracks([tr('L1'), tr('S2'), tr('L1'), tr('S4')]);
+    await flush();
+    player.removeTracks(['local:L1', 'mock:nope']);
+    await flush();
+    const s = player.getSnapshot();
+    expect(s.queue.items.map((i) => i.track.id)).toEqual(['mock:S2', 'mock:S4']);
+    expect(s.current!.id).toBe('mock:S2');
+    expect(s.engine.status).toBe('playing');
+  });
+
   it('shuffle keeps the current track and re-arms preload', async () => {
     player.playTracks(Array.from({ length: 8 }, (_, i) => tr(`L${i}`)), 2);
     player.toggleShuffle();

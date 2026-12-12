@@ -57,7 +57,8 @@ a { color: inherit; text-decoration: none; }
 .eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .actions-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; padding: 3px; }
+.seg { display: inline-flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: 99px; padding: 3px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg button { white-space: nowrap; flex-shrink: 0; }
 .seg button { border: 0; background: none; padding: 6px 14px; border-radius: 99px; color: var(--muted); font-weight: 600; }
 .seg button.on { background: var(--text); color: var(--bg); }
 .seg button.on .count { background: rgba(0,0,0,.12); color: inherit; }
@@ -186,6 +187,14 @@ input[type=range].volume { width: 110px; height: 4px; border-radius: 4px; backgr
 .source-line .dot { margin-top: 2px; }
 .strong { font-weight: 600; }
 .notice.ok { background: #12301f; color: #86efac; }
+
+/* ---------- removed songs ---------- */
+.menu-pop button.danger { color: var(--danger); }
+.removed { display: flex; flex-direction: column; gap: 10px; }
+.removed p { margin: 0; max-width: 640px; }
+.removed-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.removed-list li { display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+.removed-list .title-stack { min-width: 0; }
 
 /* ---------- YouTube Music ---------- */
 .yt-stage { display: none; position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 12px; }

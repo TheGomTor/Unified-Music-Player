@@ -59,9 +59,24 @@ export function toPublicTrack(e: CatalogEntry): Track {
   return t;
 }
 
+/** A song the user removed from the library. Syncs don't bring it back until it's restored. */
+export interface RemovedTrack {
+  id: string;
+  providerId: string;
+  kind: SourceKind;
+  title: string;
+  artist: string;
+  album: string;
+  removedAt: string;
+  /** Still offered by its source, so restoring puts it back in the library. */
+  available: boolean;
+}
+
 export class CatalogStore {
   private byId = new Map<string, Indexed>();
   private sorted: Indexed[] | null = null;
+  /** Ids the user removed: kept in the store (syncs keep updating them) but invisible to every read. */
+  private hidden = new Set<string>();
 
   constructor(entries: CatalogEntry[] = []) {
     for (const e of entries) this.put(e);
@@ -96,7 +111,13 @@ export class CatalogStore {
     return { added, updated, removed, total: incoming.size };
   }
 
-  get(id: string): CatalogEntry | null { return this.byId.get(id)?.entry ?? null; }
+  /** Replace the set of removed (hidden) ids. */
+  setHidden(ids: Iterable<string>) { this.hidden = new Set(ids); this.sorted = null; }
+
+  /** Entry regardless of whether it was removed (for the removed-songs list). */
+  getIncludingHidden(id: string): CatalogEntry | null { return this.byId.get(id)?.entry ?? null; }
+
+  get(id: string): CatalogEntry | null { return this.hidden.has(id) ? null : (this.byId.get(id)?.entry ?? null); }
 
   getMany(ids: string[]): Map<string, Track> {
     const out = new Map<string, Track>();
@@ -107,6 +128,7 @@ export class CatalogStore {
   stats(): LibraryStats {
     const s: LibraryStats = { total: 0, local: 0, streaming: 0, byProvider: {} };
     for (const { entry } of this.byId.values()) {
+      if (this.hidden.has(entry.id)) continue;
       s.total++;
       s[entry.kind as SourceKind]++;
       s.byProvider[entry.providerId] = (s.byProvider[entry.providerId] ?? 0) + 1;
@@ -120,7 +142,7 @@ export class CatalogStore {
     const terms = qy.q ? searchTerms(qy.q) : [];
     if (qy.q && qy.q.trim() && terms.length === 0) return { tracks: [], total: 0, limit, offset };
 
-    if (!this.sorted) this.sorted = [...this.byId.values()].sort((a, b) => compareTracks(a.entry, b.entry));
+    if (!this.sorted) this.sorted = [...this.byId.values()].filter((ix) => !this.hidden.has(ix.entry.id)).sort((a, b) => compareTracks(a.entry, b.entry));
     const artist = qy.artist ? normalizeText(qy.artist) : null;
     const album = qy.album ? normalizeText(qy.album) : null;
     const filtered = this.sorted.filter(({ entry: e }) =>

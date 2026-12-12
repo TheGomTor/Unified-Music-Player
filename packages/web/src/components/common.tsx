@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Track } from '@ump/core';
 import { backend } from '../backend';
 
-const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic' };
+export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic' };
 
 export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'kind' | 'providerId'>; compact?: boolean }) {
   const label = PROVIDER_LABEL[track.providerId] ?? track.providerId;

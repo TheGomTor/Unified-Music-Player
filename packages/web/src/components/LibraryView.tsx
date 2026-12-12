@@ -6,6 +6,7 @@ import { usePlayer } from '../player/PlayerContext';
 import { useDebounced } from './common';
 import { TrackTable } from './TrackTable';
 import { TrackActions } from './TrackActions';
+import { RemovedList } from './RemovedList';
 
 const PAGE = 200;
 
@@ -13,6 +14,9 @@ export function LibraryView() {
   const player = usePlayer();
   const { stats, libraryVersion, refresh, providers } = useAppData();
   const [source, setSource] = useState<SourceFilter>(() => (localStorage.getItem('ump.source') as SourceFilter) || 'all');
+  const [showRemoved, setShowRemoved] = useState(false);
+  const [removedCount, setRemovedCount] = useState(0);
+  useEffect(() => { backend.removedTracks().then((r) => setRemovedCount(r.tracks.length)).catch(() => {}); }, [libraryVersion]);
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 200);
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -58,29 +62,38 @@ export function LibraryView() {
         <div className="toolbar">
           <div className="seg" role="tablist" aria-label="Source filter">
             {(['all', 'local', 'streaming'] as SourceFilter[]).map((s) => (
-              <button key={s} role="tab" aria-selected={source === s} className={source === s ? 'on' : ''} onClick={() => setSource(s)}>
+              <button key={s} role="tab" aria-selected={!showRemoved && source === s} className={!showRemoved && source === s ? 'on' : ''} onClick={() => { setSource(s); setShowRemoved(false); }}>
                 {s === 'all' ? 'All' : s === 'local' ? '💾 Local' : '☁ Streaming'}
                 {counts[s] != null && <span className="count">{counts[s]}</span>}
               </button>
             ))}
+            {(removedCount > 0 || showRemoved) && (
+              <button role="tab" aria-selected={showRemoved} className={showRemoved ? 'on' : ''} onClick={() => setShowRemoved(true)} title="Songs you removed from the library">
+                🗑 Removed<span className="count">{removedCount}</span>
+              </button>
+            )}
           </div>
-          <input ref={searchRef} className="search" type="search" placeholder="Search title, artist, album…  ( / )" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search library" />
+ {!showRemoved && <input ref={searchRef} className="search" type="search" placeholder="Search title, artist, album…  ( / )" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search library" />}
         </div>
+        {showRemoved ? <RemovedList onChanged={(n) => setRemovedCount(n)} /> : <>
         <div className="actions-row">
           <button className="btn primary" disabled={!tracks.length} onClick={() => player.playTracks(tracks, 0)}>▶ Play {q ? 'results' : 'all'}</button>
           <button className="btn" disabled={!tracks.length} onClick={() => { player.setShuffle(true); player.playTracks(tracks, Math.floor(Math.random() * tracks.length)); }}>🔀 Shuffle</button>
-          <TrackActions tracks={tracks} label="Add all…" />
+          <TrackActions tracks={tracks} label="Add all…" allowRemove={false} />
           <span className="muted">{loading ? 'Loading…' : `${total} track${total === 1 ? '' : 's'}`}{refresh?.running ? ' · scanning…' : ''}</span>
         </div>
         {offline.length > 0 && <div className="notice">Unavailable: {offline.map((p) => `${p.displayName} (${p.status ?? 'offline'})`).join('; ')}</div>}
         {error && <div className="notice error">{error}</div>}
+        </>}
       </header>
+      {!showRemoved && <>
       <TrackTable
         rows={tracks.map((t) => ({ key: t.id, track: t }))}
         onPlay={(i) => player.playTracks(tracks, i)}
         empty={q ? `No matches for "${q}".` : source === 'local' ? (backend.kind === 'device' ? 'No songs found on this phone. Allow music access, then tap "Rescan".' : 'No local tracks. Set MUSIC_DIR and click "Rescan".') : 'Library is empty — click "Rescan".'}
       />
       {tracks.length < total && <div className="more"><button className="btn" onClick={loadMore} disabled={loading}>Load more ({total - tracks.length} remaining)</button></div>}
+      </>}
     </section>
   );
 }

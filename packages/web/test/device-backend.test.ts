@@ -212,6 +212,47 @@ describe('DeviceBackend change notifications', () => {
   });
 });
 
+describe('DeviceBackend removed songs', () => {
+  it('hides removed songs, drops them from playlists, survives rescans and restarts until restored', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const demo = `mock:${DEMO_CATALOG[0].sourceId}`, demo2 = `mock:${DEMO_CATALOG[1].sourceId}`;
+    const total = (await b.providers()).stats.total;
+    const pl = await b.createPlaylist('Mix', [demo, 'local:1', demo, demo2]);
+    let changes = 0;
+    b.subscribe(() => changes++);
+
+    expect(await b.removeTracks([demo, 'local:1', 'local:1', 'mock:nope'])).toEqual({ removed: 2, playlistEntries: 3 });
+    expect(changes).toBeGreaterThan(0);
+    expect((await b.providers()).stats).toMatchObject({ total: total - 2, local: 1 });
+    expect((await b.tracks({ limit: 1000 })).tracks.map((t) => t.id)).not.toContain(demo);
+    expect((await b.playlist(pl.id)).entries.map((e) => e.trackId)).toEqual([demo2]);
+    expect(b.streamUrl({ id: demo, providerId: 'mock', sourceId: DEMO_CATALOG[0].sourceId } as never)).toMatch(/^about:invalid/);
+
+    // A rescan (phone still has song 1) and an app restart don't bring them back.
+    await b.refreshAll();
+    const b2 = new DeviceBackend(deps);
+    await b2.refreshAll();
+    expect((await b2.tracks({ limit: 1000 })).tracks.map((t) => t.id)).not.toContain('local:1');
+    const removed = (await b2.removedTracks()).tracks;
+    expect(removed.map((t) => t.id).sort()).toEqual([demo, 'local:1'].sort());
+    expect(removed.every((t) => t.available)).toBe(true);
+
+    // A removed phone song deleted from the phone stays listed, marked unavailable.
+    state.rows = state.rows.filter((r) => r.id !== '1');
+    await b2.refreshAll();
+    expect((await b2.removedTracks()).tracks.find((t) => t.id === 'local:1')).toMatchObject({ available: false, title: 'Song 1' });
+
+    expect(await b2.restoreTracks([demo, 'mock:nope'])).toEqual({ restored: 1 });
+    expect((await b2.tracks({ limit: 1000 })).tracks.map((t) => t.id)).toContain(demo);
+    expect((await b2.playlist(pl.id)).entries).toHaveLength(1); // playlists aren't refilled
+    expect(await b2.restoreTracks('all')).toEqual({ restored: 1 });
+    expect((await b2.removedTracks()).tracks).toEqual([]);
+    expect((await new DeviceBackend(deps).removedTracks()).tracks).toEqual([]);
+  });
+});
+
 describe('DeviceBackend YouTube Music search', () => {
   function fakeYouTube(validKey = 'GOODKEY') {
     const calls: { url: URL; headers: Record<string, string> }[] = [];

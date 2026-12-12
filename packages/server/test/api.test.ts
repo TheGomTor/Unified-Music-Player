@@ -190,6 +190,68 @@ describe('playlist API (mixed sources)', () => {
   });
 });
 
+describe('removing songs from the library', () => {
+  let a: FastifyInstance;
+  const call = async (method: string, url: string, payload?: object) => {
+    const r = await a.inject({ method: method as any, url, payload });
+    return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+  beforeAll(async () => {
+    const config = loadConfig({ MUSIC_DIR: fixtureLibrary(), DB_PATH: ':memory:', WEB_DIST: '' });
+    const db = openDatabase(':memory:');
+    const lib = new LibraryRepository(db);
+    const providers = new ProviderRegistry().register(new LocalFileProvider(config.musicDir, lib)).register(new MockStreamingProvider());
+    a = await buildApp(config, createContext(config, db, { providers }));
+    await call('POST', '/api/library/refresh');
+  });
+  afterAll(() => a.close());
+
+  it('hides removed songs everywhere, deletes them from playlists, and keeps them out across rescans until restored', async () => {
+    const before = (await call('GET', '/api/providers')).body.stats;
+    const local = (await call('GET', '/api/tracks?source=local')).body.tracks.map((t: any) => t.id);
+    const stream = (await call('GET', '/api/tracks?source=streaming')).body.tracks.map((t: any) => t.id);
+    const [gone, gone2] = [stream[0], local[0]];
+    const pl = (await call('POST', '/api/playlists', { name: 'Mix', trackIds: [stream[1], gone, local[1], gone, gone2, stream[2]] })).body;
+
+    const r = await call('POST', '/api/library/remove', { trackIds: [gone, gone2, gone2, 'mock:nope'] });
+    expect(r).toEqual({ status: 200, body: { removed: 2, playlistEntries: 3 } });
+
+    const ids = async () => (await call('GET', '/api/tracks?limit=1000')).body.tracks.map((t: any) => t.id);
+    expect(await ids()).not.toContain(gone);
+    expect(await ids()).not.toContain(gone2);
+    expect((await call('GET', '/api/providers')).body.stats).toMatchObject({ total: before.total - 2, local: before.local - 1, streaming: before.streaming - 1 });
+    expect((await call('GET', `/api/tracks/${enc(gone)}`)).status).toBe(404);
+    expect((await a.inject({ method: 'GET', url: `/api/tracks/${enc(gone)}/stream` })).statusCode).toBe(404);
+    const title = (await call('GET', '/api/library/removed')).body.tracks.find((t: any) => t.id === gone).title;
+    expect((await call('GET', `/api/tracks?q=${enc(title)}`)).body.tracks.map((t: any) => t.id)).not.toContain(gone);
+
+    // Playlist: removed entries gone, the rest kept in order with contiguous positions.
+    const after = (await call('GET', `/api/playlists/${pl.id}`)).body;
+    expect(after.entries.map((e: any) => [e.position, e.trackId])).toEqual([[0, stream[1]], [1, local[1]], [2, stream[2]]]);
+
+    // Removing again is a no-op; a full rescan/sync doesn't bring them back.
+    expect((await call('POST', '/api/library/remove', { trackIds: [gone] })).body.removed).toBe(0);
+    await call('POST', '/api/library/refresh');
+    expect(await ids()).not.toContain(gone);
+
+    const removed = (await call('GET', '/api/library/removed')).body.tracks;
+    expect(removed.map((t: any) => t.id).sort()).toEqual([gone, gone2].sort());
+    expect(removed[0]).toMatchObject({ available: true, removedAt: expect.any(String), title: expect.any(String), artist: expect.any(String) });
+
+    expect((await call('POST', '/api/library/restore', { trackIds: [gone] })).body).toEqual({ restored: 1 });
+    expect(await ids()).toContain(gone);
+    expect((await call('GET', `/api/playlists/${pl.id}`)).body.entries).toHaveLength(3); // not refilled
+    expect((await call('POST', '/api/library/restore', { all: true })).body).toEqual({ restored: 1 });
+    expect((await call('GET', '/api/library/removed')).body.tracks).toEqual([]);
+    expect((await call('GET', '/api/providers')).body.stats.total).toBe(before.total);
+  });
+
+  it('validates input', async () => {
+    expect((await call('POST', '/api/library/remove', { trackIds: 'x' })).status).toBe(400);
+    expect((await call('POST', '/api/library/restore', { trackIds: [1] })).status).toBe(400);
+  });
+});
+
 describe('refresh service', () => {
   it('coalesces concurrent refreshes of the same provider', async () => {
     const [a, b] = await Promise.all([ctx.service.refresh('local'), ctx.service.refresh('local')]);
