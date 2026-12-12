@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SpotifyClient, SpotifyError, spotifyToTrack, spotifyAuthorizeUrl, spotifyTokenRequest, pickImage, isSpotifyTrack, spotifyTrackUri } from '../src/spotify';
+import { SpotifyClient, SpotifyError, spotifyToTrack, spotifyAuthorizeUrl, spotifyTokenRequest, pickImage, isSpotifyTrack, spotifyTrackUri, missingSpotifyScopes, SPOTIFY_SCOPES, SPOTIFY_REAUTH_MESSAGE } from '../src/spotify';
 
 const album = { id: 'al1', name: 'Album', artists: [{ name: 'Band' }], images: [{ url: 'big', width: 640 }, { url: 'mid', width: 300 }, { url: 'small', width: 64 }], release_date: '2001-05-02', total_tracks: 2 };
 const sp = (id: string, extra: object = {}) => ({ id, name: `Song ${id}`, artists: [{ name: 'Band' }, { name: 'Guest' }], album, duration_ms: 201_400, track_number: 3, disc_number: 1, ...extra });
@@ -67,14 +67,26 @@ describe('spotify', () => {
     await expect(none.searchSongs('x')).rejects.toBeInstanceOf(SpotifyError);
   });
 
+  it('spots sign-ins that lack a permission', async () => {
+    expect(missingSpotifyScopes(null)).toEqual([]);
+    expect(missingSpotifyScopes(SPOTIFY_SCOPES.join(' '))).toEqual([]);
+    expect(missingSpotifyScopes('user-library-read playlist-read-private playlist-read-collaborative')).toEqual(['user-read-private']);
+    const { f } = fake({ '/search': () => ({ error: { status: 403, message: 'Insufficient client scope' } }) }, 403);
+    const seen: SpotifyError[] = [];
+    const c = new SpotifyClient({ token: async () => 'tok', onError: (e) => void seen.push(e) }, f);
+    await expect(c.searchSongs('x')).rejects.toMatchObject({ needsSignIn: true, message: SPOTIFY_REAUTH_MESSAGE });
+    expect(seen).toHaveLength(1);
+  });
+
   it('builds the PKCE sign-in URL and exchanges tokens', async () => {
     const u = new URL(spotifyAuthorizeUrl({ clientId: 'cid', redirectUri: 'unifiedplayer://spotify-callback', challenge: 'ch', state: 'st' }));
     expect(u.host).toBe('accounts.spotify.com');
     expect(Object.fromEntries(u.searchParams)).toMatchObject({ client_id: 'cid', response_type: 'code', code_challenge_method: 'S256', code_challenge: 'ch', state: 'st' });
     expect(u.searchParams.get('scope')).toContain('user-library-read');
+    expect(u.searchParams.get('scope')).toContain('user-read-private'); // needed by market=from_token
     let body = '';
     const ok = (async (_: string, init?: RequestInit) => { body = String(init?.body); return new Response(JSON.stringify({ access_token: 'A', refresh_token: 'R', expires_in: 3600 })); }) as unknown as typeof fetch;
-    expect(await spotifyTokenRequest({ grant_type: 'authorization_code', code: 'c' }, 1000, ok)).toEqual({ accessToken: 'A', refreshToken: 'R', expiresAt: 3_601_000 });
+    expect(await spotifyTokenRequest({ grant_type: 'authorization_code', code: 'c' }, 1000, ok)).toEqual({ accessToken: 'A', refreshToken: 'R', expiresAt: 3_601_000, scope: null });
     expect(body).toContain('grant_type=authorization_code');
     const bad = (async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })) as unknown as typeof fetch;
     await expect(spotifyTokenRequest({}, 0, bad)).rejects.toThrow(/expired/);

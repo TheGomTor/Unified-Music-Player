@@ -115,11 +115,12 @@ describe('Spotify songs in the player', () => {
 });
 
 describe('SpotifyService: sign-in and library import', () => {
+  let grantedScope: string | undefined;
   const api = (routes: Record<string, unknown>) => (async (input: string, init?: RequestInit) => {
     const u = new URL(input);
     if (u.host === 'accounts.spotify.com') {
       const body = new URLSearchParams(String(init?.body));
-      return new Response(JSON.stringify({ access_token: `AT-${body.get('grant_type')}`, refresh_token: 'RT', expires_in: 3600 }));
+      return new Response(JSON.stringify({ access_token: `AT-${body.get('grant_type')}`, refresh_token: 'RT', expires_in: 3600, scope: grantedScope }));
     }
     const key = Object.keys(routes).find((k) => u.pathname === `/v1${k}`);
     return key ? new Response(JSON.stringify(routes[key])) : new Response('{"error":{"message":"nope"}}', { status: 404 });
@@ -128,6 +129,7 @@ describe('SpotifyService: sign-in and library import', () => {
   const song = (id: string) => ({ id, name: `Song ${id}`, artists: [{ name: 'Band' }], album, duration_ms: 1000 });
 
   function setup() {
+    grantedScope = undefined;
     const secrets = new Map<string, string>();
     const store = new Map<string, string>();
     const deps: DeviceDeps = {
@@ -162,6 +164,25 @@ describe('SpotifyService: sign-in and library import', () => {
     await b.spotify.signIn();
     await b.spotify.completeSignIn('unifiedplayer://spotify-callback?code=C&state=forged');
     expect((await b.spotify.status()).sync.error).toMatch(/didn't match/);
+  });
+
+  it('asks for a new sign-in when the saved one lacks a permission this version needs', async () => {
+    const { b, secrets } = setup();
+    await b.spotify.setClientId('0123456789abcdef0123456789abcdef');
+    secrets.set('spotify.refreshToken', 'OLD'); // signed in with an older version
+    (b.spotify as unknown as { signedIn: boolean }).signedIn = true;
+    grantedScope = 'user-library-read playlist-read-private playlist-read-collaborative';
+    await expect(b.spotify.searchSongs('x')).rejects.toThrow(/new sign-in/);
+    const st = await b.spotify.status();
+    expect(st.signedIn).toBe(false);
+    expect(st.sync.error).toMatch(/Sign in to Spotify/);
+    expect(secrets.has('spotify.refreshToken')).toBe(false);
+    // Signing in again with every permission works.
+    grantedScope = undefined;
+    await b.spotify.signIn();
+    const state = new URL(native.log.filter((l) => l.startsWith('auth ')).at(-1)!.slice(5)).searchParams.get('state');
+    await b.spotify.completeSignIn(`unifiedplayer://spotify-callback?code=C&state=${state}`);
+    expect(await b.spotify.status()).toMatchObject({ signedIn: true, sync: { error: null } });
   });
 
   it('imports Liked Songs as likes and playlists as app playlists, once', async () => {
