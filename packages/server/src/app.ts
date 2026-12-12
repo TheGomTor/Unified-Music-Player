@@ -14,6 +14,8 @@ import { MockStreamingProvider } from './providers/mock';
 import { SubsonicProvider } from './providers/subsonic';
 import { ProviderError } from './providers/types';
 import { cleanTags } from './library/tags';
+import { ArtService } from './library/art';
+import type { CoverArtClientOptions } from '@ump/core';
 import { sendStream } from './routes/stream';
 
 export interface AppContext {
@@ -22,10 +24,15 @@ export interface AppContext {
   playlists: PlaylistRepository;
   providers: ProviderRegistry;
   service: LibraryService;
+  art: ArtService;
 }
 
 /** Wire providers from config. Credentials are read here and never leave the server. */
-export function createContext(config: Config, db: DB = openDatabase(config.dbPath), extra: { providers?: ProviderRegistry } = {}): AppContext {
+export function createContext(
+  config: Config, db: DB = openDatabase(config.dbPath),
+  /** Tests pass their own providers; cover downloads then stay off unless `art` is given. */
+  extra: { providers?: ProviderRegistry; art?: CoverArtClientOptions } = {},
+): AppContext {
   const library = new LibraryRepository(db);
   const providers = extra.providers ?? new ProviderRegistry();
   if (!extra.providers) {
@@ -40,7 +47,12 @@ export function createContext(config: Config, db: DB = openDatabase(config.dbPat
       }));
     }
   }
-  return { db, library, providers, playlists: new PlaylistRepository(db, library), service: new LibraryService(library, providers) };
+  const artEnabled = config.fetchArtwork && (!extra.providers || extra.art !== undefined);
+  const art = new ArtService(library, artEnabled, { musicBrainzUrl: config.musicBrainzUrl, coverArtUrl: config.coverArtUrl, ...extra.art });
+  const service = new LibraryService(library, providers);
+  // After scans and syncs settle, look for covers of songs that still have none.
+  service.onIdle = () => { art.run().catch(() => {}); };
+  return { db, library, providers, playlists: new PlaylistRepository(db, library), service, art };
 }
 
 const idsBody = (body: unknown): string[] => {
@@ -52,7 +64,7 @@ const idsBody = (body: unknown): string[] => {
 
 export async function buildApp(config: Config, ctx: AppContext = createContext(config), opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false });
-  const { library, playlists, providers, service } = ctx;
+  const { library, playlists, providers, service, art } = ctx;
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const code = err instanceof ProviderError ? err.statusCode : err.statusCode ?? 500;
@@ -64,6 +76,13 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   app.get('/api/health', async () => ({ ok: true }));
 
   app.get('/api/providers', async () => ({ providers: await providers.info(), stats: library.stats(), refresh: service.status }));
+  // Cover art downloads (MusicBrainz + Cover Art Archive) for songs without artwork.
+  app.get('/api/artwork/status', async () => art.status());
+  app.post<{ Querystring: { wait?: string } }>('/api/artwork/fetch', async (req) => {
+    const run = art.run();
+    if (req.query.wait !== 'false') await run;
+    return art.status();
+  });
 
   app.post<{ Params: { id: string } }>('/api/providers/:id/refresh', async (req) => service.refresh(req.params.id));
 
@@ -137,9 +156,12 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   app.get<{ Params: { id: string }; Querystring: { size?: string } }>('/api/tracks/:id/artwork', async (req, reply) => {
     const { track, provider } = lookup(req.params.id);
     const rec = library.getRecord(track.id);
-    const art = track.hasArtwork ? await provider.getArtwork(track.sourceId, { size: Number(req.query.size) || 300, artworkRef: rec?.artwork_ref }) : null;
-    if (!art) return reply.code(404).send({ error: 'no artwork' });
-    return reply.type(art.mime).header('Cache-Control', 'public, max-age=86400').send(Buffer.from(art.data));
+    const own = rec?.artwork_hash || rec?.artwork_ref
+      ? await provider.getArtwork(track.sourceId, { size: Number(req.query.size) || 300, artworkRef: rec?.artwork_ref }).catch(() => null)
+      : null;
+    const img = own ?? (rec?.fetched_hash ? library.getArtwork(rec.fetched_hash) : null);
+    if (!img) return reply.code(404).send({ error: 'no artwork' });
+    return reply.type(img.mime).header('Cache-Control', 'public, max-age=86400').send(Buffer.from(img.data));
   });
 
   // ---------- editing a local song's tags (written into the file itself) ----------

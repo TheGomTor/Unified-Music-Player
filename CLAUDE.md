@@ -94,9 +94,19 @@ packages/
   M4A, WAV, where WAV's INFO chunk is folded into ID3), then the file is re-read into `tracks`. Android: `TagEditor.java`
   (jaudiotagger; no Opus) edits a copy in the cache dir and writes it back over the file; if that write fails, the
   untouched copy is written back. Before that, `MediaLibraryPlugin.writeTags` gets write access: `createWriteRequest`
-  consent on 11+, `RecoverableSecurityException` on 10, `WRITE_EXTERNAL_STORAGE` on 8–9. The tags a file had before its
+  consent on 11+ (shown by `WriteConsentActivity` via Capacitor's `startActivityForResult`), `RecoverableSecurityException` on 10, `WRITE_EXTERNAL_STORAGE` on 8–9. The tags a file had before its
   **first** edit are kept (`tag_originals` table, schema v3 / `tagOriginals.v1` in IndexedDB) for "Reset to original".
   Input is cleaned by core `cleanSongTags` (title required).
+- **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
+  score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
+  (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
+  Runs after every scan. Results are remembered per album/song key, and "not found" is retried after 30 days. Covers stay
+  in the app and files are never changed. Server: `library/art.ts`, tables `art_lookups` + `track_art` (schema v4),
+  images in `artwork`; `GET /api/artwork/status`, `POST /api/artwork/fetch`; `FETCH_ARTWORK=false` turns it off.
+  Phone: `backend/deviceArt.ts` (IndexedDB `art.*` keys, blob: URLs; Settings switches incl. Wi-Fi only). Phone albums
+  are probed once via `/_ump_art_/{albumId}` (404 = no art of their own).
+- **Crash screen (Android):** `App.java` catches uncaught exceptions and opens `CrashActivity` (process `:crash`) with the
+  stack trace, Android version and phone model, plus Copy/Share/Restart.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
   track in the queue has failed. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
   never wipes the local index.
@@ -146,6 +156,7 @@ See `.env.example`. Summary:
 | `MOCK_STREAMING` | `true` | demo streaming provider |
 | `SUBSONIC_URL`, `SUBSONIC_USER`, `SUBSONIC_PASSWORD` | unset | all three required to enable |
 | `SUBSONIC_TRANSCODE`, `SUBSONIC_MAX_BITRATE`, `SUBSONIC_MAX_TRACKS` | unset | optional |
+| `FETCH_ARTWORK` | `true` | download covers for songs without art (MusicBrainz + Cover Art Archive) |
 | `WEB_DIST` | `packages/web/dist` | empty string disables static UI serving |
 
 ## API
@@ -156,7 +167,8 @@ See `.env.example`. Summary:
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
 `POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
-`GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original). Track ids contain `:`, so URL-encode them.
+`GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
+`GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]`. Track ids contain `:`, so URL-encode them.
 
 ## Tests
 - `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).

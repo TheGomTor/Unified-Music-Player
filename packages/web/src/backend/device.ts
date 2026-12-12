@@ -6,6 +6,7 @@ import {
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { YouTubeService } from './youtube';
+import { DeviceArt, type ArtOptions } from './deviceArt';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
 export interface NativeAudioTrack {
@@ -62,6 +63,12 @@ export interface DeviceDeps {
   youtubeHeaders?: Record<string, string>;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
+  /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
+  connectionType?: () => string | undefined;
+  /** Test hooks: fake MusicBrainz / Cover Art Archive. */
+  musicBrainzUrl?: string;
+  coverArtUrl?: string;
+  artMinIntervalMs?: number;
 }
 
 const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1' };
@@ -131,8 +138,14 @@ export class DeviceBackend implements Backend {
   private emit() { for (const l of this.listeners) { try { l(); } catch { /* listener error */ } } }
 
   readonly youtube: YouTubeService;
+  private readonly art: DeviceArt;
 
   constructor(private deps: DeviceDeps) {
+    this.art = new DeviceArt({
+      kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), objectUrl: deps.objectUrl, localArtworkUrl: deps.localArtworkUrl,
+      now: () => this.now(), connectionType: deps.connectionType,
+      musicBrainzUrl: deps.musicBrainzUrl, coverArtUrl: deps.coverArtUrl, minIntervalMs: deps.artMinIntervalMs,
+    }, () => this.catalog, () => this.emit());
     this.ready = this.load();
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
   }
@@ -150,6 +163,8 @@ export class DeviceBackend implements Backend {
     ]);
     this.tagOriginals = new Map(tagOriginals ?? []);
     this.catalog = new CatalogStore(entries ?? []);
+    await this.art.load();
+    this.art.attach();
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
     this.playlistStore = new PlaylistStore((ids) => this.catalog.getMany(ids), pls);
@@ -221,6 +236,8 @@ export class DeviceBackend implements Backend {
       this.refreshState.progress = null;
       this.emit();
     }
+    // Look for covers of songs that still have none (in the background).
+    void this.art.run();
   }
 
   private async sync(providerId: string, fn: () => Promise<{ added: number; updated: number; removed: number; total: number } | null>) {
@@ -412,8 +429,10 @@ export class DeviceBackend implements Backend {
 
   artworkUrl(t: Track, size = 300): string | null {
     if (!t.hasArtwork) return null;
-    const ref = this.catalog.get(t.id)?.artworkRef;
-    if (!ref) return null;
+    const e = this.catalog.get(t.id);
+    const ref = e?.artworkRef;
+    const fetched = this.art.urlFor(t.id);
+    if (!ref || !e?.hasArtwork || (t.providerId === 'local' && this.art.localAlbumHasNoArt(ref))) return fetched;
     switch (t.providerId) {
       case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;
@@ -424,6 +443,14 @@ export class DeviceBackend implements Backend {
       default: return null;
     }
   }
+
+  // ---------- downloaded cover art ----------
+
+  readonly artwork = {
+    status: async () => { await this.ready; return this.art.status(); },
+    setOptions: async (o: Partial<ArtOptions>) => { await this.ready; await this.art.setOptions(o); },
+    fetchNow: async () => { await this.ready; void this.art.run(true); },
+  };
 
   // ---------- settings ----------
 

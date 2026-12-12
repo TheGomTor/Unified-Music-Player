@@ -10,3 +10,4 @@ export * from './playlist-store';
 export * from './youtube';
 export * from './browse';
 export * from './tags';
+export * from './art';

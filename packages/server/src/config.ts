@@ -14,6 +14,10 @@ export interface Config {
   dbPath: string;
   scanOnStart: boolean;
   mockStreaming: boolean;
+  /** Download covers for songs without artwork (MusicBrainz + Cover Art Archive). */
+  fetchArtwork: boolean;
+  musicBrainzUrl?: string;
+  coverArtUrl?: string;
   subsonic: { url: string; user: string; password: string; clientName: string } | null;
   /** Directory of the built web UI to serve in production. */
   webDist: string | null;
@@ -38,6 +42,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dbPath: resolveFromRoot(env.DB_PATH ?? 'data/library.db'),
     scanOnStart: bool(env.SCAN_ON_START, true),
     mockStreaming: bool(env.MOCK_STREAMING, true),
+    fetchArtwork: bool(env.FETCH_ARTWORK, true),
+    musicBrainzUrl: env.MUSICBRAINZ_URL?.trim() || undefined,
+    coverArtUrl: env.COVERART_URL?.trim() || undefined,
     subsonic:
       subsonicUrl && subsonicUser && subsonicPass
         ? { url: subsonicUrl.replace(/\/+$/, ''), user: subsonicUser, password: subsonicPass, clientName: env.SUBSONIC_CLIENT ?? 'unified-music-player' }

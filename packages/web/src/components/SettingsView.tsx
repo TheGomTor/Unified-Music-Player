@@ -25,6 +25,8 @@ export function SettingsView() {
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </div>
 
+      <ArtCard />
+
       {backend.youtube && <YouTubeKeyForm />}
 
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
@@ -38,6 +40,48 @@ export function SettingsView() {
         <h2>Listening history</h2>
         <p className="muted small">Recently played songs shown on Home ({history.length}). Kept only on this device.</p>
         <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
+      </div>
+    </div>
+  );
+}
+
+type ArtState = Awaited<ReturnType<typeof backend.artwork.status>>;
+
+/** Downloaded covers for songs without artwork. */
+function ArtCard() {
+  const { reloadLibrary, libraryVersion } = useAppData();
+  const [st, setSt] = useState<ArtState | null>(null);
+  const load = () => backend.artwork.status().then(setSt).catch(() => {});
+  useEffect(() => { load(); }, [libraryVersion]);
+  // While a search runs, follow it and refresh the library when it ends so new covers appear.
+  useEffect(() => {
+    if (!st?.running) return;
+    const timer = setInterval(() => backend.artwork.status().then((n) => {
+      setSt(n);
+      if (!n.running) reloadLibrary().catch(() => {});
+    }).catch(() => {}), 1500);
+    return () => clearInterval(timer);
+  }, [st?.running, reloadLibrary]);
+
+  const set = async (o: { enabled?: boolean; wifiOnly?: boolean }) => { await backend.artwork.setOptions?.(o); await load(); };
+  const now = async () => { await backend.artwork.fetchNow(); setTimeout(load, 300); };
+  if (!st) return null;
+  const summary = st.running ? 'Looking for covers…'
+    : `${st.found} ${st.found === 1 ? 'song has' : 'songs have'} a downloaded cover · ${st.missing} still without`;
+  return (
+    <div className="card">
+      <h2>Album art</h2>
+      <p className="muted small">After each scan, songs without a cover get one from MusicBrainz and the Cover Art Archive (free, open music databases). Covers are kept in the app; your music files aren't changed.</p>
+      {backend.artwork.setOptions ? (
+        <>
+          <label className="toggle"><input type="checkbox" checked={st.enabled} onChange={(e) => set({ enabled: e.target.checked })} /> Download missing covers</label>
+          <label className="toggle"><input type="checkbox" checked={st.wifiOnly ?? false} disabled={!st.enabled} onChange={(e) => set({ wifiOnly: e.target.checked })} /> Only on Wi-Fi</label>
+        </>
+      ) : !st.enabled && <p className="muted small">Turned off on the server (<code>FETCH_ARTWORK=false</code> in <code>.env</code>).</p>}
+      <p className="small">{summary}</p>
+      {st.lastError && !st.running && <p className="muted small">Last attempt: {st.lastError}. It tries again after the next scan.</p>}
+      <div className="actions-row">
+        <button className="pill" onClick={now} disabled={st.running || st.missing === 0}><Icon name="refresh" size={16} className={st.running ? 'spin' : ''} /> Look now</button>
       </div>
     </div>
   );

@@ -79,6 +79,8 @@ export interface RemovedTrack {
 export class CatalogStore {
   private byId = new Map<string, Indexed>();
   private sorted: Indexed[] | null = null;
+  /** Optional override of `hasArtwork` in what reads return (the phone app adds downloaded covers). */
+  private artFn: ((e: CatalogEntry) => boolean) | null = null;
   /** Ids the user removed: kept in the store (syncs keep updating them) but invisible to every read. */
   private hidden = new Set<string>();
 
@@ -127,6 +129,14 @@ export class CatalogStore {
     return e;
   }
 
+  /** Decide `hasArtwork` for returned songs (null = use each entry's own flag). */
+  setArtworkCheck(fn: ((e: CatalogEntry) => boolean) | null) { this.artFn = fn; }
+
+  private pub(e: CatalogEntry): Track {
+    const t = toPublicTrack(e);
+    return this.artFn ? { ...t, hasArtwork: this.artFn(e) } : t;
+  }
+
   /** Replace the set of removed (hidden) ids. */
   setHidden(ids: Iterable<string>) { this.hidden = new Set(ids); this.sorted = null; }
 
@@ -137,7 +147,7 @@ export class CatalogStore {
 
   getMany(ids: string[]): Map<string, Track> {
     const out = new Map<string, Track>();
-    for (const id of ids) { const e = this.get(id); if (e) out.set(id, toPublicTrack(e)); }
+    for (const id of ids) { const e = this.get(id); if (e) out.set(id, this.pub(e)); }
     return out;
   }
 
@@ -186,13 +196,13 @@ export class CatalogStore {
       scored.sort((a, b) => b.score - a.score || cmp(a.ix.entry.title, b.ix.entry.title));
       result = scored.map((s) => s.ix);
     }
-    return { tracks: result.slice(offset, offset + limit).map((ix) => toPublicTrack(ix.entry)), total: result.length, limit, offset };
+    return { tracks: result.slice(offset, offset + limit).map((ix) => this.pub(ix.entry)), total: result.length, limit, offset };
   }
 
   /** Every visible song with its addedAt, for album/artist summaries. */
   browseTracks(): (Track & { addedAt?: string | null })[] {
     const out: (Track & { addedAt?: string | null })[] = [];
-    for (const { entry } of this.byId.values()) if (!this.hidden.has(entry.id)) out.push({ ...toPublicTrack(entry), addedAt: entry.addedAt ?? null });
+    for (const { entry } of this.byId.values()) if (!this.hidden.has(entry.id)) out.push({ ...this.pub(entry), addedAt: entry.addedAt ?? null });
     return out;
   }
 

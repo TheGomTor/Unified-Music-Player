@@ -109,6 +109,95 @@ describe('DeviceBackend: editing phone songs\' info', () => {
   });
 });
 
+describe('DeviceBackend: downloading missing covers', () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 7]);
+  function artDeps(over: { type?: string; down?: boolean } = {}) {
+    const made = makeDeps();
+    // Album 77 ("Phone Album") has no art on the phone; album 88 has its own.
+    made.state.rows.push(row(5, { album: 'Has Art', albumId: '88', title: 'Covered' }));
+    const hits: string[] = [];
+    const urls: string[] = [];
+    made.deps.fetch = (async (input: string | URL | Request) => {
+      const u = String(input);
+      hits.push(u);
+      if (u.startsWith('/_ump_art_/')) return new Response(u.endsWith('/88') ? JPEG : 'no', { status: u.endsWith('/88') ? 200 : 404 });
+      if (over.down) throw new TypeError('Failed to fetch');
+      const url = new URL(u);
+      if (url.pathname === '/ws/2/release-group/') {
+        const q = url.searchParams.get('query') ?? '';
+        const [, name, artist] = q.match(/:"([^"]*)" AND artist:"([^"]*)"/) ?? [];
+        return Response.json({ 'release-groups': [{ id: 'rg1', score: 100, title: name, 'artist-credit': [{ name: artist }] }] });
+      }
+      if (url.pathname.startsWith('/caa/')) return new Response(JPEG, { headers: { 'content-type': 'image/jpeg' } });
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    made.deps.objectUrl = (_d, mime) => { const u = `blob:art-${urls.length + 1}-${mime}`; urls.push(u); return u; };
+    made.deps.musicBrainzUrl = 'https://mb.test/ws/2';
+    made.deps.coverArtUrl = 'https://mb.test/caa';
+    made.deps.artMinIntervalMs = 0;
+    made.deps.connectionType = () => over.type;
+    return { ...made, hits, urls };
+  }
+  const settle = async (b: DeviceBackend) => { await b.refreshAll(); await b.artwork.fetchNow(); for (let i = 0; i < 50 && (await b.artwork.status()).running; i++) await new Promise((r) => setTimeout(r, 5)); };
+
+  it('finds covers for phone albums without art, keeps own art, and reuses everything after a restart', async () => {
+    const { deps, hits } = artDeps({ type: 'wifi' });
+    const b = new DeviceBackend(deps);
+    await settle(b);
+    const songs = (await b.tracks({ source: 'local' })).tracks;
+    const bare = songs.filter((t) => t.album === 'Phone Album');
+    expect(bare.length).toBe(2);
+    for (const t of bare) {
+      expect(t.hasArtwork).toBe(true);
+      expect(b.artworkUrl(t)).toMatch(/^blob:art-1-image\/jpeg$/);
+    }
+    const covered = songs.find((t) => t.album === 'Has Art')!;
+    expect(b.artworkUrl(covered)).toBe('/_ump_art_/88');
+    // Demo songs keep their generated covers and are never searched.
+    const demo = (await b.tracks({ source: 'streaming' })).tracks[0];
+    expect(b.artworkUrl(demo)).toMatch(/^data:image\/svg/);
+    // One search per album+artist (the two songs have different artists); the phone album with art isn't searched.
+    expect(hits.filter((h) => h.includes('/ws/2/release-group/')).map((h) => decodeURIComponent(h).match(/artist:"([^"]+)"/)![1])).toEqual(['Phone Artist', 'Café Strings']);
+    expect(await b.artwork.status()).toMatchObject({ enabled: true, wifiOnly: true, found: 2, missing: 0, lastError: null });
+
+    const n = hits.length;
+    const b2 = new DeviceBackend({ ...deps });
+    await settle(b2);
+    expect((await b2.tracks({ q: 'song 1' })).tracks[0].hasArtwork).toBe(true);
+    expect(b2.artworkUrl((await b2.tracks({ q: 'song 1' })).tracks[0])).toMatch(/^blob:/);
+    expect(hits.slice(n).filter((h) => !h.startsWith('/_ump_art_/'))).toEqual([]);
+  });
+
+  it('waits for Wi-Fi, can be turned off, and shows no cover until one is found', async () => {
+    const { deps, hits } = artDeps({ type: 'cellular' });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await b.artwork.status();
+    const t = (await b.tracks({ q: 'song 1' })).tracks[0];
+    expect(hits.some((h) => h.includes('mb.test'))).toBe(false);
+    // Album checked and has no art of its own: no broken image.
+    expect(t.hasArtwork).toBe(false);
+    expect(b.artworkUrl({ ...t, hasArtwork: true })).toBeNull();
+    expect((await b.artwork.status()).lastError).toBe('Waiting for Wi-Fi');
+
+    await b.artwork.setOptions({ enabled: false });
+    await b.artwork.setOptions({ wifiOnly: false });
+    expect(hits.some((h) => h.includes('mb.test'))).toBe(false);
+    await b.artwork.setOptions({ enabled: true });
+    for (let i = 0; i < 50 && !(await b.artwork.status()).found; i++) await new Promise((r) => setTimeout(r, 5));
+    expect((await b.artwork.status()).found).toBe(2);
+    expect(await new DeviceBackend(deps).artwork.status()).toMatchObject({ enabled: true, wifiOnly: false });
+  });
+
+  it('reports being offline and tries again next time', async () => {
+    const { deps } = artDeps({ down: true });
+    const b = new DeviceBackend(deps);
+    await settle(b);
+    expect(await b.artwork.status()).toMatchObject({ found: 0, missing: 2 });
+    expect((await b.artwork.status()).lastError).toMatch(/unreachable/);
+  });
+});
+
 describe('DeviceBackend', () => {
   it('syncs phone music + demo stream into one searchable library', async () => {
     const { deps } = makeDeps();
