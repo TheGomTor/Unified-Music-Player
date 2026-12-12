@@ -1,13 +1,16 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { PlaybackEngine } from './engine';
 import { PlayerController, type PlayerSnapshot } from './controller';
-import { artworkUrl } from '../api';
+import { createMediaSession } from './mediaSession';
+import { backend } from '../backend';
 
 const Ctx = createContext<PlayerController | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const controller = useMemo(() => {
-    const engine = new PlaybackEngine(() => new Audio());
+    // Every source resolves to a plain URL via the backend (server stream route, Android
+    // content URI, Subsonic stream URL or a synthesized demo blob), so the engine stays source-agnostic.
+    const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t));
     return new PlayerController(engine, window.localStorage);
   }, []);
   useMediaSession(controller);
@@ -25,26 +28,32 @@ export function usePlayerState(): PlayerSnapshot {
   return useSyncExternalStore(c.subscribe, c.getSnapshot);
 }
 
-/** OS media keys / lock-screen controls via the Media Session API. */
+/** Lock-screen / notification / headset controls. */
 function useMediaSession(c: PlayerController) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
-  const ms = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
+  const ms = useMemo(() => createMediaSession(), []);
   useEffect(() => {
     if (!ms) return;
-    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
-      ['play', () => c.play()], ['pause', () => c.pause()], ['nexttrack', () => c.next()], ['previoustrack', () => c.previous()],
-      ['seekto', (d) => d.seekTime != null && c.seek(d.seekTime)],
-    ];
-    for (const [a, h] of handlers) { try { ms.setActionHandler(a, h); } catch { /* unsupported */ } }
+    ms.setActionHandler('play', () => c.play());
+    ms.setActionHandler('pause', () => c.pause());
+    ms.setActionHandler('stop', () => c.pause());
+    ms.setActionHandler('nexttrack', () => c.next());
+    ms.setActionHandler('previoustrack', () => c.previous());
+    ms.setActionHandler('seekto', (d) => { if (d.seekTime != null) c.seek(d.seekTime); });
   }, [c, ms]);
   const t = s.current;
   useEffect(() => {
     if (!ms) return;
-    if (!t) { ms.metadata = null; return; }
-    const art = artworkUrl(t, 512);
-    ms.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album, artwork: art ? [{ src: art, sizes: '512x512' }] : [] });
+    ms.setMetadata(t ? { title: t.title, artist: t.artist, album: t.album, artwork: backend.artworkUrl(t, 512) } : null);
   }, [ms, t]);
+  const status = s.engine.status;
   useEffect(() => {
-    if (ms) ms.playbackState = s.engine.status === 'playing' ? 'playing' : s.engine.status === 'paused' ? 'paused' : 'none';
-  }, [ms, s.engine.status]);
+    if (ms) ms.setPlaybackState(status === 'playing' || status === 'loading' ? 'playing' : status === 'paused' ? 'paused' : 'none');
+  }, [ms, status]);
+  // Keep the notification's progress bar in sync on state changes and every ~5 s.
+  const duration = s.engine.duration ?? 0;
+  const coarse = Math.floor(s.engine.currentTime / 5);
+  useEffect(() => {
+    if (ms && duration > 0) ms.setPositionState({ duration, position: c.getSnapshot().engine.currentTime });
+  }, [ms, c, duration, coarse, status, t?.id]);
 }

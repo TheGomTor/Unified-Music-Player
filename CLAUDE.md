@@ -87,6 +87,27 @@ packages/
 3. Add a label in `web/src/components/common.tsx` `PROVIDER_LABEL`.
 4. Add tests next to `test/providers.test.ts` (use a fake HTTP server like `test/fake-subsonic.ts`).
 
+## Android app
+`packages/web` doubles as a Capacitor 9 Android app (`capacitor.config.ts`, `packages/web/android/`).
+- **No server on the phone.** `web/src/backend/index.ts` picks `DeviceBackend` (`backend/device.ts`) when running
+  natively (or with `?device` in a browser for previewing) and `HttpBackend` otherwise. All UI code talks to the
+  `Backend` interface only. DeviceBackend uses core's `CatalogStore` (parity-tested against the SQLite repo in
+  `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer, persisting to IndexedDB.
+- **Native code** (`android/app/src/main/java/io/github/thegomtor/unifiedplayer/`):
+  `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
+  READ_EXTERNAL_STORAGE; `MediaWebViewClient` serves `/_ump_media_/{id}` with real HTTP Range (Capacitor's
+  content:// handler ignores Range, which breaks seeking) and `/_ump_art_/{albumId}` thumbnails.
+- Background playback / lock screen: `@capgo/capacitor-media-session` (foreground service), wired in
+  `player/mediaSession.ts`. Subsonic password: `capacitor-secure-storage-plugin` (Keystore), never in IndexedDB.
+- Capacitor CLI needs **Node ≥ 24**. Building locally needs JDK 21 + Android SDK:
+  `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
+- **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:
+  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
+  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number.
+- **Spotify (phase 2, not built):** DRM rules out playing Spotify audio in our engine. Plan: a provider that hands
+  playback to the Spotify app via the Android App Remote SDK (needs Premium, a Spotify client ID and the APK's
+  signing SHA-1 registered in the Spotify dashboard, which is why the release key must be stable).
+
 ## Environment variables
 See `.env.example`. Summary:
 

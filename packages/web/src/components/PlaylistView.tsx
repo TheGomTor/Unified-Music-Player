@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Playlist, Track } from '@ump/core';
-import { api } from '../api';
+import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { TrackTable } from './TrackTable';
@@ -11,7 +11,7 @@ export function PlaylistView({ id, onDeleted }: { id: number; onDeleted: () => v
   const [pl, setPl] = useState<Playlist | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(() => api.playlist(id).then((p) => { setPl(p); setError(null); }).catch((e) => setError(e.message)), [id]);
+  const load = useCallback(() => backend.playlist(id).then((p) => { setPl(p); setError(null); }).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); }, [load, playlistVersion, libraryVersion]);
 
   if (error) return <section className="view"><div className="notice error">{error}</div></section>;
@@ -20,7 +20,7 @@ export function PlaylistView({ id, onDeleted }: { id: number; onDeleted: () => v
   const playable = pl.entries.map((e) => e.track).filter((t): t is Track => t !== null);
   const local = playable.filter((t) => t.kind === 'local').length;
   const save = async (ids: string[]) => {
-    setPl(await api.setPlaylistEntries(id, ids));
+    setPl(await backend.setPlaylistEntries(id, ids));
     await reloadPlaylists();
   };
   const ids = pl.entries.map((e) => e.trackId);
@@ -45,11 +45,11 @@ export function PlaylistView({ id, onDeleted }: { id: number; onDeleted: () => v
           <button className="btn" disabled={!playable.length} onClick={() => { player.enqueue(playable); toast(`Queued ${playable.length} tracks`); }}>＋ Queue</button>
           <button className="btn" onClick={async () => {
             const name = window.prompt('Rename playlist', pl.name);
-            if (name?.trim()) { setPl(await api.renamePlaylist(id, name)); await reloadPlaylists(); }
+            if (name?.trim()) { setPl(await backend.renamePlaylist(id, name)); await reloadPlaylists(); }
           }}>Rename</button>
           <button className="btn danger" onClick={async () => {
             if (!window.confirm(`Delete playlist "${pl.name}"? Tracks are not deleted.`)) return;
-            await api.deletePlaylist(id); await reloadPlaylists(); toast(`Deleted ${pl.name}`); onDeleted();
+            await backend.deletePlaylist(id); await reloadPlaylists(); toast(`Deleted ${pl.name}`); onDeleted();
           }}>Delete</button>
         </div>
       </header>

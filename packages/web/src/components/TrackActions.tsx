@@ -1,5 +1,5 @@
 import type { Track } from '@ump/core';
-import { api } from '../api';
+import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { Menu } from './common';
@@ -12,13 +12,13 @@ export function TrackActions({ tracks, label = '⋯', extra }: { tracks: Track[]
   const what = n === 1 ? `"${tracks[0].title}"` : `${n} tracks`;
 
   const addTo = async (id: number, name: string) => {
-    try { await api.appendToPlaylist(id, tracks.map((t) => t.id)); await reloadPlaylists(); toast(`Added ${what} to ${name}`); }
+    try { await backend.appendToPlaylist(id, tracks.map((t) => t.id)); await reloadPlaylists(); toast(`Added ${what} to ${name}`); }
     catch (e) { toast(`Couldn't add: ${(e as Error).message}`); }
   };
   const addToNew = async () => {
     const name = window.prompt('New playlist name', n === 1 ? tracks[0].album : 'New playlist');
     if (!name?.trim()) return;
-    try { await api.createPlaylist(name, tracks.map((t) => t.id)); await reloadPlaylists(); toast(`Created ${name}`); }
+    try { await backend.createPlaylist(name, tracks.map((t) => t.id)); await reloadPlaylists(); toast(`Created ${name}`); }
     catch (e) { toast(`Couldn't create: ${(e as Error).message}`); }
   };
 

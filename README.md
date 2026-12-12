@@ -20,6 +20,22 @@ See **[CLAUDE.md](CLAUDE.md)** for architecture, configuration, API and testing.
 
 Keyboard: `Space` play/pause · `←/→` seek ±5s · `Shift+←/→` previous/next · `S` shuffle · `R` repeat · `M` mute · `/` search.
 
+## Android app
+
+The same UI ships as a sideloadable Android app (Capacitor). It runs entirely on the phone, with no server:
+it plays the music stored on the phone (MediaStore), your Subsonic/Navidrome server (configured in ⚙ Settings,
+password kept in the Android Keystore) and the demo stream. Playback continues in the background with
+lock-screen and notification controls.
+
+**Install:**
+1. Open the repo's **Actions › Android APK** workflow on the phone, pick the latest green run and download
+   the `unified-player-apk` artifact (a zip containing the APK). Unzip it.
+2. Tap the APK. Android will ask you to allow installing apps from your browser/file manager: allow it once.
+3. Open *Unified Player*, allow **Music and audio** access, and optionally add your Subsonic server in ⚙ Settings.
+
+Later builds install as updates over the previous one, provided the release signing key secrets are set
+(see [CLAUDE.md](CLAUDE.md#android-app)).
+
 ## DRM & commercial services
 
 This project **does not** play full tracks from Spotify, Apple Music, Tidal, Amazon Music, YouTube Music or

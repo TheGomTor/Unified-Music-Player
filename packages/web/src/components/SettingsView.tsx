@@ -1,0 +1,88 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { backend, type SubsonicSettings } from '../backend';
+import { useAppData } from '../AppData';
+
+export function SettingsView() {
+  const { providers, startRefresh, refresh, toast } = useAppData();
+  return (
+    <section className="view settings">
+      <header className="view-head"><h1>Settings</h1></header>
+
+      <div className="card">
+        <h2>Sources</h2>
+        {providers.map((p) => (
+          <div key={p.id} className="source-line">
+            <span className={`dot ${p.available ? 'ok' : 'bad'}`} />
+            <div><div className="strong">{p.kind === 'local' ? '💾' : '☁'} {p.displayName}</div><div className="muted small">{p.status ?? (p.available ? 'Available' : 'Unavailable')}</div></div>
+          </div>
+        ))}
+        <button className="btn" onClick={startRefresh} disabled={refresh?.running}>{refresh?.running ? 'Refreshing…' : '⟳ Rescan all sources'}</button>
+      </div>
+
+      {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
+        <div className="card">
+          <h2>Subsonic / Navidrome</h2>
+          <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See CLAUDE.md.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SubsonicForm({ onSaved }: { onSaved: () => void }) {
+  const { toast } = useAppData();
+  const [current, setCurrent] = useState<SubsonicSettings | null | undefined>(undefined);
+  const [url, setUrl] = useState('');
+  const [user, setUser] = useState('');
+  const [password, setPassword] = useState('');
+  const [transcode, setTranscode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const load = () => backend.settings!.getSubsonic().then((s) => {
+    setCurrent(s);
+    if (s) { setUrl(s.url); setUser(s.user); setTranscode(s.transcodeFormat); }
+  });
+  useEffect(() => { load(); }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await backend.settings!.saveSubsonic({ url, user, password: password || undefined, transcodeFormat: transcode });
+      setResult(r);
+      if (r.ok) { setPassword(''); await load(); onSaved(); }
+    } finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Disconnect Subsonic? Its songs are removed from the library; playlists keep them as unavailable.')) return;
+    await backend.settings!.removeSubsonic();
+    setUrl(''); setUser(''); setPassword(''); setTranscode(''); setResult(null);
+    await load();
+    toast('Subsonic disconnected');
+  };
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h2>Subsonic / Navidrome</h2>
+      <p className="muted small">Stream from your own server. The password is stored in Android's encrypted keystore and is never sent over the network (Subsonic token authentication).</p>
+      <label>Server address<input type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" placeholder="https://music.example.com" value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
+      <label>Username<input autoCapitalize="off" autoCorrect="off" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} required /></label>
+      <label>Password<input type="password" autoComplete="current-password" placeholder={current?.hasPassword ? '•••••••• (saved — leave empty to keep)' : ''} value={password} onChange={(e) => setPassword(e.target.value)} required={!current?.hasPassword} /></label>
+      <label>Transcoding
+        <select value={transcode} onChange={(e) => setTranscode(e.target.value)}>
+          <option value="">Off (original files)</option>
+          <option value="mp3">MP3 — for formats the phone can't play (ALAC, WMA…)</option>
+          <option value="opus">Opus — saves mobile data</option>
+        </select>
+      </label>
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      <div className="actions-row">
+        <button className="btn primary" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
+        {current && <button className="btn danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
+      </div>
+    </form>
+  );
+}

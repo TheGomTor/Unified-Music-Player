@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PlaylistSummary, ProviderInfo } from '@ump/core';
-import { api, type LibraryStats, type RefreshStatus } from './api';
+import { backend, type LibraryStats, type RefreshStatus } from './backend';
 
 interface AppData {
   playlists: PlaylistSummary[];
@@ -40,14 +40,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reloadPlaylists = useCallback(async () => {
-    const r = await api.playlists();
+    const r = await backend.playlists();
     setPlaylists(r.playlists);
     setPlaylistVersion((v) => v + 1);
   }, []);
 
   const loadProviders = useCallback(async () => {
     try {
-      const r = await api.providers();
+      const r = await backend.providers();
       setProviders(r.providers);
       setStats(r.stats);
       setRefresh(r.refresh);
@@ -56,7 +56,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       lastTotal.current = r.stats.total;
       return r.refresh;
     } catch (e) {
-      setServerError(`Can't reach the music server (${(e as Error).message}). Is it running on port 4000?`);
+      setServerError(backend.kind === 'server' ? `Can't reach the music server (${(e as Error).message}). Is it running on port 4000?` : `Library error: ${(e as Error).message}`);
       return null;
     }
   }, []);
@@ -71,10 +71,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [loadProviders]);
 
   const startRefresh = useCallback(async () => {
-    await api.refreshAll();
+    await backend.refreshAll();
     toast('Refreshing library…');
     poll();
   }, [poll, toast]);
+
+  // The on-device backend refreshes by itself (on launch); follow its changes.
+  useEffect(() => backend.subscribe?.(() => { poll(); }), [poll]);
 
   useEffect(() => {
     poll();

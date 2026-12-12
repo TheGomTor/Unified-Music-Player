@@ -1,0 +1,110 @@
+import { describe, it, expect, beforeAll } from 'vitest';
+import { CatalogStore, PlaylistStore, DEMO_CATALOG, type CatalogInput } from '@ump/core';
+import { openDatabase } from '../src/db';
+import { LibraryRepository } from '../src/library/repository';
+import { scanLibrary } from '../src/library/scanner';
+import { fixtureLibrary } from './helpers';
+
+/**
+ * The mobile app's in-memory CatalogStore must behave like the server's SQLite/FTS5 index,
+ * so the same UI works against either backend.
+ */
+let repo: LibraryRepository;
+let store: CatalogStore;
+
+beforeAll(async () => {
+  repo = new LibraryRepository(openDatabase(':memory:'));
+  await scanLibrary({ root: fixtureLibrary(), repo });
+  const demo: CatalogInput[] = DEMO_CATALOG.map((d) => ({ providerId: 'mock', sourceId: d.sourceId, kind: 'streaming', title: d.title, artist: d.artist, album: d.album, trackNo: d.trackNo, durationSec: d.durationSec, genre: d.genre, year: d.year, artworkRef: d.sourceId }));
+  const extra: CatalogInput[] = [
+    { providerId: 'subsonic', sourceId: 's1', kind: 'streaming', title: 'Other', artist: 'Coastline Band', album: 'X', durationSec: 1 },
+    { providerId: 'subsonic', sourceId: 's2', kind: 'streaming', title: 'Zebra', artist: 'aurora lane', album: 'night drive', discNo: 2, trackNo: 1, durationSec: 1 },
+  ];
+  repo.upsertMany(demo, repo.nextGeneration('mock'));
+  repo.upsertMany(extra, repo.nextGeneration('subsonic'));
+  store = new CatalogStore();
+  const all = repo.query({ limit: 1000 }).tracks;
+  for (const pid of ['local', 'mock', 'subsonic']) {
+    store.replaceProvider(pid, all.filter((t) => t.providerId === pid).map(({ id: _id, ...t }) => t));
+  }
+});
+
+const ids = (p: { tracks: { id: string }[] }) => p.tracks.map((t) => t.id);
+
+describe('CatalogStore ⇔ SQLite repository parity', () => {
+  it.each([
+    [{}], [{ source: 'local' as const }], [{ source: 'streaming' as const }], [{ providerId: 'mock' }],
+    [{ artist: 'AURORA LANE' }], [{ album: 'night drive' }], [{ limit: 3, offset: 2 }], [{ limit: 5, offset: 100 }],
+  ])('browse %j returns the same tracks in the same order', (q) => {
+    const a = repo.query(q), b = store.query(q);
+    expect(b.total).toBe(a.total);
+    expect(ids(b)).toEqual(ids(a));
+  });
+
+  it.each(['aurora', 'deja', 'cafe str', 'neo ra', 'coastline', 'synthwave', 'zzz', '!!!', '"unbalanced AND (OR NEAR*', 'déjà vu live', 'aurora night'])(
+    'search %j returns the same set of tracks', (q) => {
+      const a = repo.query({ q, limit: 1000 }), b = store.query({ q, limit: 1000 });
+      expect(new Set(ids(b))).toEqual(new Set(ids(a)));
+      expect(b.total).toBe(a.total);
+    });
+
+  it('ranks title matches first like bm25', () => {
+    expect(store.query({ q: 'coastline' }).tracks[0].title).toBe('Coastline');
+    expect(store.query({ q: 'neon' }).tracks[0].title).toMatch(/^Neon Rain/);
+  });
+
+  it('matches stats', () => {
+    expect(store.stats()).toEqual(repo.stats());
+  });
+
+  it('never leaks provider-private fields', () => {
+    const t = store.query({ providerId: 'mock', limit: 1 }).tracks[0] as unknown as Record<string, unknown>;
+    expect(t).not.toHaveProperty('artworkRef');
+    expect(t).not.toHaveProperty('uri');
+    expect(t.hasArtwork).toBe(true);
+  });
+});
+
+describe('CatalogStore sync', () => {
+  it('reports added/updated/removed and survives JSON round-trips', () => {
+    const s = new CatalogStore();
+    const mk = (id: string, title = id): CatalogInput => ({ providerId: 'p', sourceId: id, kind: 'local', title, artist: 'a', album: 'b', durationSec: 1 });
+    expect(s.replaceProvider('p', [mk('1'), mk('2')])).toEqual({ added: 2, updated: 0, removed: 0, total: 2 });
+    expect(s.replaceProvider('p', [mk('2', 'Two'), mk('3')])).toEqual({ added: 1, updated: 1, removed: 1, total: 2 });
+    expect(s.query({ q: 'two' }).total).toBe(1);
+    const copy = new CatalogStore(JSON.parse(JSON.stringify(s.toJSON())));
+    expect(copy.query()).toEqual(s.query());
+    expect(() => s.replaceProvider('p', [{ ...mk('x'), providerId: 'q' }])).toThrow();
+  });
+});
+
+describe('PlaylistStore', () => {
+  it('behaves like the server playlists (mixed sources, snapshots, validation)', () => {
+    const cat = new CatalogStore();
+    const t = (pid: string, id: string, kind: 'local' | 'streaming'): CatalogInput => ({ providerId: pid, sourceId: id, kind, title: `T${id}`, artist: 'A', album: 'B', durationSec: 1 });
+    cat.replaceProvider('local', [t('local', '1', 'local'), t('local', '2', 'local')]);
+    cat.replaceProvider('subsonic', [t('subsonic', '9', 'streaming')]);
+    let n = 0;
+    const ps = new PlaylistStore((x) => cat.getMany(x), undefined, () => `2026-01-0${++n}`);
+    const p = ps.create('  Mix ', ['local:1', 'subsonic:9']);
+    expect(p.name).toBe('Mix');
+    expect(ps.list()[0]).toMatchObject({ trackCount: 2, localCount: 1, streamingCount: 1 });
+    ps.append(p.id, ['local:2']);
+    expect(ps.setEntries(p.id, ['local:2', 'local:1', 'subsonic:9'])!.entries.map((e) => e.trackId)).toEqual(['local:2', 'local:1', 'subsonic:9']);
+    expect(ps.removeAt(p.id, 0)!.entries.map((e) => e.position)).toEqual([0, 1]);
+
+    cat.replaceProvider('subsonic', []); // source vanished
+    const after = ps.get(p.id)!;
+    expect(after.entries[1]).toMatchObject({ trackId: 'subsonic:9', track: null, missing: { title: 'T9', artist: 'A' } });
+    // reordering keeps the unavailable entry and its snapshot
+    expect(ps.setEntries(p.id, ['subsonic:9', 'local:1'])!.entries[0].missing).toEqual({ title: 'T9', artist: 'A' });
+
+    expect(() => ps.create('')).toThrow(/name/);
+    expect(() => ps.append(p.id, ['local:nope'])).toThrow(/unknown/);
+    expect(ps.rename(999, 'x')).toBeNull();
+    const restored = new PlaylistStore((x) => cat.getMany(x), JSON.parse(JSON.stringify(ps.toJSON())));
+    expect(restored.list()).toEqual(ps.list());
+    expect(ps.delete(p.id)).toBe(true);
+    expect(ps.get(p.id)).toBeNull();
+  });
+});

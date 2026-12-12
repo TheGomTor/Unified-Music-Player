@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Unified Player</string>
+    <string name="title_activity_main">Unified Player</string>
+    <string name="package_name">io.github.thegomtor.unifiedplayer</string>
+    <string name="custom_url_scheme">io.github.thegomtor.unifiedplayer</string>
+</resources>

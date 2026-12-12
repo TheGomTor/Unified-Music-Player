@@ -1,0 +1,153 @@
+import type { Track, SourceKind } from './track';
+
+/**
+ * In-memory catalog with the same query semantics as the server's SQLite/FTS5 index:
+ * source filter, provider/artist/album filters, artist→album→disc→track sort, and
+ * diacritic-insensitive prefix search (every word must match; title > artist > album).
+ *
+ * Used on-device by the mobile app, where libraries are thousands (not millions) of
+ * tracks, so a linear scan over pre-normalized fields is a few milliseconds.
+ */
+export type SourceFilter = 'all' | 'local' | 'streaming';
+
+export interface TrackQuery {
+  q?: string;
+  source?: SourceFilter;
+  providerId?: string;
+  artist?: string;
+  album?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface TrackPage { tracks: Track[]; total: number; limit: number; offset: number }
+
+export interface LibraryStats { total: number; local: number; streaming: number; byProvider: Record<string, number> }
+
+/** A catalog entry: a Track plus provider-private fields (never shown in the UI). */
+export interface CatalogEntry extends Track {
+  /** Provider-specific artwork id (Subsonic coverArt, Android album id, ...). */
+  artworkRef?: string | null;
+  /** Provider-specific playable location (e.g. an Android content:// URI). */
+  uri?: string | null;
+}
+
+export type CatalogInput = Omit<CatalogEntry, 'id' | 'hasArtwork'> & { hasArtwork?: boolean };
+
+export interface SyncResult { added: number; updated: number; removed: number; total: number }
+
+const FIELDS: [keyof Track, number][] = [['title', 10], ['artist', 6], ['album', 4], ['albumArtist', 2], ['genre', 1]];
+
+export function normalizeText(s: string): string {
+  return s.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+}
+
+export function searchTerms(input: string): string[] {
+  return normalizeText(input.normalize('NFKC')).split(/[\s\p{P}\p{S}]+/u).filter(Boolean).slice(0, 12);
+}
+
+interface Indexed { entry: CatalogEntry; words: string[][] }
+
+const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
+
+export function compareTracks(a: Track, b: Track): number {
+  return cmp(a.artist, b.artist) || cmp(a.album, b.album) || (a.discNo ?? 1) - (b.discNo ?? 1) || (a.trackNo ?? 0) - (b.trackNo ?? 0) || cmp(a.title, b.title);
+}
+
+export function toPublicTrack(e: CatalogEntry): Track {
+  const { artworkRef: _a, uri: _u, ...t } = e;
+  return t;
+}
+
+export class CatalogStore {
+  private byId = new Map<string, Indexed>();
+  private sorted: Indexed[] | null = null;
+
+  constructor(entries: CatalogEntry[] = []) {
+    for (const e of entries) this.put(e);
+  }
+
+  static entryFrom(r: CatalogInput): CatalogEntry {
+    return { ...r, id: `${r.providerId}:${r.sourceId}`, hasArtwork: r.hasArtwork ?? Boolean(r.artworkRef) };
+  }
+
+  private put(e: CatalogEntry) {
+    const words = FIELDS.map(([f]) => {
+      const v = e[f];
+      return typeof v === 'string' ? searchTerms(v) : [];
+    });
+    this.byId.set(e.id, { entry: e, words });
+    this.sorted = null;
+  }
+
+  /** Replace everything a provider contributes (a catalog sync). */
+  replaceProvider(providerId: string, records: CatalogInput[]): SyncResult {
+    const incoming = new Map(records.map((r) => { const e = CatalogStore.entryFrom(r); return [e.id, e] as const; }));
+    let added = 0, updated = 0, removed = 0;
+    for (const [id, ix] of [...this.byId]) {
+      if (ix.entry.providerId === providerId && !incoming.has(id)) { this.byId.delete(id); removed++; }
+    }
+    for (const [id, e] of incoming) {
+      if (e.providerId !== providerId) throw new Error(`record ${id} does not belong to provider ${providerId}`);
+      if (this.byId.has(id)) updated++; else added++;
+      this.put(e);
+    }
+    this.sorted = null;
+    return { added, updated, removed, total: incoming.size };
+  }
+
+  get(id: string): CatalogEntry | null { return this.byId.get(id)?.entry ?? null; }
+
+  getMany(ids: string[]): Map<string, Track> {
+    const out = new Map<string, Track>();
+    for (const id of ids) { const e = this.get(id); if (e) out.set(id, toPublicTrack(e)); }
+    return out;
+  }
+
+  stats(): LibraryStats {
+    const s: LibraryStats = { total: 0, local: 0, streaming: 0, byProvider: {} };
+    for (const { entry } of this.byId.values()) {
+      s.total++;
+      s[entry.kind as SourceKind]++;
+      s.byProvider[entry.providerId] = (s.byProvider[entry.providerId] ?? 0) + 1;
+    }
+    return s;
+  }
+
+  query(qy: TrackQuery = {}): TrackPage {
+    const limit = Math.min(Math.max(qy.limit ?? 100, 1), 1000);
+    const offset = Math.max(qy.offset ?? 0, 0);
+    const terms = qy.q ? searchTerms(qy.q) : [];
+    if (qy.q && qy.q.trim() && terms.length === 0) return { tracks: [], total: 0, limit, offset };
+
+    if (!this.sorted) this.sorted = [...this.byId.values()].sort((a, b) => compareTracks(a.entry, b.entry));
+    const artist = qy.artist ? normalizeText(qy.artist) : null;
+    const album = qy.album ? normalizeText(qy.album) : null;
+    const filtered = this.sorted.filter(({ entry: e }) =>
+      (!qy.source || qy.source === 'all' || e.kind === qy.source) &&
+      (!qy.providerId || e.providerId === qy.providerId) &&
+      (!artist || normalizeText(e.artist) === artist) &&
+      (!album || normalizeText(e.album) === album));
+
+    let result: Indexed[] = filtered;
+    if (terms.length) {
+      const scored: { ix: Indexed; score: number }[] = [];
+      for (const ix of filtered) {
+        let score = 0;
+        let all = true;
+        for (const term of terms) {
+          let best = 0;
+          ix.words.forEach((ws, fi) => { if (ws.some((w) => w.startsWith(term))) best = Math.max(best, FIELDS[fi][1]); });
+          if (!best) { all = false; break; }
+          score += best;
+        }
+        if (all) scored.push({ ix, score });
+      }
+      scored.sort((a, b) => b.score - a.score || cmp(a.ix.entry.title, b.ix.entry.title));
+      result = scored.map((s) => s.ix);
+    }
+    return { tracks: result.slice(offset, offset + limit).map((ix) => toPublicTrack(ix.entry)), total: result.length, limit, offset };
+  }
+
+  toJSON(): CatalogEntry[] { return [...this.byId.values()].map((ix) => ix.entry); }
+}
