@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Playlist, Track } from '@ump/core';
+import { playlistArt, type Playlist, type Track } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
@@ -28,6 +28,7 @@ export function PlaylistPage({ id }: { id: number }) {
   const ids = pl.entries.map((e) => e.trackId);
   const total = playable.reduce((s, t) => s + (t.durationSec ?? 0), 0);
   const unavailable = pl.entries.length - playable.length;
+  const art = playlistArt(playable);
   const save = async (next: string[]) => { setPl(await backend.setPlaylistEntries(id, next)); await reloadPlaylists(); };
   const removeAt = (i: number) => save(ids.filter((_, j) => j !== i));
   const playFrom = (i: number) => player.playTracks(playable, pl.entries.slice(0, i).filter((e) => e.track).length);
@@ -46,11 +47,11 @@ export function PlaylistPage({ id }: { id: number }) {
         <button className={`pill small${editing ? ' accent' : ''}`} onClick={() => setEditing((e) => !e)}>{editing ? <><Icon name="check" size={16} /> Done</> : <><Icon name="edit" size={16} /> Edit</>}</button>
       } />
       <div className="detail-hero">
-        <div className="detail-art"><PlaylistTile name={pl.name} /></div>
+        <div className="detail-art"><PlaylistTile name={pl.name} art={art} /></div>
         <div className="detail-text">
           <span className="eyebrow">Playlist</span>
           <h1>{pl.name}</h1>
-          <span className="muted small">{[plural(pl.entries.length, 'song'), total ? formatLong(total) : null, unavailable ? `${unavailable} unavailable` : null].filter(Boolean).join(' · ')}</span>
+          <span className="muted small">{[art.genre ? `Mostly ${art.genre}` : null, plural(pl.entries.length, 'song'), total ? formatLong(total) : null, unavailable ? `${unavailable} unavailable` : null].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
       {editing ? (

@@ -1,4 +1,5 @@
 import type { Playlist, PlaylistSummary } from './playlist';
+import { playlistArt } from './playlist-art';
 import type { Track } from './track';
 
 /**
@@ -29,7 +30,9 @@ export class PlaylistStore {
     return this.data.playlists
       .map((p) => {
         const local = p.entries.filter((e) => e.trackId.startsWith('local:')).length;
-        return { id: p.id, name: p.name, updatedAt: p.updatedAt, trackCount: p.entries.length, localCount: local, streamingCount: p.entries.length - local };
+        const found = this.lookup(p.entries.map((e) => e.trackId));
+        const art = playlistArt(p.entries.map((e) => found.get(e.trackId)));
+        return { id: p.id, name: p.name, updatedAt: p.updatedAt, trackCount: p.entries.length, localCount: local, streamingCount: p.entries.length - local, art };
       })
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }

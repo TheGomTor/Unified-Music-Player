@@ -1,3 +1,4 @@
+import type { PlaylistArt } from './playlist-art';
 import type { Track } from './track';
 
 /** A playlist entry references a track by global id so it can mix providers. */
@@ -17,6 +18,8 @@ export interface PlaylistSummary {
   localCount: number;
   streamingCount: number;
   updatedAt: string;
+  /** Generated cover: covers from the playlist's most common genre (see playlistArt). */
+  art?: PlaylistArt;
 }
 
 export interface Playlist extends Omit<PlaylistSummary, 'trackCount' | 'localCount' | 'streamingCount'> {

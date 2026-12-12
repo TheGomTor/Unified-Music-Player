@@ -1,4 +1,4 @@
-import type { Playlist, PlaylistSummary } from '@ump/core';
+import { playlistArt, type Playlist, type PlaylistSummary } from '@ump/core';
 import { transaction, type DB } from './db';
 import type { LibraryRepository } from './library/repository';
 
@@ -6,6 +6,11 @@ export class PlaylistRepository {
   constructor(private db: DB, private library: LibraryRepository) {}
 
   list(): PlaylistSummary[] {
+    // Generated cover art needs each playlist's songs: one query for all entries, one lookup.
+    const entries = this.db.prepare('SELECT playlist_id, track_id FROM playlist_entries ORDER BY playlist_id, position').all() as { playlist_id: number; track_id: string }[];
+    const tracks = this.library.getTracks([...new Set(entries.map((e) => e.track_id))]);
+    const byPlaylist = new Map<number, string[]>();
+    for (const e of entries) { const l = byPlaylist.get(e.playlist_id); if (l) l.push(e.track_id); else byPlaylist.set(e.playlist_id, [e.track_id]); }
     return (this.db.prepare(`
       SELECT p.id, p.name, p.updated_at AS updatedAt,
         COUNT(e.track_id) AS trackCount,
@@ -14,6 +19,7 @@ export class PlaylistRepository {
       GROUP BY p.id ORDER BY p.name COLLATE NOCASE`).all() as any[]).map((r) => ({
       id: r.id, name: r.name, updatedAt: r.updatedAt, trackCount: r.trackCount,
       localCount: r.localCount ?? 0, streamingCount: r.trackCount - (r.localCount ?? 0),
+      art: playlistArt((byPlaylist.get(r.id) ?? []).map((id) => tracks.get(id))),
     }));
   }
 

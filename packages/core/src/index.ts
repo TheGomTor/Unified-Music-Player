@@ -12,3 +12,4 @@ export * from './browse';
 export * from './tags';
 export * from './art';
 export * from './likes';
+export * from './playlist-art';
