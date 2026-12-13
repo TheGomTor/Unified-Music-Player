@@ -296,9 +296,7 @@ function SpotifyCard() {
         Search Spotify on the <a href="#/spotify">Spotify</a> page and import your Liked Songs and playlists. Spotify songs play in the
         Spotify app (Spotify Premium) in the background, with the screen off too, and mix with all your other songs.
       </p>
-      {st && !st.clientId && (
-        <GuideLink id="spotify" />
-      )}
+      <GuideLink id="spotify" />
       <form onSubmit={saveId}>
         <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : '32 letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
         <div className="actions-row"><button className="pill" type="submit" disabled={busy || !id.trim()}>Save client ID</button></div>
@@ -355,9 +353,7 @@ function TidalCard() {
         TIDAL's own player, with the screen off too, mixed with all your other songs. Full songs need a TIDAL subscription;
         without one TIDAL plays 30-second previews.
       </p>
-      {st && !st.clientId && (
-        <GuideLink id="tidal" />
-      )}
+      <GuideLink id="tidal" />
       <form onSubmit={saveId}>
         <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : 'Letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
         <div className="actions-row"><button className="pill" type="submit" disabled={busy || !id.trim()}>Save client ID</button></div>
