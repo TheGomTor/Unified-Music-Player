@@ -20,6 +20,7 @@ import { QueuePage } from './pages/Queue';
 import { SettingsView } from './components/SettingsView';
 import { YouTubeView } from './youtube/YouTubeView';
 import { SpotifyView } from './spotify/SpotifyView';
+import { TidalView } from './tidal/TidalView';
 import { useStreamingSetup } from './components/useStreaming';
 
 type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: Route) => boolean };
@@ -31,11 +32,12 @@ const BASE_TABS: Tab[] = [
 ];
 const YOUTUBE_TAB: Tab = { key: 'youtube', label: 'YouTube', icon: 'youtube', to: href.youtube(), match: (r) => r.kind === 'youtube' };
 const SPOTIFY_TAB: Tab = { key: 'spotify', label: 'Spotify', icon: 'spotify', to: href.spotify(), match: (r) => r.kind === 'spotify' };
+const TIDAL_TAB: Tab = { key: 'tidal', label: 'TIDAL', icon: 'tidal', to: href.tidal(), match: (r) => r.kind === 'tidal' };
 
-/** The menu: YouTube and Spotify only once they're set up in Settings. */
+/** The menu: YouTube, Spotify and TIDAL only once they're set up (and switched on) in Settings. */
 function useTabs(): Tab[] {
   const on = useStreamingSetup();
-  return [...BASE_TABS, ...(on.youtube ? [YOUTUBE_TAB] : []), ...(on.spotify ? [SPOTIFY_TAB] : [])];
+  return [...BASE_TABS, ...(on.youtube ? [YOUTUBE_TAB] : []), ...(on.spotify ? [SPOTIFY_TAB] : []), ...(on.tidal ? [TIDAL_TAB] : [])];
 }
 
 function Page({ route }: { route: Route }) {
@@ -51,6 +53,7 @@ function Page({ route }: { route: Route }) {
     case 'settings': return <SettingsView />;
     case 'youtube': return <YouTubeView />;
     case 'spotify': return <SpotifyView />;
+    case 'tidal': return <TidalView />;
   }
 }
 

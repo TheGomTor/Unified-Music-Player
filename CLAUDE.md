@@ -182,8 +182,8 @@ packages/
 - **Closing stops the music** (`AppClose.java`): back on the first screen or swiping the app away in recent apps
   (`MainActivity.onDestroy` when finishing, and `CloseWatchService.onTaskRemoved`, a plain service with
   `stopWithTask="false"`) pauses Spotify if it's playing (`SpotifyPlugin.pauseForClose`, which takes the connection
-  first so the plugin's teardown can't disconnect before the pause; 1.5 s cap), stops the media-session service and
-  ends the process. Home / screen off isn't closing: music keeps playing.
+  first so the plugin's teardown can't disconnect before the pause; 1.5 s cap), stops TIDAL's player
+  (`TidalPlugin.stopForClose`), stops the media-session service and ends the process. Home / screen off isn't closing: music keeps playing.
 - Background playback / lock screen: `@capgo/capacitor-media-session` (foreground service), wired in
   `player/mediaSession.ts`. `PlaybackPlugin.java` holds a partial wake lock + Wi-Fi lock while a non-YouTube song plays
   or buffers (`useBackgroundPlayback` in PlayerContext, 6 h cap), asks once (`ump.batteryAsked.v1`) for the battery
@@ -242,15 +242,30 @@ packages/
   connects early; `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
+- **TIDAL** (`#/tidal`, `web/src/tidal/`, `core/src/tidal.ts`, `backend/tidal.ts`, `TidalPlugin.kt`; Android only): song and
+  album search, likes, playlists and an import of the user's TIDAL favourites (`syncLibrary`, on launch every 6 h and from
+  Settings; un-likes stay). Uses TIDAL's official Android SDK from Maven Central (`com.tidal.sdk:player` 0.0.80 with the
+  `auth` 0.10.1 / `eventproducer` 0.3.2 it was built against; TrueTime comes from JitPack, limited to `com.github.*`). The
+  plugin is the app's only Kotlin file (AGP 9 built-in Kotlin). **Sign-in**: the user's own client ID (Settings,
+  `settings.tidal.v1`, no secret); the auth module's login (Authorization Code + PKCE, scopes `TIDAL_SCOPES`) opens in the
+  browser and comes back to `unifiedplayer://tidal-callback` (intent-filter; `authResult` event). The SDK stores the tokens
+  encrypted and refreshes them; JS only asks `token()` for a current one (plus the user id). `TidalAuth` is one instance per
+  process, so a changed client ID needs an app restart (`restartNeeded`). **API**: `openapi.tidal.com/v2` (JSON:API,
+  cursor paging); calls go through the plugin's `request()` (no CORS in the WebView; only that host). Search = search ids,
+  then `/tracks?filter[id]&include=artists,albums` and `/albums?filter[id]&include=artists,coverArt` (batches of 20).
+  **Playback**: TIDAL's player (ExoPlayer) inside the app, so TIDAL songs mix in the one queue and keep playing with the
+  screen off; `tidal/externalPlayer.ts` mirrors `playerState` (polled every 500 ms while playing), `ended` and
+  `playerError`. Without a subscription TIDAL plays 30-second previews; `preview` in the state triggers a notice
+  (`controller.showNotice`). Its sound bypasses our EQ and it has no volume control (`controlsVolume = false`).
 - **Unified search** (`pages/Search.tsx` + `components/StreamingSearch.tsx`): the library results update as you type; Spotify
-  (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
+  and TIDAL (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
   or a recent search) and kept in module memory. "See all" and album cards open the Spotify/YouTube tab on those
-  results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
+  results via `showSpotify` / `showTidal` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 - **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
-  `YouTubeSource.subscribe`; Spotify = signed in): the YouTube/Spotify menu tabs (`useTabs` in App.tsx) and their Search
+  `YouTubeSource.subscribe`; Spotify, TIDAL = signed in): the YouTube/Spotify/TIDAL menu tabs (`useTabs` in App.tsx) and their Search
   sections appear only once set up, without a restart. Their pages still open from a link (e.g. Settings). Once set up,
   each Settings card has an on/off switch (`backend/streamingSwitch.ts`, localStorage `ump.streamingOn.v1`, on by default):
-  off hides the tab and Search section and skips Spotify's automatic library import; the key/sign-in and saved songs stay.
+  off hides the tab and Search section and skips Spotify's / TIDAL's automatic library import; the key/sign-in and saved songs stay.
   `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
 ## Planned: phase 3 (not started; the user decides when to build it)

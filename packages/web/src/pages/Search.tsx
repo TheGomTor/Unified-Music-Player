@@ -63,7 +63,7 @@ export function Search() {
         </section>
       ) : <div className="empty">Find songs, artists and albums from all your sources.</div>)}
 
-      {nothing && (streaming.youtube || streaming.spotify
+      {nothing && (streaming.youtube || streaming.spotify || streaming.tidal
         ? <p className="muted small">Nothing in your library for “{q}”.</p>
         : <div className="empty">No results for “{q}”.</div>)}
 

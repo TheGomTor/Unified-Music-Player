@@ -3,7 +3,7 @@ import { isStreamingOn } from './streamingSwitch';
 import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
-import { isNativeApp, nativeMediaLibrary, nativeSecrets, nativeSpotify } from './native';
+import { isNativeApp, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal } from './native';
 
 export * from './types';
 
@@ -35,6 +35,7 @@ function createBackend(): Backend {
     connectionType: () => (navigator as Navigator & { connection?: { type?: string } }).connection?.type,
     // Lets the user restrict their YouTube API key to this app (Google Cloud "Android apps" restriction).
     spotifyNative: native ? nativeSpotify : null,
+    tidalNative: native ? nativeTidal : null,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
   // Pick up new/removed songs on every launch (like the server's SCAN_ON_START).
@@ -42,6 +43,10 @@ function createBackend(): Backend {
   // Keep imported Spotify Liked Songs and playlists up to date (at most every 6 hours).
   backend.spotify.status().then((s) => {
     if (s.signedIn && isStreamingOn('spotify') && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.spotify.syncLibrary();
+  }).catch(() => {});
+  // Same for TIDAL favourites.
+  backend.tidal.status().then((s) => {
+    if (s.signedIn && isStreamingOn('tidal') && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.tidal.syncLibrary();
   }).catch(() => {});
   return backend;
 }

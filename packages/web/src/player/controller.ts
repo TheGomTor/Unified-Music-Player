@@ -210,6 +210,8 @@ export class PlayerController {
   }
 
   dismissNotice() { this.notice = null; this.publish(); }
+  /** Shows a short message (e.g. from a player of another service). */
+  showNotice(msg: string) { this.flash(msg); this.publish(); }
 
   // ---------- public API ----------
   playTracks(tracks: Track[], startIndex = 0) {
