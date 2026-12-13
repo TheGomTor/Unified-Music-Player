@@ -70,6 +70,9 @@ export interface DeviceDeps {
   tidalNative?: TidalNative | null;
   /** False while TIDAL is paused (features.ts): no TIDAL service at all. Default true. */
   tidal?: boolean;
+  /** The synthesized demo stream (tests and `?device&demo` previews only). Off: no demo provider, and demo songs left
+   *  from older versions are deleted from the library, Liked, playlists and Removed. Default false. */
+  demo?: boolean;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
@@ -202,7 +205,7 @@ export class DeviceBackend implements Backend {
     this.status.local = this.deps.mediaLibrary
       ? { available: false, message: 'Not scanned yet' }
       : { available: false, message: 'Phone music is only available in the Android app' };
-    this.status.mock = { available: true, message: `${DEMO_CATALOG.length} demo tracks (synthesized on the phone)` };
+    if (this.deps.demo) this.status.mock = { available: true, message: `${DEMO_CATALOG.length} demo tracks (synthesized on the phone)` };
   }
 
   private async connectSubsonic(cfg: { url: string; user: string; transcodeFormat: string }) {
@@ -232,8 +235,8 @@ export class DeviceBackend implements Backend {
     await this.ready;
     const list: ProviderInfo[] = [
       { id: 'local', kind: 'local', displayName: 'Phone music', ...this.info('local') },
-      { id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') },
     ];
+    if (this.deps.demo) list.push({ id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') });
     if (this.subsonicCfg) list.push({ id: 'subsonic', kind: 'streaming', displayName: 'Subsonic / Navidrome', ...this.info('subsonic') });
     return { providers: list, stats: this.catalog.stats(), refresh: structuredClone(this.refreshState) };
   }
@@ -258,7 +261,8 @@ export class DeviceBackend implements Backend {
     this.emit();
     try {
       await this.sync('local', () => this.syncLocal());
-      await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords(), this.isoNow()));
+      if (this.deps.demo) await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords(), this.isoNow()));
+      else await this.purgeDemo();
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
       await this.persistCatalog();
     } finally {
@@ -457,6 +461,24 @@ export class DeviceBackend implements Backend {
     await Promise.all([this.persistRemoved(), playlistEntries ? this.persistPlaylists() : null, likes ? this.persistLikes() : null]);
     this.emit();
     return { removed: done.length, playlistEntries };
+  }
+
+  /** Delete demo songs left from older versions everywhere: library, Liked, playlists and Removed. */
+  private async purgeDemo() {
+    const isDemo = (id: string) => id.startsWith('mock:');
+    const ids = new Set<string>();
+    for (const e of this.catalog.toJSON()) if (e.providerId === 'mock') ids.add(e.id);
+    for (const t of this.likesStore.toJSON().tracks) if (isDemo(t.trackId)) ids.add(t.trackId);
+    for (const p of this.playlistStore.toJSON().playlists) for (const e of p.entries) if (isDemo(e.trackId)) ids.add(e.trackId);
+    for (const id of this.removed.keys()) if (isDemo(id)) ids.add(id);
+    if (!ids.size) return;
+    this.catalog.replaceProvider('mock', [], this.isoNow());
+    const playlists = this.playlistStore.removeTracks(ids);
+    const likes = this.likesStore.forget(ids);
+    let removed = false;
+    for (const id of ids) removed = this.removed.delete(id) || removed;
+    if (removed) this.catalog.setHidden(this.removed.keys());
+    await Promise.all([playlists ? this.persistPlaylists() : null, likes ? this.persistLikes() : null, removed ? this.persistRemoved() : null]);
   }
 
   async removedTracks() {

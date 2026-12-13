@@ -161,7 +161,7 @@ export function SoundPanel({ showSleep = true, track }: { showSleep?: boolean; t
 
       {!track && (
         <p className="snd-hint snd-note">
-          These apply to your phone's songs and the demo songs. On the phone, Subsonic songs come straight from your server, so they
+          These apply to your phone's songs. On the phone, Subsonic songs come straight from your server, so they
           only get crossfade, speed, levelling (with ReplayGain tags) and the sleep timer. Spotify and YouTube songs play in their own
           players: YouTube gets speed and the sleep timer, Spotify only the sleep timer. Now Playing shows just the options that work
           for the song that's playing. If music stops when the phone locks with the equalizer on, turn the equalizer off.

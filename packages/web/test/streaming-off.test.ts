@@ -14,6 +14,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 function backend() {
   const deps: DeviceDeps = {
+    demo: true,
     kv: new MemoryKV(), mediaLibrary: null,
     secrets: { get: async () => null, set: async () => {}, remove: async () => {} },
     localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',
@@ -96,6 +97,7 @@ describe('TIDAL while paused (features.ts)', () => {
     expect(isStreamingOn('tidal')).toBe(false);
     expect(streamingOff()).toContain('tidal');
     const deps: DeviceDeps = {
+      demo: true,
       kv: new MemoryKV(), mediaLibrary: null, tidal: false,
       secrets: { get: async () => null, set: async () => {}, remove: async () => {} },
       localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',

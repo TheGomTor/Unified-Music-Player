@@ -97,7 +97,7 @@ function BackgroundCard() {
     <div className="card">
       <h2>Background playback</h2>
       <p className="muted small">
-        Songs from your phone, your server and the demo stream keep playing when the app is minimised or the phone is locked.
+        Songs from your phone and your music server keep playing when the app is minimised or the phone is locked.
         Battery saving: {unrestricted === null ? '…' : unrestricted ? <strong>unrestricted ✓</strong> : <strong>restricted — the phone may stop playback</strong>}.
       </p>
       <p className="muted small">

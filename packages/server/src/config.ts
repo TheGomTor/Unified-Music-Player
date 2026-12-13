@@ -41,7 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     musicDir: resolveFromRoot(musicDir),
     dbPath: resolveFromRoot(env.DB_PATH ?? 'data/library.db'),
     scanOnStart: bool(env.SCAN_ON_START, true),
-    mockStreaming: bool(env.MOCK_STREAMING, true),
+    mockStreaming: bool(env.MOCK_STREAMING, false),
     fetchArtwork: bool(env.FETCH_ARTWORK, true),
     musicBrainzUrl: env.MUSICBRAINZ_URL?.trim() || undefined,
     coverArtUrl: env.COVERART_URL?.trim() || undefined,

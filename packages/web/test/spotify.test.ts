@@ -140,6 +140,7 @@ describe('SpotifyService: sign-in and library import', () => {
     const secrets = new Map<string, string>();
     const store = new Map<string, string>();
     const deps: DeviceDeps = {
+      demo: true,
       kv: new MemoryKV(), mediaLibrary: null,
       secrets: { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => void secrets.set(k, v), remove: async (k) => void secrets.delete(k) },
       localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',

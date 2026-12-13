@@ -14,11 +14,13 @@ export const ANDROID_CERT_SHA1 = 'AB5D543B6AA4E5F784E42C2488644380642E1DD0';
 
 function createBackend(): Backend {
   // Inside the Android app there is no Node server: everything runs on the phone.
-  // `?device` lets you preview the on-device backend in a desktop browser (demo stream only).
-  const forceDevice = typeof location !== 'undefined' && new URLSearchParams(location.search).has('device');
+  // `?device` lets you preview the on-device backend in a desktop browser; add `&demo` for the synthesized demo songs.
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
+  const forceDevice = params.has('device');
   if (!isNativeApp() && !forceDevice) return new HttpBackend();
   const native = isNativeApp();
   const backend = new DeviceBackend({
+    demo: !native && params.has('demo'),
     kv: new IndexedDbKV(),
     mediaLibrary: native ? nativeMediaLibrary : null,
     secrets: native ? nativeSecrets : {

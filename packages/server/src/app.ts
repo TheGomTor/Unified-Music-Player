@@ -54,7 +54,25 @@ export function createContext(
   const service = new LibraryService(library, providers);
   // After scans and syncs settle, look for covers of songs that still have none.
   service.onIdle = () => { art.run().catch(() => {}); };
-  return { db, library, providers, playlists: new PlaylistRepository(db, library), likes: new LikesRepository(db, library), service, art };
+  const playlists = new PlaylistRepository(db, library);
+  const likes = new LikesRepository(db, library);
+  if (!extra.providers && !config.mockStreaming) purgeDemo(db, library, playlists, likes);
+  return { db, library, providers, playlists, likes, service, art };
+}
+
+/** The demo stream is off: delete its songs left from older versions (library, Liked, playlists, Removed). */
+function purgeDemo(db: DB, library: LibraryRepository, playlists: PlaylistRepository, likes: LikesRepository) {
+  const rows = db.prepare(`
+    SELECT id FROM tracks WHERE provider_id = 'mock'
+    UNION SELECT track_id FROM liked_tracks WHERE track_id LIKE 'mock:%'
+    UNION SELECT track_id FROM playlist_entries WHERE track_id LIKE 'mock:%'
+    UNION SELECT id FROM removed_tracks WHERE id LIKE 'mock:%'`).all() as { id: string }[];
+  if (!rows.length) return;
+  const ids = rows.map((r) => r.id);
+  playlists.removeTracks(ids);
+  likes.forget(ids);
+  db.prepare(`DELETE FROM removed_tracks WHERE id LIKE 'mock:%'`).run();
+  library.prune('mock', library.nextGeneration('mock'));
 }
 
 const idsBody = (body: unknown): string[] => {
