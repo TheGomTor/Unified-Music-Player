@@ -7,6 +7,7 @@ import { PageHead, plural } from '../pages/shared';
 import { Icon } from '../ui/icons';
 import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
+import { useTidalStatus } from '../tidal/TidalView';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn } from './useStreaming';
@@ -41,6 +42,7 @@ export function SettingsView() {
 
       {backend.youtube && <YouTubeKeyForm />}
       {backend.spotify && <SpotifyCard />}
+      {backend.tidal && <TidalCard />}
 
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
         <div className="card">
@@ -254,7 +256,7 @@ function ServiceHead({ title, service, configured }: { title: string; service: S
         <h2>{title}</h2>
         {configured && <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />}
       </div>
-      {configured && !on && <div className="notice">Off: {title} is hidden from the menu and Search{service === 'spotify' ? ' and your library isn\'t imported' : ''}. Your {service === 'spotify' ? 'sign-in' : 'key'} and saved songs stay; switch it on to use it again.</div>}
+      {configured && !on && <div className="notice">Off: {title} is hidden from the menu and Search{service !== 'youtube' ? ' and your library isn\'t imported' : ''}. Your {service !== 'youtube' ? 'sign-in' : 'key'} and saved songs stay; switch it on to use it again.</div>}
     </>
   );
 }
@@ -318,6 +320,73 @@ function SpotifyCard() {
               : 'Your Liked Songs and playlists haven\'t been imported yet.'}
           </p>
           <div className="actions-row"><button className="pill" disabled={sync.running} onClick={() => void sp.syncLibrary()}><Icon name="refresh" size={16} /> {sync.at ? 'Update from Spotify' : 'Import my library'}</button></div>
+        </>
+      )}
+      {sync?.error && <div className="notice error">{sync.error}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+    </div>
+  );
+}
+
+function TidalCard() {
+  const { toast } = useAppData();
+  const td = backend.tidal!;
+  const st = useTidalStatus();
+  const [id, setId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const act = async (fn: () => Promise<{ ok: boolean; message: string } | void>) => {
+    setBusy(true); setResult(null);
+    try { const r = await fn(); if (r) setResult(r); } catch (e) { setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
+  };
+  const saveId = (e: FormEvent) => { e.preventDefault(); void act(async () => { const r = await td.setClientId(id); if (r.ok) setId(''); return r; }); };
+  const signOut = () => {
+    if (!window.confirm('Sign out of TIDAL on this phone? Songs you saved or imported stay.')) return;
+    void act(async () => { await td.signOut(); toast('Signed out of TIDAL'); });
+  };
+  const sync = st?.sync;
+  return (
+    <div className="card">
+      <ServiceHead title="TIDAL" service="tidal" configured={Boolean(st?.signedIn)} />
+      <p className="muted small">
+        Search TIDAL on the <a href="#/tidal">TIDAL</a> page and import your TIDAL favourites. TIDAL songs play right here through
+        TIDAL's own player, with the screen off too, mixed with all your other songs. Full songs need a TIDAL subscription;
+        without one TIDAL plays 30-second previews.
+      </p>
+      {st && !st.clientId && (
+        <details className="muted small">
+          <summary>How to get a client ID (one time, about 3 minutes)</summary>
+          <ol>
+            <li>Open developer.tidal.com, log in with your TIDAL account and open the <b>Dashboard</b>.</li>
+            <li>Create an app (any name).</li>
+            <li>In the app's settings add the Redirect URI <code>unifiedplayer://tidal-callback</code>.</li>
+            <li>Under scopes, turn on <b>search.read</b>, <b>collection.read</b>, <b>playlists.read</b> and <b>playback</b>, and save.</li>
+            <li>Copy the app's <b>Client ID</b> (not the secret) and paste it here.</li>
+          </ol>
+        </details>
+      )}
+      <form onSubmit={saveId}>
+        <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : 'Letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
+        <div className="actions-row"><button className="pill" type="submit" disabled={busy || !id.trim()}>Save client ID</button></div>
+      </form>
+      {st?.restartNeeded && <div className="notice">Close Tunebridge (swipe it away in recent apps) and open it again to use the new client ID.</div>}
+      {st?.clientId && !st.restartNeeded && (
+        <>
+          <p className="small">{st.signedIn ? 'Signed in to TIDAL' : 'Not signed in'}</p>
+          <div className="actions-row">
+            {!st.signedIn && <button className="pill accent" disabled={busy} onClick={() => void act(async () => { await td.signIn(); })}>Sign in to TIDAL</button>}
+            {st.signedIn && <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>}
+          </div>
+        </>
+      )}
+      {st?.signedIn && sync && (
+        <>
+          <p className="muted small">
+            {sync.running ? `Importing your favourites… ${sync.progress ?? ''}`
+              : sync.at ? `Imported ${plural(sync.songs, 'favourite')} · ${new Date(sync.at).toLocaleString()}`
+              : 'Your TIDAL favourites haven\'t been imported yet.'}
+          </p>
+          <div className="actions-row"><button className="pill" disabled={sync.running} onClick={() => void td.syncLibrary()}><Icon name="refresh" size={16} /> {sync.at ? 'Update from TIDAL' : 'Import my favourites'}</button></div>
         </>
       )}
       {sync?.error && <div className="notice error">{sync.error}</div>}

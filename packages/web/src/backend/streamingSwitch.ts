@@ -2,7 +2,7 @@
  * On/off switches for set-up streaming services (Settings). Off hides the service's menu tab and Search section and
  * skips its automatic library import; its key / sign-in and saved songs stay. Stored in localStorage, on by default.
  */
-export type StreamingService = 'youtube' | 'spotify';
+export type StreamingService = 'youtube' | 'spotify' | 'tidal';
 
 const KEY = 'ump.streamingOn.v1';
 const listeners = new Set<() => void>();

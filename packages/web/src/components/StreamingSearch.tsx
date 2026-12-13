@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { youtubeToTrack, type SpotifyAlbum, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
+import { youtubeToTrack, type SpotifyAlbum, type TidalAlbum, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
 import { usePlayer } from '../player/PlayerContext';
 import { showSpotify } from '../spotify/SpotifyView';
+import { showTidal } from '../tidal/TidalView';
 import { useStreamingSetup } from './useStreaming';
 import { showYouTube } from '../youtube/YouTubeView';
 import { href } from '../ui/router';
@@ -12,16 +13,17 @@ import { TrackList } from './TrackList';
 const SONGS = 5;
 
 interface SpotifyHits { query: string; songs: Track[]; next: number | null; albums: SpotifyAlbum[]; error: string | null }
+interface TidalHits { query: string; songs: Track[]; next: string | null; albums: TidalAlbum[]; error: string | null }
 interface YouTubeHits {
   query: string; songs: YouTubeVideo[]; next: string | null;
   albums: YouTubeAlbum[]; albumsNext: string | null; error: string | null;
 }
 
 /** Kept outside the component so going back to Search doesn't search (and spend YouTube quota) again. */
-const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHits | null };
+const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHits | null, tidal: null as TidalHits | null };
 
 /**
- * Spotify and YouTube sections of the Search page. They search only when `query` changes, which the
+ * Spotify, TIDAL and YouTube sections of the Search page. They search only when `query` changes, which the
  * page does when you press Search (not while typing), since each YouTube search costs ~1% of the
  * daily quota (songs + albums: ~2%). "See all" and album cards open the YouTube tab on these
  * results, so nothing is searched again.
@@ -29,7 +31,23 @@ const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHi
 export function StreamingSearch({ query }: { query: string }) {
   const sp = backend.spotify;
   const yt = backend.youtube;
+  const td = backend.tidal;
   const on = useStreamingSetup();
+  const [tidal, setTidal] = useState(memory.tidal);
+  const [tdBusy, setTdBusy] = useState(false);
+  useEffect(() => { memory.tidal = tidal; }, [tidal]);
+  const tdReady = on.tidal;
+  useEffect(() => {
+    if (!query || !td || !tdReady || tidal?.query === query) return;
+    let live = true;
+    setTdBusy(true);
+    Promise.all([td.searchSongs(query), td.searchAlbums(query)]).then(
+      ([s, a]) => { if (live) setTidal({ query, songs: s.items, next: s.next, albums: a.items, error: null }); },
+      (e) => { if (live) setTidal({ query, songs: [], next: null, albums: [], error: (e as Error).message }); },
+    ).finally(() => { if (live) setTdBusy(false); });
+    return () => { live = false; };
+  }, [query, td, tdReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [spotify, setSpotify] = useState(memory.spotify);
   const [youtube, setYoutube] = useState(memory.youtube);
   const [busy, setBusy] = useState({ spotify: false, youtube: false });
@@ -61,12 +79,13 @@ export function StreamingSearch({ query }: { query: string }) {
   }, [query, yt, ytKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only services that are set up get a section (and are mentioned at all).
-  const names = [spReady && 'Spotify', ytKey && 'YouTube'].filter(Boolean);
+  const names = [spReady && 'Spotify', tdReady && 'TIDAL', ytKey && 'YouTube'].filter(Boolean);
   if (!names.length) return null;
-  if (!query) return <p className="muted small pad">Press Search to also search {names.join(' and ')}.</p>;
+  if (!query) return <p className="muted small pad">Press Search to also search {names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}.</p>;
   return (
     <>
       {spReady && <SpotifySection query={query} hits={spotify?.query === query ? spotify : null} busy={busy.spotify} />}
+      {tdReady && <TidalSection query={query} hits={tidal?.query === query ? tidal : null} busy={tdBusy} />}
       {ytKey && <YouTubeSection query={query} hits={youtube?.query === query ? youtube : null} busy={busy.youtube} />}
     </>
   );
@@ -92,6 +111,35 @@ function SpotifySection({ query, hits, busy }: { query: string; hits: SpotifyHit
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.albums.length > 0 && (
         <Shelf title="Spotify albums">
+          {hits.albums.map((a) => (
+            <button key={a.id} className="card" onClick={() => open(a)}>
+              {a.artworkUrl ? <img className="art-fill" src={a.artworkUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="art-fill" />}
+              <span className="card-title ellipsis">{a.title}</span>
+              <span className="card-sub ellipsis">{[a.artist, a.year].filter(Boolean).join(' · ')}</span>
+            </button>
+          ))}
+        </Shelf>
+      )}
+    </section>
+  );
+}
+
+function TidalSection({ query, hits, busy }: { query: string; hits: TidalHits | null; busy: boolean }) {
+  const player = usePlayer();
+  const open = (album?: TidalAlbum) => {
+    if (hits) showTidal({ query, songs: { items: hits.songs, next: hits.next }, album });
+    location.hash = href.tidal();
+  };
+  const songs = hits?.songs.slice(0, SONGS) ?? [];
+  return (
+    <section className="stream-results" aria-label="TIDAL results">
+      <Head title="TIDAL" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
+      {busy && <p className="muted small">Searching TIDAL…</p>}
+      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits && !hits.error && !hits.songs.length && !hits.albums.length && <p className="muted small">No TIDAL results for “{query}”.</p>}
+      {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
+      {hits && hits.albums.length > 0 && (
+        <Shelf title="TIDAL albums">
           {hits.albums.map((a) => (
             <button key={a.id} className="card" onClick={() => open(a)}>
               {a.artworkUrl ? <img className="art-fill" src={a.artworkUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="art-fill" />}

@@ -4,8 +4,9 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
-import { nativePlayback, nativeSpotify } from '../backend/native';
+import { nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
+import { TidalExternalPlayer } from '../tidal/externalPlayer';
 import { isYouTubeTrack } from '@ump/core';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
 import { WebAudioSound } from './soundGraph';
@@ -32,6 +33,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const sp = backend.spotify;
       engine.addExternalPlayer(new SpotifyExternalPlayer(nativeSpotify, () => sp.getClientId()));
     }
+    // TIDAL songs play through TIDAL's player SDK inside the app (Android app only).
+    if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
     return { controller, youtube };

@@ -1,7 +1,7 @@
-import type { SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
+export type { TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -44,6 +44,30 @@ export interface SpotifySource {
   searchAlbums(query: string, offset?: number): Promise<SpotifyResults<SpotifyAlbum>>;
   albumTracks(album: SpotifyAlbum): Promise<Track[]>;
   /** Import Liked Songs (as likes) and playlists (as app playlists, kept up to date). */
+  syncLibrary(): Promise<void>;
+  subscribe(cb: () => void): () => void;
+}
+
+/** TIDAL (Android app): search, albums and favourites via the TIDAL API; playback through TIDAL's player SDK. */
+export interface TidalStatus {
+  clientId: string | null;
+  signedIn: boolean;
+  /** A new client ID was saved; it's used after the app is restarted. */
+  restartNeeded: boolean;
+  sync: { running: boolean; at: string | null; songs: number; error: string | null; progress: string | null };
+}
+/** `next`: cursor of the following page (TIDAL pages by cursor), null at the end. */
+export interface TidalResults<T> { items: T[]; next: string | null }
+export interface TidalSource {
+  status(): Promise<TidalStatus>;
+  setClientId(id: string): Promise<{ ok: boolean; message: string }>;
+  /** Opens TIDAL's sign-in page; the app comes back by itself when it's done. */
+  signIn(): Promise<void>;
+  signOut(): Promise<void>;
+  searchSongs(query: string, cursor?: string | null): Promise<TidalResults<Track>>;
+  searchAlbums(query: string, cursor?: string | null): Promise<TidalResults<TidalAlbum>>;
+  albumTracks(album: TidalAlbum): Promise<Track[]>;
+  /** Import the user's TIDAL favourite tracks as likes. */
   syncLibrary(): Promise<void>;
   subscribe(cb: () => void): () => void;
 }
@@ -136,6 +160,8 @@ export interface Backend {
   youtube?: YouTubeSource;
   /** Only on-device: Spotify (needs the user's Spotify app client ID, the Spotify app and Premium). */
   spotify?: SpotifySource;
+  /** Only on-device: TIDAL (needs the user's TIDAL app client ID and a TIDAL subscription for full songs). */
+  tidal?: TidalSource;
 }
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */

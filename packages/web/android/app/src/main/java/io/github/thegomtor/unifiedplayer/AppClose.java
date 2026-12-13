@@ -36,6 +36,8 @@ final class AppClose {
         };
         // Don't wait for Spotify forever (not answering, or the app was killed).
         main.postDelayed(end, SPOTIFY_WAIT_MS);
+        // TIDAL plays inside our process: stopping its player is enough (the process ends anyway).
+        try { TidalPlugin.stopForClose(); } catch (RuntimeException ignored) { /* not loaded */ }
         try {
             SpotifyPlugin.pauseForClose(() -> main.post(end));
         } catch (RuntimeException e) {

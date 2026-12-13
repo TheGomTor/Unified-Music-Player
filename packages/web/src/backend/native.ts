@@ -84,3 +84,34 @@ export interface SpotifyNative {
 const SpotifyPluginJs = registerPlugin<SpotifyNative>('Spotify');
 /** Only in the Android app (null in a browser). */
 export const nativeSpotify: SpotifyNative | null = Capacitor.isNativePlatform() ? SpotifyPluginJs : null;
+
+/** JS side of TidalPlugin.kt: TIDAL's SDK for sign-in, the API token, API calls and playback. */
+export interface TidalPlayerState {
+  id: string | null;
+  state: 'IDLE' | 'PLAYING' | 'NOT_PLAYING' | 'STALLED';
+  positionMs: number;
+  durationMs: number;
+  /** Set when TIDAL plays only a 30-second preview (e.g. SUBSCRIPTION: no TIDAL subscription). */
+  preview: string | null;
+}
+export interface TidalNative {
+  /** restartNeeded: a different client ID only takes effect after the app is restarted. */
+  configure(o: { clientId: string; scopes: string[] }): Promise<{ restartNeeded: boolean }>;
+  status(): Promise<{ configured: boolean; signedIn: boolean }>;
+  login(): Promise<void>;
+  logout(): Promise<void>;
+  token(): Promise<{ token: string | null; userId: string | null }>;
+  request(o: { url: string }): Promise<{ status: number; body: string }>;
+  play(o: { id: string; positionMs?: number }): Promise<void>;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
+  seekTo(o: { positionMs: number }): Promise<void>;
+  stop(): Promise<void>;
+  addListener(event: 'playerState', cb: (s: TidalPlayerState) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'ended', cb: (d: { id: string | null }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'playerError', cb: (d: { id: string | null; code: string; message: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'authResult', cb: (d: { ok: boolean; error: string | null }) => void): Promise<PluginListenerHandle>;
+}
+const TidalPluginJs = registerPlugin<TidalNative>('Tidal');
+/** Only in the Android app (null in a browser). */
+export const nativeTidal: TidalNative | null = Capacitor.isNativePlatform() ? TidalPluginJs : null;
