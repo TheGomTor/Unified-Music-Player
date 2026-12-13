@@ -83,6 +83,8 @@ export class CatalogStore {
   private artFn: ((e: CatalogEntry) => boolean) | null = null;
   /** Ids the user removed: kept in the store (syncs keep updating them) but invisible to every read. */
   private hidden = new Set<string>();
+  /** Providers switched off by the user (phone app): all their songs are invisible until switched back on. */
+  private hiddenProviders = new Set<string>();
 
   constructor(entries: CatalogEntry[] = []) {
     for (const e of entries) this.put(e);
@@ -140,10 +142,18 @@ export class CatalogStore {
   /** Replace the set of removed (hidden) ids. */
   setHidden(ids: Iterable<string>) { this.hidden = new Set(ids); this.sorted = null; }
 
+  /** Replace the set of switched-off providers (e.g. "spotify"). */
+  setHiddenProviders(ids: Iterable<string>) { this.hiddenProviders = new Set(ids); this.sorted = null; }
+
+  private isHidden(e: CatalogEntry) { return this.hidden.has(e.id) || this.hiddenProviders.has(e.providerId); }
+
   /** Entry regardless of whether it was removed (for the removed-songs list). */
   getIncludingHidden(id: string): CatalogEntry | null { return this.byId.get(id)?.entry ?? null; }
 
-  get(id: string): CatalogEntry | null { return this.hidden.has(id) ? null : (this.byId.get(id)?.entry ?? null); }
+  get(id: string): CatalogEntry | null {
+    const e = this.byId.get(id)?.entry;
+    return e && !this.isHidden(e) ? e : null;
+  }
 
   getMany(ids: string[]): Map<string, Track> {
     const out = new Map<string, Track>();
@@ -154,7 +164,7 @@ export class CatalogStore {
   stats(): LibraryStats {
     const s: LibraryStats = { total: 0, local: 0, streaming: 0, byProvider: {} };
     for (const { entry } of this.byId.values()) {
-      if (this.hidden.has(entry.id)) continue;
+      if (this.isHidden(entry)) continue;
       s.total++;
       s[entry.kind as SourceKind]++;
       s.byProvider[entry.providerId] = (s.byProvider[entry.providerId] ?? 0) + 1;
@@ -168,7 +178,7 @@ export class CatalogStore {
     const terms = qy.q ? searchTerms(qy.q) : [];
     if (qy.q && qy.q.trim() && terms.length === 0) return { tracks: [], total: 0, limit, offset };
 
-    if (!this.sorted) this.sorted = [...this.byId.values()].filter((ix) => !this.hidden.has(ix.entry.id)).sort((a, b) => compareTracks(a.entry, b.entry));
+    if (!this.sorted) this.sorted = [...this.byId.values()].filter((ix) => !this.isHidden(ix.entry)).sort((a, b) => compareTracks(a.entry, b.entry));
     const artist = qy.artist ? normalizeText(qy.artist) : null;
     const album = qy.album ? normalizeText(qy.album) : null;
     const albumArtist = qy.albumArtist ? normalizeText(qy.albumArtist.trim()) : null;
@@ -202,7 +212,7 @@ export class CatalogStore {
   /** Every visible song with its addedAt, for album/artist summaries. */
   browseTracks(): (Track & { addedAt?: string | null })[] {
     const out: (Track & { addedAt?: string | null })[] = [];
-    for (const { entry } of this.byId.values()) if (!this.hidden.has(entry.id)) out.push({ ...this.pub(entry), addedAt: entry.addedAt ?? null });
+    for (const { entry } of this.byId.values()) if (!this.isHidden(entry)) out.push({ ...this.pub(entry), addedAt: entry.addedAt ?? null });
     return out;
   }
 

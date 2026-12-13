@@ -11,6 +11,7 @@ import { isYouTubeTrack } from '@ump/core';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
 import { WebAudioSound } from './soundGraph';
 import { getSound, subscribeSound } from './soundSettings';
+import { streamingOff, subscribeStreamingOn } from '../backend/streamingSwitch';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -37,6 +38,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
+    controller.setHiddenProviders(streamingOff());
+    subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
     return { controller, youtube };
   }, []);
   useMediaSession(controller);

@@ -266,6 +266,13 @@ packages/
   sections appear only once set up, without a restart. Their pages still open from a link (e.g. Settings). Once set up,
   each Settings card has an on/off switch (`backend/streamingSwitch.ts`, localStorage `ump.streamingOn.v1`, on by default):
   off hides the tab and Search section and skips Spotify's / TIDAL's automatic library import; the key/sign-in and saved songs stay.
+  Off also **hides all of that service's songs** (provider id = service name) until it's switched back on, nothing deleted:
+  `DeviceBackend.setHiddenProviders` (fed by `streamingOff()` in `backend/index.ts`) → `CatalogStore.setHiddenProviders`
+  (library, search, albums/artists, liked albums), `likesView()` (Liked songs) and `PlaylistStore.setHiddenProviders`:
+  their entries are left out of reads (positions keep the stored index), a playlist of only their songs is hidden, and
+  `setEntries` / `restoreEntries` put the hidden entries back in their places (`withHidden`), so editing a playlist while
+  a service is off keeps them. `PlayerController.setHiddenProviders` takes them out of the queue and leaves them out of
+  Recently played. The switch stays visible while off, even if no longer set up, so it can be switched back on.
   `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
 ## Planned: phase 3 (not started; the user decides when to build it)

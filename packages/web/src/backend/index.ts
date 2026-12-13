@@ -1,5 +1,5 @@
 import type { Backend } from './types';
-import { isStreamingOn } from './streamingSwitch';
+import { isStreamingOn, streamingOff, subscribeStreamingOn } from './streamingSwitch';
 import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
@@ -38,6 +38,9 @@ function createBackend(): Backend {
     tidalNative: native ? nativeTidal : null,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
+  // Songs of streaming services switched off in Settings are hidden until switched back on.
+  backend.setHiddenProviders(streamingOff());
+  subscribeStreamingOn(() => backend.setHiddenProviders(streamingOff()));
   // Pick up new/removed songs on every launch (like the server's SCAN_ON_START).
   backend.ready.then(() => backend.refreshAll()).catch(() => {});
   // Keep imported Spotify Liked Songs and playlists up to date (at most every 6 hours).
