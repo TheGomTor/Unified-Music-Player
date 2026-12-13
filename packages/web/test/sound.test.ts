@@ -222,3 +222,23 @@ describe('sleep timer', () => {
     expect(engine.crossfadeBlocked).toBe(false);
   });
 });
+
+describe('which sound options apply to a song', () => {
+  const external = (prefix: string, extra: Partial<import('../src/player/engine').ExternalPlayer> = {}) => ({
+    handles: (t: Track) => t.id.startsWith(prefix), load() {}, play() {}, pause() {}, seek() {}, stop() {}, setVolume() {}, ...extra,
+  });
+
+  it('gives own same-origin songs everything, and remote ones all but the Web Audio effects', () => {
+    expect(engine.soundSupport(tr('a', 'X'))).toEqual({ effects: true, levelling: true, crossfade: true, speed: true, fade: true });
+    expect(engine.soundSupport(tr('remote', 'X'))).toEqual({ effects: false, levelling: false, crossfade: true, speed: true, fade: true });
+    // ReplayGain levelling only needs the element's volume.
+    expect(engine.soundSupport(tr('remote', 'X', { replayGainDb: -3 })).levelling).toBe(true);
+  });
+
+  it('gives YouTube speed and the sleep fade, and Spotify only the sleep timer', () => {
+    engine.addExternalPlayer(external('youtube:', { setSpeed() {} }));
+    engine.addExternalPlayer({ ...external('spotify:'), controlsVolume: false });
+    expect(engine.soundSupport(tr('x', 'X', { id: 'youtube:v1' }))).toEqual({ effects: false, levelling: false, crossfade: false, speed: true, fade: true });
+    expect(engine.soundSupport(tr('x', 'X', { id: 'spotify:t1' }))).toEqual({ effects: false, levelling: false, crossfade: false, speed: false, fade: false });
+  });
+});

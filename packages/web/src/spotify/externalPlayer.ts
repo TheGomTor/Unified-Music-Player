@@ -14,6 +14,7 @@ const END_SLACK_MS = 1500;
  * report "ended" and the controller plays the next song of our queue.
  */
 export class SpotifyExternalPlayer implements ExternalPlayer {
+  readonly controlsVolume = false;
   private events: ExternalEvents | null = null;
   private uri: string | null = null;
   /** Spotify is playing (or was asked to play) our song. */

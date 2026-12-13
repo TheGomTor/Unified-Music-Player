@@ -203,7 +203,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         </button>
       </footer>
       <Sheet open={showSound} onDismiss={closeSound} label="Sound">
-        <SoundPanel />
+        <SoundPanel track={s.current} />
       </Sheet>
     </div>
   );

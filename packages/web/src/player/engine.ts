@@ -67,6 +67,20 @@ export interface ExternalPlayer {
   prepare?(track: Track): void;
   /** Playback speed, where the player supports it. */
   setSpeed?(speed: number): void;
+  /** Whether setVolume has any effect (false for Spotify, whose app has its own volume). Default true. */
+  readonly controlsVolume?: boolean;
+}
+
+/** Which sound options can change a track's playback (they're hidden in Now Playing when they can't). */
+export interface SoundSupport {
+  /** Equalizer, mono, balance, skip silence and the levelling compressor (Web Audio on our own elements). */
+  effects: boolean;
+  /** Volume levelling (ReplayGain needs only our element's volume). */
+  levelling: boolean;
+  crossfade: boolean;
+  speed: boolean;
+  /** The sleep timer can fade the volume out (else it just stops). */
+  fade: boolean;
 }
 
 export interface EngineOptions {
@@ -231,6 +245,14 @@ export class PlaybackEngine {
   private externalFor(track: Track | null | undefined): ExternalPlayer | null {
     return (track && this.externals.find((p) => p.handles(track))) || null;
   }
+  /** What the sound settings can do for a track's playback. */
+  soundSupport(track: Track): SoundSupport {
+    const ext = this.externalFor(track);
+    if (ext) return { effects: false, levelling: false, crossfade: false, speed: typeof ext.setSpeed === 'function', fade: ext.controlsVolume !== false };
+    const effects = this.opts.sameOrigin(this.urlFor(track));
+    return { effects, levelling: effects || track.replayGainDb != null, crossfade: true, speed: true, fade: true };
+  }
+
   /** Whether a track is played by an external player instead of our audio elements. */
   isExternal(track: Track | null | undefined): boolean { return this.externalFor(track) !== null; }
 
