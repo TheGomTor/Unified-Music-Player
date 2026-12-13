@@ -234,6 +234,9 @@ packages/
   (songs + albums) and YouTube (songs only, to spend one search of quota) are searched only for a submitted query (Search key
   or a recent search) and kept in module memory. "See all" and Spotify album cards open the Spotify/YouTube tab on those
   results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
+- **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
+  `YouTubeSource.subscribe`; Spotify = signed in): the YouTube/Spotify menu tabs (`useTabs` in App.tsx) and their Search
+  sections appear only once set up, without a restart. Their pages still open from a link (e.g. Settings).
 
 ## Planned: phase 3 (not started; the user decides when to build it)
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and

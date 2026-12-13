@@ -20,16 +20,23 @@ import { QueuePage } from './pages/Queue';
 import { SettingsView } from './components/SettingsView';
 import { YouTubeView } from './youtube/YouTubeView';
 import { SpotifyView } from './spotify/SpotifyView';
+import { useStreamingSetup } from './components/useStreaming';
 
 type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: Route) => boolean };
 
-const TABS: Tab[] = [
+const BASE_TABS: Tab[] = [
   { key: 'home', label: 'Home', icon: 'home', to: href.home(), match: (r) => r.kind === 'home' || r.kind === 'settings' },
   { key: 'search', label: 'Search', icon: 'search', to: href.search(), match: (r) => r.kind === 'search' },
   { key: 'library', label: 'Library', icon: 'library', to: href.library(), match: (r) => ['library', 'album', 'artist', 'playlist'].includes(r.kind) },
-  ...(backend.youtube ? [{ key: 'youtube', label: 'YouTube', icon: 'youtube' as IconName, to: href.youtube(), match: (r: Route) => r.kind === 'youtube' }] : []),
-  ...(backend.spotify ? [{ key: 'spotify', label: 'Spotify', icon: 'spotify' as IconName, to: href.spotify(), match: (r: Route) => r.kind === 'spotify' }] : []),
 ];
+const YOUTUBE_TAB: Tab = { key: 'youtube', label: 'YouTube', icon: 'youtube', to: href.youtube(), match: (r) => r.kind === 'youtube' };
+const SPOTIFY_TAB: Tab = { key: 'spotify', label: 'Spotify', icon: 'spotify', to: href.spotify(), match: (r) => r.kind === 'spotify' };
+
+/** The menu: YouTube and Spotify only once they're set up in Settings. */
+function useTabs(): Tab[] {
+  const on = useStreamingSetup();
+  return [...BASE_TABS, ...(on.youtube ? [YOUTUBE_TAB] : []), ...(on.spotify ? [SPOTIFY_TAB] : [])];
+}
 
 function Page({ route }: { route: Route }) {
   switch (route.kind) {
@@ -49,6 +56,7 @@ function Page({ route }: { route: Route }) {
 
 function Sidebar({ route }: { route: Route }) {
   const { playlists } = useAppData();
+  const TABS = useTabs();
   return (
     <nav className="sidebar" aria-label="Main">
       <div className="brand"><span className="brand-mark"><Icon name="note" size={18} /></span> Unified Player</div>
@@ -69,6 +77,7 @@ function Sidebar({ route }: { route: Route }) {
 }
 
 function TabBar({ route }: { route: Route }) {
+  const TABS = useTabs();
   return (
     <nav className="tabbar" aria-label="Main">
       {TABS.map((t) => (

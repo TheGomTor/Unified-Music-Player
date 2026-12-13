@@ -15,6 +15,8 @@ export interface YouTubeSource {
   searchAlbums(query: string, pageToken?: string | null): Promise<YouTubeAlbumPage>;
   /** An album's songs as playable tracks (cached per album for the session). */
   albumTracks(album: YouTubeAlbum): Promise<Track[]>;
+  /** Called when the key is saved or removed. */
+  subscribe(cb: () => void): () => void;
 }
 
 /** Spotify (Android app): search + the user's library via the Web API; playback in the Spotify app. */

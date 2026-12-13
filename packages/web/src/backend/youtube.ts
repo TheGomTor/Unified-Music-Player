@@ -22,6 +22,7 @@ export class YouTubeService implements YouTubeSource {
   private loaded: Promise<void>;
   /** query+page → results; YouTube search costs 100 of the 10,000 free daily quota units. */
   private cache = new Map<string, unknown>();
+  private listeners = new Set<() => void>();
 
   constructor(private deps: YouTubeDeps) {
     this.loaded = deps.secrets.get(YOUTUBE_KEY_SECRET).then((k) => { if (k) this.client = this.make(k); }).catch(() => {});
@@ -33,6 +34,9 @@ export class YouTubeService implements YouTubeSource {
 
   async hasKey() { await this.loaded; return this.client !== null; }
 
+  subscribe(cb: () => void) { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
+  private changed() { for (const cb of this.listeners) cb(); }
+
   async saveKey(apiKey: string) {
     await this.loaded;
     const key = apiKey.trim();
@@ -43,6 +47,7 @@ export class YouTubeService implements YouTubeSource {
     await this.deps.secrets.set(YOUTUBE_KEY_SECRET, key);
     this.client = client;
     this.cache.clear();
+    this.changed();
     return { ok: true, message: 'YouTube Music search is ready' };
   }
 
@@ -51,6 +56,7 @@ export class YouTubeService implements YouTubeSource {
     await this.deps.secrets.remove(YOUTUBE_KEY_SECRET);
     this.client = null;
     this.cache.clear();
+    this.changed();
   }
 
   search(query: string, pageToken?: string | null): Promise<YouTubeSearchPage> {
