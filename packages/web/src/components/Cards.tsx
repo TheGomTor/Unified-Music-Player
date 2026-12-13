@@ -14,7 +14,20 @@ export function Shelf({ title, action, children }: { title: string; action?: Rea
   );
 }
 
-export function AlbumCard({ a, showArtist = true }: { a: AlbumSummary; showArtist?: boolean }) {
+export function AlbumCard({ a, showArtist = true, selected, onToggle }: { a: AlbumSummary; showArtist?: boolean; selected?: boolean; onToggle?: () => void }) {
+  if (onToggle) {
+    // Selection mode: a tap ticks the album instead of opening it.
+    return (
+      <button className={`card selectable${selected ? ' ticked' : ''}`} role="checkbox" aria-checked={!!selected} aria-label={`${a.album} by ${a.artist}`} onClick={onToggle}>
+        <span className="card-art-wrap">
+          <Artwork track={a.cover} size="fill" />
+          <span className={`trow-check card-check${selected ? ' on' : ''}`} aria-hidden="true">{selected && <Icon name="check" size={16} strokeWidth={3} />}</span>
+        </span>
+        <span className="card-title ellipsis">{a.album}</span>
+        <span className="card-sub ellipsis">{showArtist ? a.artist : [a.year, `${a.trackCount} song${a.trackCount === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</span>
+      </button>
+    );
+  }
   return (
     <a className="card" href={href.album(a.artist, a.album)}>
       <Artwork track={a.cover} size="fill" />

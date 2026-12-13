@@ -1,4 +1,4 @@
-import { playlistArt, type Playlist, type PlaylistSummary } from '@ump/core';
+import { cleanEntrySnapshots, playlistArt, type Playlist, type PlaylistSummary } from '@ump/core';
 import { transaction, type DB } from './db';
 import type { LibraryRepository } from './library/repository';
 
@@ -56,11 +56,38 @@ export class PlaylistRepository {
   setEntries(id: number, trackIds: string[]): Playlist | null {
     if (!this.exists(id)) return null;
     transaction(this.db, () => {
+      // Entries that are unavailable now (source offline) but kept by the caller keep their snapshot.
+      const old = new Map((this.db.prepare('SELECT track_id, title_snapshot, artist_snapshot FROM playlist_entries WHERE playlist_id = ?').all(id) as { track_id: string; title_snapshot: string | null; artist_snapshot: string | null }[])
+        .map((r) => [r.track_id, { trackId: r.track_id, title: r.title_snapshot, artist: r.artist_snapshot }]));
+      const known = this.library.getTracks(trackIds);
+      const unknown = trackIds.filter((t) => !known.has(t) && !old.has(t));
+      if (unknown.length) throw Object.assign(new Error(`unknown track ids: ${unknown.slice(0, 5).join(', ')}`), { statusCode: 400 });
       this.db.prepare('DELETE FROM playlist_entries WHERE playlist_id = ?').run(id);
-      this.writeEntries(id, trackIds, 0);
+      this.writeSnapshots(id, trackIds.map((t) => old.get(t) ?? { trackId: t, title: null, artist: null }));
       this.touch(id);
     });
     return this.get(id);
+  }
+
+  /** Undo: put back an earlier list of entries; songs no longer in the library keep their saved title/artist. */
+  restoreEntries(id: number, entries: unknown): Playlist | null {
+    if (!this.exists(id)) return null;
+    transaction(this.db, () => {
+      // Songs removed from the library since stay out.
+      const removed = this.db.prepare('SELECT 1 FROM removed_tracks WHERE id = ?');
+      const keep = cleanEntrySnapshots(entries).filter((e) => !removed.get(e.trackId));
+      this.db.prepare('DELETE FROM playlist_entries WHERE playlist_id = ?').run(id);
+      this.writeSnapshots(id, keep);
+      this.touch(id);
+    });
+    return this.get(id);
+  }
+
+  /** Write entries from position 0: library songs get fresh title/artist, others keep the given snapshot. */
+  private writeSnapshots(id: number, entries: { trackId: string; title: string | null; artist: string | null }[]) {
+    const known = this.library.getTracks(entries.map((e) => e.trackId));
+    const stmt = this.db.prepare('INSERT INTO playlist_entries(playlist_id, position, track_id, title_snapshot, artist_snapshot) VALUES (?,?,?,?,?)');
+    entries.forEach((e, i) => { const t = known.get(e.trackId); stmt.run(id, i, e.trackId, t?.title ?? e.title, t?.artist ?? e.artist); });
   }
 
   append(id: number, trackIds: string[]): Playlist | null {

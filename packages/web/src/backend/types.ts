@@ -1,4 +1,4 @@
-import type { SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
@@ -73,6 +73,8 @@ export interface Backend {
   createPlaylist(name: string, trackIds?: string[]): Promise<Playlist>;
   renamePlaylist(id: number, name: string): Promise<Playlist>;
   setPlaylistEntries(id: number, trackIds: string[]): Promise<Playlist>;
+  /** Undo: put back an earlier list of entries (unavailable songs keep their saved title/artist). */
+  restorePlaylistEntries(id: number, entries: EntrySnapshot[]): Promise<Playlist>;
   appendToPlaylist(id: number, trackIds: string[]): Promise<Playlist>;
   deletePlaylist(id: number): Promise<void>;
   /** Remove songs from the library and from every playlist. Syncs won't bring them back until restored. */
@@ -95,6 +97,10 @@ export interface Backend {
   setTracksLiked(trackIds: string[], liked: boolean): Promise<LikesState>;
   /** Undo an unlike: put liked songs back with their snapshot and like time. */
   restoreLikedTracks(tracks: LikedTrack[]): Promise<LikesState>;
+  /** Unlike several albums by key (LikedAlbum.key). */
+  unlikeAlbums(keys: string[]): Promise<LikesState>;
+  /** Undo an album unlike: put them back with their like time. */
+  restoreLikedAlbums(albums: LikedAlbum[]): Promise<LikesState>;
   setAlbumLiked(album: string, artist: string, liked: boolean): Promise<LikesState>;
   /** Liked songs resolved like playlist entries (null track = source unavailable). */
   likedSongs(): Promise<{ entries: PlaylistEntry[] }>;
@@ -127,3 +133,6 @@ export interface Backend {
   /** Only on-device: Spotify (needs the user's Spotify app client ID, the Spotify app and Premium). */
   spotify?: SpotifySource;
 }
+
+/** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */
+export interface EntrySnapshot { trackId: string; title: string | null; artist: string | null }

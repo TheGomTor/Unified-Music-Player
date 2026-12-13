@@ -151,6 +151,10 @@ describe('PlaylistStore', () => {
     expect(after.entries[1]).toMatchObject({ trackId: 'subsonic:9', track: null, missing: { title: 'T9', artist: 'A' } });
     // reordering keeps the unavailable entry and its snapshot
     expect(ps.setEntries(p.id, ['subsonic:9', 'local:1'])!.entries[0].missing).toEqual({ title: 'T9', artist: 'A' });
+    // undo after removing the unavailable entry puts it back with its snapshot
+    ps.setEntries(p.id, ['local:1']);
+    const back = ps.restoreEntries(p.id, [{ trackId: 'subsonic:9', title: 'T9', artist: 'A' }, { trackId: 'local:1', title: 'old', artist: 'old' }, { trackId: 'bad' } as never])!;
+    expect(back.entries.map((e) => [e.trackId, e.track?.title ?? e.missing?.title])).toEqual([['subsonic:9', 'T9'], ['local:1', 'T1']]);
 
     expect(() => ps.create('')).toThrow(/name/);
     expect(() => ps.append(p.id, ['local:nope'])).toThrow(/unknown/);

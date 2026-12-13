@@ -1,4 +1,4 @@
-import { LikesStore, cleanLikedTracks, type LikesState, type PlaylistEntry } from '@ump/core';
+import { LikesStore, cleanLikedAlbums, cleanLikedTracks, type LikesState, type PlaylistEntry } from '@ump/core';
 import { transaction, type DB } from './db';
 import type { LibraryRepository } from './library/repository';
 
@@ -10,7 +10,9 @@ export class LikesRepository {
     const tracks = (this.db.prepare('SELECT track_id, title, artist, album, liked_at FROM liked_tracks ORDER BY liked_at DESC, rowid DESC').all() as any[])
       .map((r) => ({ trackId: r.track_id, title: r.title, artist: r.artist, album: r.album, likedAt: r.liked_at }));
     const albums = (this.db.prepare('SELECT key, album, artist, liked_at FROM liked_albums ORDER BY liked_at DESC, rowid DESC').all() as any[])
-      .map((r) => ({ key: r.key, album: r.album, artist: r.artist, likedAt: r.liked_at }));
+      // The key is rebuilt from album + artist: it holds a NUL separator, and Node 22's node:sqlite
+      // cuts text read back at the first NUL (writes and WHERE matches keep the whole string).
+      .map((r) => ({ key: LikesStore.albumKey(r.album, r.artist), album: r.album, artist: r.artist, likedAt: r.liked_at }));
     return { tracks, albums };
   }
 
@@ -32,10 +34,11 @@ export class LikesRepository {
 
   /** Undo an unlike: put liked songs back with their snapshot and like time. */
   restore(entries: unknown): LikesState {
+    // Oldest first, so likes from the same moment keep their order (newest-first list, ties by rowid).
     // Songs removed from the library since stay unliked.
     const ins = this.db.prepare(`INSERT OR IGNORE INTO liked_tracks(track_id, title, artist, album, liked_at)
       SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM removed_tracks WHERE id = ?)`);
-    transaction(this.db, () => { for (const e of cleanLikedTracks(entries)) ins.run(e.trackId, e.title, e.artist, e.album, e.likedAt, e.trackId); });
+    transaction(this.db, () => { for (const e of cleanLikedTracks(entries).reverse()) ins.run(e.trackId, e.title, e.artist, e.album, e.likedAt, e.trackId); });
     return this.list();
   }
 
@@ -43,6 +46,20 @@ export class LikesRepository {
     const key = LikesStore.albumKey(album, artist);
     if (liked) this.db.prepare('INSERT OR IGNORE INTO liked_albums(key, album, artist, liked_at) VALUES (?,?,?,?)').run(key, album, artist, this.now());
     else this.db.prepare('DELETE FROM liked_albums WHERE key = ?').run(key);
+    return this.list();
+  }
+
+  /** Unlike several albums by key. */
+  removeAlbums(keys: string[]): LikesState {
+    const del = this.db.prepare('DELETE FROM liked_albums WHERE key = ?');
+    transaction(this.db, () => { for (const k of keys) del.run(k); });
+    return this.list();
+  }
+
+  /** Undo an album unlike: put them back with their like time. */
+  restoreAlbums(entries: unknown): LikesState {
+    const ins = this.db.prepare('INSERT OR IGNORE INTO liked_albums(key, album, artist, liked_at) VALUES (?,?,?,?)');
+    transaction(this.db, () => { for (const a of cleanLikedAlbums(entries).reverse()) ins.run(a.key, a.album, a.artist, a.likedAt); });
     return this.list();
   }
 

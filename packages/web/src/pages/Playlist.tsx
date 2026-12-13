@@ -8,6 +8,7 @@ import { TrackList } from '../components/TrackList';
 import { ReorderList } from '../components/Reorder';
 import { Artwork } from '../components/common';
 import { Icon } from '../ui/icons';
+import { SelectBar, useSelection } from '../components/Select';
 import { go, href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural } from './shared';
 
@@ -17,6 +18,9 @@ export function PlaylistPage({ id }: { id: number }) {
   const [pl, setPl] = useState<Playlist | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Selection keys are entry positions (a song can be in a playlist twice).
+  const sel = useSelection(pl ? pl.entries.map((e) => String(e.position)) : []);
 
   const load = useCallback(() => backend.playlist(id).then((p) => { setPl(p); setError(null); }).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); }, [load, playlistVersion, libraryVersion]);
@@ -31,6 +35,25 @@ export function PlaylistPage({ id }: { id: number }) {
   const art = playlistArt(playable);
   const save = async (next: string[]) => { setPl(await backend.setPlaylistEntries(id, next)); await reloadPlaylists(); };
   const removeAt = (i: number) => save(ids.filter((_, j) => j !== i));
+  // Remove several songs; Undo puts the exact earlier list back (unavailable songs keep their title/artist).
+  const removePositions = async (positions: Set<string>, undo: boolean) => {
+    const before = pl.entries.map((e) => ({ trackId: e.trackId, title: e.track?.title ?? e.missing?.title ?? null, artist: e.track?.artist ?? e.missing?.artist ?? null }));
+    const n = positions.size;
+    setBusy(true);
+    try { await save(pl.entries.filter((e) => !positions.has(String(e.position))).map((e) => e.trackId)); }
+    catch (e) { toast(`Couldn't update the playlist: ${(e as Error).message}`); return; }
+    finally { setBusy(false); }
+    toast(`Removed ${plural(n, 'song')} from ${pl.name}`, undo ? {
+      label: 'Undo',
+      run: () => { backend.restorePlaylistEntries(id, before).then(async (p) => { setPl(p); await reloadPlaylists(); }, (e) => toast(`Couldn't undo: ${(e as Error).message}`)); },
+    } : undefined);
+  };
+  const removeSelected = async () => { if (sel.selected?.size) { await removePositions(sel.selected, true); sel.stop(); } };
+  const removeAll = async () => {
+    if (!pl.entries.length || !window.confirm(`Remove all ${plural(pl.entries.length, 'song')} from "${pl.name}"? The playlist stays, empty, and the songs stay in your library. This can't be undone.`)) return;
+    await removePositions(new Set(pl.entries.map((e) => String(e.position))), false);
+    sel.stop();
+  };
   const playFrom = (i: number) => player.playTracks(playable, pl.entries.slice(0, i).filter((e) => e.track).length);
   const rename = async () => {
     const name = window.prompt('Rename playlist', pl.name);
@@ -44,7 +67,7 @@ export function PlaylistPage({ id }: { id: number }) {
   return (
     <div className="page detail">
       <PageHead back={href.library('playlists')} actions={
-        <button className={`pill small${editing ? ' accent' : ''}`} onClick={() => setEditing((e) => !e)}>{editing ? <><Icon name="check" size={16} /> Done</> : <><Icon name="edit" size={16} /> Edit</>}</button>
+        <button className={`pill small${editing ? ' accent' : ''}`} onClick={() => { sel.stop(); setEditing((e) => !e); }}>{editing ? <><Icon name="check" size={16} /> Done</> : <><Icon name="edit" size={16} /> Edit</>}</button>
       } />
       <div className="detail-hero">
         <div className="detail-art"><PlaylistTile name={pl.name} art={art} /></div>
@@ -74,10 +97,17 @@ export function PlaylistPage({ id }: { id: number }) {
         </>
       ) : (
         <>
-          <PlayRow tracks={playable} title={pl.name} subtitle={plural(playable.length, 'song')} />
+          {sel.selected
+            ? <SelectBar sel={sel} noun="songs" action="Remove" icon="close" busy={busy} onAction={() => void removeSelected()} />
+            : <PlayRow tracks={playable} title={pl.name} subtitle={plural(playable.length, 'song')} extra={pl.entries.length > 0 && <>
+              <button className="pill" onClick={sel.start}><Icon name="check" size={18} /> Select</button>
+              <button className="pill danger" disabled={busy} onClick={() => void removeAll()}>Remove all</button>
+            </>} />}
           <TrackList
             items={pl.entries.map((e) => ({ key: String(e.position), track: e.track, placeholder: e.missing ?? undefined }))}
             onPlay={playFrom}
+            selected={sel.selected ?? undefined}
+            onToggleSelect={sel.toggle}
             menuExtra={(_it, i) => [{ label: 'Remove from this playlist', icon: 'close', run: () => removeAt(i) }]}
             empty={<>This playlist is empty.<br />Add songs from anywhere with <Icon name="more" size={16} /> › Add to playlist.</>}
           />
