@@ -1,10 +1,19 @@
+import { useState } from 'react';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { AlbumCard, ArtistCard, PlaylistCard, Shelf, TrackCard } from '../components/Cards';
 import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
-import { PageHead, useLoad } from './shared';
+import { PageHead, plural, useLoad } from './shared';
+import { Sheet } from '../ui/Sheet';
+import { useRemoveFromLibrary } from '../components/RemoveSongs';
+
+/** Recently added shows only albums added after the last Clear (localStorage, this device). */
+const CLEARED_KEY = 'ump.recentClearedAt.v1';
+function readClearedAt(): number {
+  try { return Number(localStorage.getItem(CLEARED_KEY)) || 0; } catch { return 0; }
+}
 
 function greeting() {
   const h = new Date().getHours();
@@ -14,8 +23,15 @@ function greeting() {
 export function Home() {
   const player = usePlayer();
   const { history } = usePlayerState();
-  const { playlists, stats, libraryVersion, refresh, startRefresh } = useAppData();
-  const recent = useLoad((signal) => backend.albums({ sort: 'recent', limit: 12 }, signal), [libraryVersion]);
+  const { playlists, stats, libraryVersion, refresh, startRefresh, toast } = useAppData();
+  const removeFromLibrary = useRemoveFromLibrary();
+  const [clearedAt, setClearedAt] = useState(readClearedAt);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const recent = useLoad((signal) => backend.albums({ sort: 'recent', limit: 60 }, signal), [libraryVersion]);
+  const recentAlbums = (recent.data?.albums ?? [])
+    .filter((a) => !clearedAt || (a.addedAt !== null && Date.parse(a.addedAt) > clearedAt))
+    .slice(0, 12);
   const artists = useLoad((signal) => backend.artists({ limit: 16 }, signal), [libraryVersion]);
   const empty = stats !== null && stats.total === 0;
 
@@ -25,6 +41,25 @@ export function Home() {
     player.setShuffle(true);
     player.playTracks(page.tracks, Math.floor(Math.random() * page.tracks.length));
   };
+
+  const markCleared = () => {
+    const now = Date.now();
+    try { localStorage.setItem(CLEARED_KEY, String(now)); } catch { /* storage unavailable: clears for this visit only */ }
+    setClearedAt(now);
+  };
+  const clearList = () => { markCleared(); setAsking(false); toast('Recently added cleared. Your songs are still in your library.'); };
+  const clearAndRemove = async () => {
+    setBusy(true);
+    try {
+      const ids = await backend.browseTrackIds({ kind: 'albums', keys: recentAlbums.map((a) => a.key) });
+      markCleared();
+      setAsking(false);
+      await removeFromLibrary(ids, plural(recentAlbums.length, 'album'));
+    } catch {
+      toast('Couldn\'t clear Recently added. Please try again.');
+    } finally { setBusy(false); }
+  };
+  const songCount = recentAlbums.reduce((n, a) => n + a.trackCount, 0);
 
   return (
     <div className="page home">
@@ -53,9 +88,9 @@ export function Home() {
           {history.slice(0, 15).map((t, i) => <TrackCard key={t.id} t={t} onPlay={() => player.playTracks(history.slice(0, 50), i)} />)}
         </Shelf>
       )}
-      {recent.data && recent.data.albums.length > 0 && (
-        <Shelf title="Recently added" action={<a className="see-all" href={href.library('albums')}>See all</a>}>
-          {recent.data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}
+      {recentAlbums.length > 0 && (
+        <Shelf title="Recently added" action={<span className="shelf-actions"><button className="see-all" onClick={() => setAsking(true)}>Clear</button><a className="see-all" href={href.library('albums')}>See all</a></span>}>
+          {recentAlbums.map((a) => <AlbumCard key={a.key} a={a} />)}
         </Shelf>
       )}
       {playlists.length > 0 && (
@@ -68,6 +103,17 @@ export function Home() {
           {artists.data.artists.map((a) => <ArtistCard key={a.key} a={a} />)}
         </Shelf>
       )}
+      <Sheet open={asking} onDismiss={() => { if (!busy) setAsking(false); }} label="Clear Recently added">
+        <div className="sheet-body clear-recent">
+          <h2 className="sheet-title">Clear Recently added?</h2>
+          <p className="muted small">The list shows {plural(recentAlbums.length, 'album')} ({plural(songCount, 'song')}). Do you also want to remove these songs?</p>
+          <button className="pill accent big" disabled={busy} onClick={clearList}>Just clear the list</button>
+          <p className="muted small">The songs stay in your library, playlists and Liked. Only songs added from now on show here.</p>
+          <button className="pill danger big" disabled={busy} onClick={() => void clearAndRemove()}>{busy ? 'Removing…' : 'Also remove the songs'}</button>
+          <p className="muted small">They leave your library, playlists and Liked. Files on your phone aren't deleted, and Library › Removed can bring the songs back.</p>
+          <button className="pill big" disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
+        </div>
+      </Sheet>
     </div>
   );
 }

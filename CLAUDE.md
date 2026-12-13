@@ -89,7 +89,9 @@ packages/
   field of `PlaylistSummary` on both backends; the playlist page computes it from its entries), so nothing is stored.
 - **Albums and artists** are grouped by `core/browse.ts` (album artist, falling back to artist; case- and
   accent-insensitive) on both backends, so the server and the phone agree. "Recently added" uses `added_at`, kept
-  across syncs; "Recently played" is the player's local history (`ump.history.v1`, 50 entries).
+  across syncs; its **Clear** (Home) asks: "Just clear the list" (only albums added after that moment show, localStorage
+  `ump.recentClearedAt.v1`) or "Also remove the songs" (the shown albums' songs via `browseTrackIds` + `useRemoveFromLibrary`,
+  restorable from Library › Removed); "Recently played" is the player's local history (`ump.history.v1`, 50 entries).
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
@@ -194,7 +196,7 @@ packages/
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
-  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number.
+  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number, versionName `1.1.<run number>` (was 1.0.x up to run #101).
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list) via the YouTube Data API v3 with the
   user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`, never in IndexedDB or the repo).
