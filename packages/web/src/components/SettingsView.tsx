@@ -11,11 +11,13 @@ import { useTidalStatus } from '../tidal/TidalView';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn } from './useStreaming';
+import { useScrollToPendingService } from './StreamingMenu';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
   const player = usePlayer();
   const { history } = usePlayerState();
+  useScrollToPendingService();
   return (
     <div className="page settings">
       <PageHead back="#/" title="Settings" />
@@ -252,7 +254,7 @@ function ServiceHead({ title, service, configured }: { title: string; service: S
   const on = useStreamingOn(service);
   return (
     <>
-      <div className="service-head">
+      <div className="service-head" id={`service-${service}`}>
         <h2>{title}</h2>
         {(configured || !on) && <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />}
       </div>

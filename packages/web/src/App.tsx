@@ -21,7 +21,7 @@ import { SettingsView } from './components/SettingsView';
 import { YouTubeView } from './youtube/YouTubeView';
 import { SpotifyView } from './spotify/SpotifyView';
 import { TidalView } from './tidal/TidalView';
-import { useStreamingSetup } from './components/useStreaming';
+import { overallLight, StreamingSheet, useStreamingStatus } from './components/StreamingMenu';
 
 type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: Route) => boolean };
 
@@ -30,14 +30,27 @@ const BASE_TABS: Tab[] = [
   { key: 'search', label: 'Search', icon: 'search', to: href.search(), match: (r) => r.kind === 'search' },
   { key: 'library', label: 'Library', icon: 'library', to: href.library(), match: (r) => ['library', 'album', 'artist', 'playlist'].includes(r.kind) },
 ];
-const YOUTUBE_TAB: Tab = { key: 'youtube', label: 'YouTube', icon: 'youtube', to: href.youtube(), match: (r) => r.kind === 'youtube' };
-const SPOTIFY_TAB: Tab = { key: 'spotify', label: 'Spotify', icon: 'spotify', to: href.spotify(), match: (r) => r.kind === 'spotify' };
-const TIDAL_TAB: Tab = { key: 'tidal', label: 'TIDAL', icon: 'tidal', to: href.tidal(), match: (r) => r.kind === 'tidal' };
+const isStreamingRoute = (r: Route) => r.kind === 'youtube' || r.kind === 'spotify' || r.kind === 'tidal';
 
-/** The menu: YouTube, Spotify and TIDAL only once they're set up (and switched on) in Settings. */
-function useTabs(): Tab[] {
-  const on = useStreamingSetup();
-  return [...BASE_TABS, ...(on.youtube ? [YOUTUBE_TAB] : []), ...(on.spotify ? [SPOTIFY_TAB] : []), ...(on.tidal ? [TIDAL_TAB] : [])];
+/**
+ * One Streaming button in place of a tab per service: it opens the list of services with their lights.
+ * The dot on it is the overall light (green if any service is ready). Hidden where there are no services (computer).
+ */
+function StreamingButton({ route, side }: { route: Route; side?: boolean }) {
+  const list = useStreamingStatus();
+  const [open, setOpen] = useState(false);
+  if (list.length === 0) return null;
+  const light = overallLight(list.map((e) => e.light));
+  const on = isStreamingRoute(route);
+  return (
+    <>
+      <button type="button" className={side ? `side-link${on ? ' on' : ''}` : on ? 'on' : ''} onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`Streaming services (${light === 'ready' ? 'on' : light === 'setup' ? 'not set up' : 'off'})`}>
+        <span className="stream-icon"><Icon name="streaming" size={side ? 20 : 24} strokeWidth={on ? 2.4 : 2} /><span className={`light ${light}`} /></span>
+        {side ? ' Streaming' : <span>Streaming</span>}
+      </button>
+      <StreamingSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  );
 }
 
 function Page({ route }: { route: Route }) {
@@ -59,11 +72,11 @@ function Page({ route }: { route: Route }) {
 
 function Sidebar({ route }: { route: Route }) {
   const { playlists } = useAppData();
-  const TABS = useTabs();
   return (
     <nav className="sidebar" aria-label="Main">
       <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /> Tunebridge</div>
-      {TABS.map((t) => <a key={t.key} href={t.to} className={`side-link${t.match(route) && route.kind !== 'settings' ? ' on' : ''}`}><Icon name={t.icon} /> {t.label}</a>)}
+      {BASE_TABS.map((t) => <a key={t.key} href={t.to} className={`side-link${t.match(route) && route.kind !== 'settings' ? ' on' : ''}`}><Icon name={t.icon} /> {t.label}</a>)}
+      <StreamingButton route={route} side />
       <a href={href.queue()} className={`side-link${route.kind === 'queue' ? ' on' : ''}`}><Icon name="queue" /> Queue</a>
       <a href={href.settings()} className={`side-link${route.kind === 'settings' ? ' on' : ''}`}><Icon name="settings" /> Settings</a>
       <div className="side-head">Playlists</div>
@@ -80,14 +93,14 @@ function Sidebar({ route }: { route: Route }) {
 }
 
 function TabBar({ route }: { route: Route }) {
-  const TABS = useTabs();
   return (
     <nav className="tabbar" aria-label="Main">
-      {TABS.map((t) => (
+      {BASE_TABS.map((t) => (
         <a key={t.key} href={t.to} className={t.match(route) ? 'on' : ''} aria-current={t.match(route) ? 'page' : undefined}>
           <Icon name={t.icon} size={24} strokeWidth={t.match(route) ? 2.4 : 2} /><span>{t.label}</span>
         </a>
       ))}
+      <StreamingButton route={route} />
     </nav>
   );
 }
