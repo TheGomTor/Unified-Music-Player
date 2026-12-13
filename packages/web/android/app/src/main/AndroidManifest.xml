@@ -58,6 +58,8 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Notices the app being swiped away in recent apps, to stop the music (AppClose). -->
+        <service android:name=".CloseWatchService" android:exported="false" android:stopWithTask="false" />
     </application>
 
     <!-- Permissions -->

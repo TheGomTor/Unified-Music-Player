@@ -1,5 +1,6 @@
 package io.github.thegomtor.unifiedplayer;
 
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -32,12 +33,24 @@ public class MainActivity extends BridgeActivity {
                     web.goBack();
                     return;
                 }
-                // Nothing left to go back to: let Android do its default (send the app to the background).
-                setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
-                setEnabled(true);
+                // Nothing left to go back to: close the app, which stops the music (onDestroy).
+                finishAndRemoveTask();
             }
         });
+        // Notices the app being swiped away in recent apps (see CloseWatchService).
+        try {
+            startService(new Intent(this, CloseWatchService.class));
+        } catch (RuntimeException ignored) {
+            // Not allowed right now (e.g. started in the background): onDestroy still covers closing.
+        }
+    }
+
+    // Closing the app (back on the first screen, swiped away in recent apps) stops every song. Before
+    // super.onDestroy, which tears down the plugins (and would disconnect Spotify before it's paused).
+    @Override
+    public void onDestroy() {
+        if (isFinishing() && !isChangingConfigurations()) AppClose.stopAll(this);
+        super.onDestroy();
     }
 
     // Tell the page when the app is no longer visible (home button, screen off) and when it's back.
