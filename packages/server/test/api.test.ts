@@ -80,6 +80,18 @@ describe('library API', () => {
     expect(JSON.stringify(albums)).not.toMatch(/artworkRef|"path"/);
   });
 
+  it('lists the songs of selected albums/artists, or of everything a search shows', async () => {
+    const albums = (await json('GET', '/api/albums?limit=1000')).body.albums;
+    const one = albums[0];
+    const ids = (await json('POST', '/api/library/browse-ids', { kind: 'albums', keys: [one.key] })).body.trackIds;
+    expect(ids).toHaveLength(one.trackCount);
+    const streaming = (await json('GET', '/api/artists?source=streaming&limit=1000')).body.artists;
+    const all = (await json('POST', '/api/library/browse-ids', { kind: 'artists', source: 'streaming' })).body.trackIds;
+    expect(all).toHaveLength(streaming.reduce((n: number, a: any) => n + a.trackCount, 0));
+    expect((await json('POST', '/api/library/browse-ids', { kind: 'songs' })).status).toBe(400);
+    expect((await json('POST', '/api/library/browse-ids', { kind: 'albums', keys: 'x' })).status).toBe(400);
+  });
+
   it('validates track ids', async () => {
     expect((await json('GET', '/api/tracks/garbage')).status).toBe(400);
     expect((await json('GET', `/api/tracks/${enc('local:nope')}`)).status).toBe(404);

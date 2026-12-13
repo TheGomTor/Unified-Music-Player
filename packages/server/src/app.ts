@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { parseTrackId, summarizeAlbums, summarizeArtists } from '@ump/core';
+import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
@@ -65,7 +65,8 @@ const idsBody = (body: unknown): string[] => {
 };
 
 export async function buildApp(config: Config, ctx: AppContext = createContext(config), opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
-  const app = Fastify({ logger: opts.logger ?? false });
+  // Removing a whole library sends every song id (tens of thousands): allow bigger bodies than the 1 MiB default.
+  const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 16 * 1024 * 1024 });
   const { library, playlists, providers, service, art } = ctx;
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
 
@@ -155,6 +156,15 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     return summarizeAlbums(library.browseTracks(), {
       q: q.q, artist: q.artist || undefined, source: sourceOf(q.source), sort: q.sort === 'recent' ? 'recent' : 'name', limit: num(q.limit), offset: num(q.offset),
     });
+  });
+  // The songs that make up selected albums/artists (or all the list shows), e.g. to remove them.
+  app.post('/api/library/browse-ids', async (req, reply) => {
+    const b = (req.body ?? {}) as { kind?: unknown; keys?: unknown; q?: unknown; source?: unknown };
+    if (b.kind !== 'albums' && b.kind !== 'artists') return reply.code(400).send({ error: 'kind must be albums or artists' });
+    if (b.keys !== undefined && (!Array.isArray(b.keys) || !b.keys.every((k) => typeof k === 'string'))) return reply.code(400).send({ error: 'keys must be an array of strings' });
+    return { trackIds: browseTrackIds(library.browseTracks(), {
+      kind: b.kind, keys: b.keys as string[] | undefined, q: typeof b.q === 'string' ? b.q : undefined, source: sourceOf(typeof b.source === 'string' ? b.source : undefined),
+    }) };
   });
   app.get<{ Querystring: { q?: string; source?: string; limit?: string; offset?: string } }>('/api/artists', async (req) => {
     const q = req.query;

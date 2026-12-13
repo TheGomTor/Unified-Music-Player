@@ -11,6 +11,8 @@ import { Icon } from '../ui/icons';
 import { go, href, type LibraryTab } from '../ui/router';
 import { PageHead, PlayRow, plural, useLoad } from './shared';
 import { LikedTab } from './Liked';
+import { SelectBar, useSelection } from '../components/Select';
+import { useRemoveFromLibrary } from '../components/RemoveSongs';
 
 const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
@@ -86,17 +88,59 @@ function Playlists() {
 
 const PAGE = 120;
 
+/** Removing albums/artists: Select + Remove (with Undo) and Remove all (everything the search + filter shows). */
+function RemoveControls({ kind, q, source, total, sel, busy, setBusy }: {
+  kind: 'albums' | 'artists'; q: string; source: SourceFilter; total: number;
+  sel: ReturnType<typeof useSelection>; busy: boolean; setBusy: (b: boolean) => void;
+}) {
+  const remove = useRemoveFromLibrary();
+  const noun = kind === 'albums' ? 'album' : 'artist';
+  const run = async (keys: string[] | undefined, undo: boolean) => {
+    setBusy(true);
+    try {
+      const ids = await backend.browseTrackIds({ kind, keys, q: keys ? undefined : q, source });
+      const what = keys ? `${plural(keys.length, noun)} (${plural(ids.length, 'song')})` : `${plural(ids.length, 'song')}`;
+      await remove(ids, what, { undo });
+    } finally { setBusy(false); }
+  };
+  const removeSelected = async () => {
+    if (!sel.selected?.size) return;
+    const n = sel.selected.size;
+    if (!window.confirm(`Remove ${plural(n, noun)} and all their songs from your library?\n\nThey're also taken out of every playlist, Liked and the queue. Files on your phone are never deleted. Restore any time from Library › Removed.`)) return;
+    await run([...sel.selected], true);
+    sel.stop();
+  };
+  const removeAll = async () => {
+    const shown = [q ? `matching “${q}”` : null, source !== 'all' ? `from ${SOURCE_LABEL[source]}` : null].filter(Boolean).join(' ');
+    if (!window.confirm(`Remove all ${plural(total, noun)}${shown ? ` ${shown}` : ''} and every one of their songs from your library?\n\nThey're also taken out of every playlist, Liked and the queue. Files on your phone are never deleted. This can't be undone here, but Library › Removed can restore them.`)) return;
+    await run(undefined, false);
+    sel.stop();
+  };
+  if (sel.selected) return <SelectBar sel={sel} noun={kind} action="Remove" icon="trash" busy={busy} onAction={() => void removeSelected()} />;
+  return (
+    <div className="row-gap list-actions">
+      <button className="pill small" onClick={sel.start}><Icon name="check" size={16} /> Select</button>
+      <button className="pill small danger" disabled={busy} onClick={() => void removeAll()}><Icon name="trash" size={16} /> Remove all</button>
+    </div>
+  );
+}
+
 function Albums({ q, source }: { q: string; source: SourceFilter }) {
   const { libraryVersion } = useAppData();
   const [limit, setLimit] = useState(PAGE);
+  const [busy, setBusy] = useState(false);
   useEffect(() => setLimit(PAGE), [q, source]);
   const { data, error } = useLoad((signal) => backend.albums({ q, source, limit }, signal), [q, source, limit, libraryVersion]);
+  const sel = useSelection(data?.albums.map((a) => a.key) ?? []);
   if (error) return <div className="notice error">{error}</div>;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.total) return <div className="empty">{q ? `No albums match “${q}”.` : 'No albums yet.'}</div>;
   return (
     <>
-      <div className="grid">{data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}</div>
+      <RemoveControls kind="albums" q={q} source={source} total={data.total} sel={sel} busy={busy} setBusy={setBusy} />
+      <div className="grid">{data.albums.map((a) => sel.selected
+        ? <AlbumCard key={a.key} a={a} selected={sel.selected.has(a.key)} onToggle={() => sel.toggle(a.key)} />
+        : <AlbumCard key={a.key} a={a} />)}</div>
       {data.total > data.albums.length && <div className="more"><button className="pill" onClick={() => setLimit((l) => l + PAGE)}>Show more</button></div>}
     </>
   );
@@ -105,15 +149,32 @@ function Albums({ q, source }: { q: string; source: SourceFilter }) {
 function Artists({ q, source }: { q: string; source: SourceFilter }) {
   const { libraryVersion } = useAppData();
   const [limit, setLimit] = useState(200);
+  const [busy, setBusy] = useState(false);
   const { data, error } = useLoad((signal) => backend.artists({ q, source, limit }, signal), [q, source, limit, libraryVersion]);
+  const sel = useSelection(data?.artists.map((a) => a.key) ?? []);
   if (error) return <div className="notice error">{error}</div>;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.total) return <div className="empty">{q ? `No artists match “${q}”.` : 'No artists yet.'}</div>;
   return (
-    <div className="list">
-      {data.artists.map((a) => <LinkRow key={a.key} to={href.artist(a.name)} art={<Artwork track={a.cover} size={56} className="round" />} title={a.name} sub={`${plural(a.albumCount, 'album')} · ${plural(a.trackCount, 'song')}`} />)}
-      {data.total > data.artists.length && <div className="more"><button className="pill" onClick={() => setLimit((l) => l + 200)}>Show more</button></div>}
-    </div>
+    <>
+      <RemoveControls kind="artists" q={q} source={source} total={data.total} sel={sel} busy={busy} setBusy={setBusy} />
+      <div className="list">
+        {data.artists.map((a) => {
+          const art = <Artwork track={a.cover} size={56} className="round" />;
+          const sub = `${plural(a.albumCount, 'album')} · ${plural(a.trackCount, 'song')}`;
+          if (!sel.selected) return <LinkRow key={a.key} to={href.artist(a.name)} art={art} title={a.name} sub={sub} />;
+          const on = sel.selected.has(a.key);
+          return (
+            <button key={a.key} className={`link-row select-row${on ? ' ticked' : ''}`} role="checkbox" aria-checked={on} onClick={() => sel.toggle(a.key)}>
+              <span className={`trow-check${on ? ' on' : ''}`} aria-hidden="true">{on && <Icon name="check" size={16} strokeWidth={3} />}</span>
+              {art}
+              <span className="trow-text"><span className="trow-title">{a.name}</span><span className="trow-sub">{sub}</span></span>
+            </button>
+          );
+        })}
+        {data.total > data.artists.length && <div className="more"><button className="pill" onClick={() => setLimit((l) => l + 200)}>Show more</button></div>}
+      </div>
+    </>
   );
 }
 

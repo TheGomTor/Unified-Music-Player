@@ -1,5 +1,5 @@
 import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum } from '@ump/core';
-import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
+import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -36,6 +36,7 @@ export class HttpBackend implements Backend {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return r.json();
   }
+  async browseTrackIds(sel: BrowseSelection) { return (await req<{ trackIds: string[] }>('POST', `${this.base}/api/library/browse-ids`, sel)).trackIds; }
   providers() { return req<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>('GET', `${this.base}/api/providers`); }
   async refreshAll() { await req('POST', `${this.base}/api/library/refresh?wait=false`); }
   playlists() { return req<{ playlists: PlaylistSummary[] }>('GET', `${this.base}/api/playlists`); }

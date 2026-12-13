@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summarizeAlbums, summarizeArtists, sortAlbumTracks, albumArtistOf, type BrowseTrack } from '../src/browse';
+import { summarizeAlbums, summarizeArtists, sortAlbumTracks, albumArtistOf, browseTrackIds, type BrowseTrack } from '../src/browse';
 
 let n = 0;
 const t = (o: Partial<BrowseTrack> & { title: string; artist: string; album: string }): BrowseTrack => ({
@@ -57,5 +57,22 @@ describe('helpers', () => {
     const x = [t({ title: 'x', artist: 'a', album: 'b', discNo: 2, trackNo: 1 }), t({ title: 'y', artist: 'a', album: 'b', trackNo: 3 }), t({ title: 'z', artist: 'a', album: 'b', discNo: 1, trackNo: 1 })];
     expect(sortAlbumTracks(x).map((r) => r.title)).toEqual(['z', 'y', 'x']);
     expect(albumArtistOf({ artist: 'A', albumArtist: '  ' })).toBe('A');
+  });
+
+  it('finds the songs of selected albums and artists, or of everything a search shows', () => {
+    const mk = (id: string, artist: string, album: string, kind: 'local' | 'streaming' = 'local', albumArtist?: string) =>
+      ({ id, providerId: 'p', sourceId: id, kind, title: id, artist, album, albumArtist, durationSec: 1, hasArtwork: false });
+    const tracks = [mk('a:1', 'Björk', 'Post'), mk('a:2', 'bjork', 'POST', 'streaming'), mk('a:3', 'Guest', 'Post', 'local', 'Björk'), mk('a:4', 'Abba', 'Gold'), mk('a:5', 'Abba', 'Arrival', 'streaming')];
+    const albums = summarizeAlbums(tracks).albums;
+    const post = albums.find((a) => a.album === 'Post')!;
+    expect(browseTrackIds(tracks, { kind: 'albums', keys: [post.key] }).sort()).toEqual(['a:1', 'a:2', 'a:3']);
+    expect(browseTrackIds(tracks, { kind: 'albums', keys: [post.key], source: 'local' }).sort()).toEqual(['a:1', 'a:3']);
+    const abba = summarizeArtists(tracks).artists.find((a) => a.name === 'Abba')!;
+    expect(browseTrackIds(tracks, { kind: 'artists', keys: [abba.key] }).sort()).toEqual(['a:4', 'a:5']);
+    // No keys: whatever the list shows for the search and filter.
+    expect(browseTrackIds(tracks, { kind: 'albums', q: 'gol' })).toEqual(['a:4']);
+    expect(browseTrackIds(tracks, { kind: 'artists', source: 'streaming' }).sort()).toEqual(['a:2', 'a:5']);
+    expect(browseTrackIds(tracks, { kind: 'artists', q: 'bjo' }).sort()).toEqual(['a:1', 'a:2', 'a:3']);
+    expect(browseTrackIds(tracks, { kind: 'albums', keys: [] })).toEqual([]);
   });
 });

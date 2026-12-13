@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack,
 } from '@ump/core';
@@ -212,6 +212,7 @@ export class DeviceBackend implements Backend {
 
   async albums(q: AlbumQuery = {}) { await this.ready; return summarizeAlbums(this.catalog.browseTracks(), q); }
   async artists(q: ArtistQuery = {}) { await this.ready; return summarizeArtists(this.catalog.browseTracks(), q); }
+  async browseTrackIds(sel: BrowseSelection) { await this.ready; return browseTrackIds(this.catalog.browseTracks(), sel); }
 
   async providers() {
     await this.ready;
