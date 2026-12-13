@@ -87,7 +87,7 @@ export function SpotifyView() {
   const current = kind === 'songs' ? songs : albums;
   return (
     <div className="page youtube spotify">
-      <PageHead title="Spotify" />
+      <PageHead brand title="Spotify" />
       {st && !ready && <div className="notice"><span>Connect your Spotify account in <a href="#/settings">⚙ Settings</a> to search Spotify.</span></div>}
       {st?.appInstalled === false && <div className="notice">Spotify songs play in the Spotify app. <button className="pill small" onClick={() => void sp.openStore()}>Install Spotify</button></div>}
       {st?.premium === false && <div className="notice">Playing chosen Spotify songs needs Spotify Premium. You can still search, like and save songs.</div>}

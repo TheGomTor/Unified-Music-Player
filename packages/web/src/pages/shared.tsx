@@ -6,8 +6,18 @@ import { goBack } from '../ui/router';
 import { useTrackMenu } from '../ui/TrackMenu';
 
 /** Page title row; `back` shows a back arrow (detail pages). */
-export function PageHead({ title, back, actions, sub }: { title?: string; back?: string; actions?: ReactNode; sub?: ReactNode }) {
+/** Small app logo + name above the title of the main tabs (Home, Search, Library, YouTube, Spotify). */
+export function Brand() {
   return (
+    <div className="brand-line" aria-hidden="true">
+      <img src="./icon.svg" alt="" width={20} height={20} />
+      <span>Tunebridge</span>
+    </div>
+  );
+}
+
+export function PageHead({ title, back, actions, sub, brand }: { title?: string; back?: string; actions?: ReactNode; sub?: ReactNode; brand?: boolean }) {
+  const head = (
     <header className="page-head">
       {back !== undefined && <button className="icon-btn back" onClick={() => goBack(back)} aria-label="Back"><Icon name="chevronLeft" size={26} /></button>}
       {title && <div className="page-title"><h1>{title}</h1>{sub}</div>}
@@ -15,6 +25,7 @@ export function PageHead({ title, back, actions, sub }: { title?: string; back?:
       {actions}
     </header>
   );
+  return brand ? <div className="page-head-wrap"><Brand />{head}</div> : head;
 }
 
 /** Play / Shuffle / ⋯ row for albums, artists, playlists and lists of songs. */
