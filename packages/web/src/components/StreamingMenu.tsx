@@ -79,6 +79,7 @@ export function StreamingSheet({ open, onClose }: { open: boolean; onClose: () =
         <span><span className="light off" /> off</span>
       </p>
       <p className="muted small">Search already looks through every service that's on.</p>
+      <button className="pill guide-link" onClick={() => dismiss(() => { location.hash = href.guide('index'); })}><Icon name="help" size={16} /> How to set up a service</button>
     </Sheet>
   );
 }

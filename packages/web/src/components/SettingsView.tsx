@@ -12,6 +12,8 @@ import { useSpotifyStatus } from '../spotify/SpotifyView';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn } from './useStreaming';
 import { useScrollToPendingService } from './StreamingMenu';
+import { href } from '../ui/router';
+import type { GuideId } from '../guides/guides';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -239,6 +241,7 @@ function YouTubeKeyForm() {
     <form className="card" onSubmit={submit}>
       <ServiceHead title="YouTube Music" service="youtube" configured={Boolean(hasKey)} />
       <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
+      <GuideLink id="youtube" />
       <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
       <div className="actions-row">
@@ -247,6 +250,11 @@ function YouTubeKeyForm() {
       </div>
     </form>
   );
+}
+
+/** Opens a bundled step-by-step setup guide (docs/guides). */
+function GuideLink({ id }: { id: GuideId }) {
+  return <a className="pill guide-link" href={href.guide(id)}><Icon name="help" size={16} /> Show me how (step by step)</a>;
 }
 
 /** A streaming service's heading, with its on/off switch once it's set up (or while it's off, so it can be switched back on). */
@@ -289,15 +297,7 @@ function SpotifyCard() {
         Spotify app (Spotify Premium) in the background, with the screen off too, and mix with all your other songs.
       </p>
       {st && !st.clientId && (
-        <details className="muted small">
-          <summary>How to get a client ID (one time, about 3 minutes)</summary>
-          <ol>
-            <li>Open developer.spotify.com/dashboard and log in with your Spotify account.</li>
-            <li>Create app: any name; Redirect URI <code>unifiedplayer://spotify-callback</code>; tick <b>Web API</b> and <b>Android</b>.</li>
-            <li>Under Android packages add <code>io.github.thegomtor.unifiedplayer</code> with the SHA-1 fingerprint from your signing key (in <code>github-secrets.txt</code>).</li>
-            <li>Copy the app's <b>Client ID</b> and paste it here.</li>
-          </ol>
-        </details>
+        <GuideLink id="spotify" />
       )}
       <form onSubmit={saveId}>
         <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : '32 letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
@@ -356,16 +356,7 @@ function TidalCard() {
         without one TIDAL plays 30-second previews.
       </p>
       {st && !st.clientId && (
-        <details className="muted small">
-          <summary>How to get a client ID (one time, about 3 minutes)</summary>
-          <ol>
-            <li>Open developer.tidal.com, log in with your TIDAL account and open the <b>Dashboard</b>.</li>
-            <li>Create an app (any name).</li>
-            <li>In the app's settings add the Redirect URI <code>unifiedplayer://tidal-callback</code>.</li>
-            <li>Under scopes, turn on <b>search.read</b>, <b>collection.read</b>, <b>playlists.read</b> and <b>playback</b>, and save.</li>
-            <li>Copy the app's <b>Client ID</b> (not the secret) and paste it here.</li>
-          </ol>
-        </details>
+        <GuideLink id="tidal" />
       )}
       <form onSubmit={saveId}>
         <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : 'Letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
