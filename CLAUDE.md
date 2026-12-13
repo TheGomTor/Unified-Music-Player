@@ -358,6 +358,18 @@ Bring TIDAL back once TIDAL raises the developer app's access tier for full-leng
 put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note from `tidal-setup.md`, and test on the phone
 (sign-in, favourites import, search, full-length playback). Users sign out and in again after the update.
 
+## Planned: phase 5: Google Play release (not started; the user decides when, after testing this version)
+Follow `docs/release/play-store.md` (personal developer account, free, worldwide). App changes to make then:
+- Remove `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and the direct prompt (`PlaybackPlugin.requestUnrestrictedBattery`,
+  `ump.batteryAsked.v1`); keep the App settings shortcut in Settings › Background playback.
+- CI: also run `bundleRelease` and upload `Tunebridge-<version>.aab` (Play only takes App Bundles).
+- Play App Signing with the existing release key, so the SHA-1 (guides, `ANDROID_CERT_SHA1`, Spotify dashboard, Google
+  Cloud Android client, YouTube key restrictions) and GitHub-APK updates keep working.
+- No phone equalizer on YouTube songs (YouTube's rules forbid modifying its audio): drop `effectsTarget` for YouTube.
+- YouTube Terms of Service link in Settings › YouTube; privacy policy and guides on a public page.
+- Spotify: the user decides between its own queue (safe), mixing at their own risk, or no Spotify in the public build.
+- Sign in with Google: Google's OAuth verification for `youtube.readonly`, or leave it out of the public build.
+
 ## Environment variables
 See `.env.example`. Summary:
 
