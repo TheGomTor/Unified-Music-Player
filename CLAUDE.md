@@ -94,6 +94,10 @@ packages/
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
   IndexedDB + `CatalogStore.setHidden()`. Only Library › Removed › Restore un-hides it; playlists aren't refilled.
+  Library › Albums and Artists have **Select** + Remove (with Undo: songs and their likes come back, playlists aren't refilled) and
+  **Remove all** (confirm, no undo; everything the search box + All/Local/Streaming filter shows). Songs are found with core
+  `browseTrackIds` (same grouping and matching as `summarizeAlbums/Artists`; server `POST /api/library/browse-ids`, body limit 16 MiB)
+  and removed via `components/RemoveSongs.ts` `useRemoveFromLibrary()`.
   A song whose id changes (e.g. a local file that moves) comes back as a new song.
 - **Editing song info (local songs only):** title/artist/album are written **into the music file** (so other apps see
   them), never kept as an app-side override. Server: `library/tags.ts` (node-taglib-sharp; MP3, FLAC, Ogg Vorbis/Opus,
@@ -244,6 +248,7 @@ See `.env.example`. Summary:
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
 `POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
+`POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
 `GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·

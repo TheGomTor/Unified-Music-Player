@@ -33,6 +33,8 @@ interface AppData {
   unlikeSongs: (trackIds: string[], opts?: { undo?: boolean }) => Promise<void>;
   /** Unlike albums by key; `undo` offers putting them back exactly. */
   unlikeAlbums: (keys: string[], opts?: { undo?: boolean }) => Promise<void>;
+  /** Re-read the Liked lists (e.g. after songs were restored together with their likes). */
+  refreshLikes: () => Promise<void>;
 }
 
 export interface ToastAction { label: string; run: () => void }
@@ -154,6 +156,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       run: () => { backend.restoreLikedAlbums(before).then(setLikes, (e) => toast(`Couldn't undo: ${(e as Error).message}`)); },
     } : undefined);
   }, [toast]);
+  const refreshLikes = useCallback(async () => { setLikes(await backend.likes()); }, []);
   useEffect(() => { backend.likes().then(setLikes, () => {}); }, [libraryVersion]);
 
   // The on-device backend refreshes by itself (on launch); follow its changes.
@@ -167,7 +170,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, dismissToast, serverError,
-      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks, unlikeSongs, unlikeAlbums }}>
+      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks, unlikeSongs, unlikeAlbums, refreshLikes }}>
       {children}
     </Ctx.Provider>
   );

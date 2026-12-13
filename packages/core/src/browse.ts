@@ -120,3 +120,34 @@ export function summarizeArtists(tracks: BrowseTrack[], q: ArtistQuery = {}): Ar
   artists = page(artists, q.limit, q.offset);
   return { artists, total };
 }
+
+/**
+ * Which albums or artists to act on (e.g. remove from the library): the given keys, or with no keys
+ * every one the list shows for this search and source filter.
+ */
+export interface BrowseSelection { kind: 'albums' | 'artists'; keys?: string[]; q?: string; source?: SourceFilter }
+
+/** The ids of the songs that make up the selected albums/artists, as the Albums/Artists lists group them. */
+export function browseTrackIds(tracks: BrowseTrack[], sel: BrowseSelection): string[] {
+  const groups = new Map<string, BrowseTrack[]>();
+  for (const t of tracks) {
+    if (!inSource(t, sel.source)) continue;
+    const artist = albumArtistOf(t);
+    const k = sel.kind === 'albums' ? albumKey(artist, t.album) : artistKey(artist);
+    const g = groups.get(k);
+    if (g) g.push(t); else groups.set(k, [t]);
+  }
+  const wanted = sel.keys ? new Set(sel.keys) : null;
+  const ids: string[] = [];
+  for (const [key, list] of groups) {
+    if (wanted) { if (!wanted.has(key)) continue; }
+    else {
+      // Match the way summarizeAlbums/summarizeArtists filter: on the album's first song / the artist's name.
+      const first = list.slice().sort(byTrackOrder)[0];
+      const ok = sel.kind === 'albums' ? matches(sel.q, first.album, albumArtistOf(first)) : matches(sel.q, albumArtistOf(first));
+      if (!ok) continue;
+    }
+    for (const t of list) ids.push(t.id);
+  }
+  return ids;
+}

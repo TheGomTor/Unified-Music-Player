@@ -468,6 +468,8 @@ html.pip .yt-float-stage { flex: 1; width: 100%; height: auto; }
 .trow-check { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--muted); color: #0b0b0f; transition: background .12s, border-color .12s; }
 .trow-check.on { background: var(--accent); border-color: var(--accent); }
 .trow.ticked { background: var(--surface); }
+.link-row.select-row { cursor: pointer; }
+.link-row.select-row.ticked { background: var(--surface); }
 .trow-wrap.selecting .trow.unavailable { opacity: .7; cursor: pointer; }
 .play-row { flex-wrap: wrap; }
 .toast.has-action { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
