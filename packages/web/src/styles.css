@@ -472,3 +472,9 @@ html.pip .yt-float-stage { flex: 1; width: 100%; height: auto; }
 .play-row { flex-wrap: wrap; }
 .toast.has-action { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
 .toast-action { color: #5b2bd6; font-weight: 750; font-size: 14px; padding: 4px 2px; text-transform: uppercase; letter-spacing: .03em; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.section-head .row-gap { margin: 0; }
+.card.selectable { cursor: pointer; }
+.card.selectable.ticked .art-fill { outline: 3px solid var(--accent); outline-offset: -3px; }
+.card-check { position: absolute; top: 8px; left: 8px; background: rgb(0 0 0 / .45); border-color: #fff; }
+.card-check.on { background: var(--accent); border-color: var(--accent); }

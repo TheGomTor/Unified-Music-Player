@@ -1,5 +1,5 @@
-import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack } from '@ump/core';
-import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
+import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum } from '@ump/core';
+import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -42,12 +42,15 @@ export class HttpBackend implements Backend {
   playlist(id: number) { return req<Playlist>('GET', `${this.base}/api/playlists/${id}`); }
   createPlaylist(name: string, trackIds: string[] = []) { return req<Playlist>('POST', `${this.base}/api/playlists`, { name, trackIds }); }
   renamePlaylist(id: number, name: string) { return req<Playlist>('PATCH', `${this.base}/api/playlists/${id}`, { name }); }
+  restorePlaylistEntries(id: number, entries: EntrySnapshot[]) { return req<Playlist>('PUT', `${this.base}/api/playlists/${id}/entries/restore`, { entries }); }
   setPlaylistEntries(id: number, trackIds: string[]) { return req<Playlist>('PUT', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   appendToPlaylist(id: number, trackIds: string[]) { return req<Playlist>('POST', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   deletePlaylist(id: number) { return req<void>('DELETE', `${this.base}/api/playlists/${id}`); }
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
   likes() { return req<LikesState>('GET', `${this.base}/api/likes`); }
   setTracksLiked(trackIds: string[], liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/tracks`, { trackIds, liked }); }
+  unlikeAlbums(keys: string[]) { return req<LikesState>('PUT', `${this.base}/api/likes/albums/remove`, { keys }); }
+  restoreLikedAlbums(albums: LikedAlbum[]) { return req<LikesState>('PUT', `${this.base}/api/likes/albums/restore`, { albums }); }
   restoreLikedTracks(tracks: LikedTrack[]) { return req<LikesState>('PUT', `${this.base}/api/likes/tracks/restore`, { tracks }); }
   setAlbumLiked(album: string, artist: string, liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/albums`, { album, artist, liked }); }
   likedSongs() { return req<{ entries: PlaylistEntry[] }>('GET', `${this.base}/api/likes/songs`); }

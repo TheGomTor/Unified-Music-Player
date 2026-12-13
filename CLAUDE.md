@@ -109,7 +109,14 @@ packages/
   Library › Liked and `#/liked`. The Liked songs page has **Select** (TrackList `selected`/`onToggleSelect`: tap ticks a
   row, swipes and menus are off; Android back leaves it) to unlike several songs, with an Undo toast that puts them back
   exactly (`restoreLikedTracks`: `LikesStore.restoreTracks` / `PUT /api/likes/tracks/restore`, snapshot and like time
-  kept, songs removed since stay out), and **Unlike all** (confirm, no undo). Albums aren't affected.
+  kept, songs removed since stay out), and **Unlike all** (confirm, no undo). Liked albums (Library › Liked) get the same:
+  Select + Unlike with Undo (`unlikeAlbums` / `restoreLikedAlbums`, `PUT /api/likes/albums/remove|restore`) and Unlike all
+  (every liked album, also ones hidden because their songs are unavailable). Playlist pages get Select + Remove with Undo
+  (`restorePlaylistEntries` / `PUT /api/playlists/:id/entries/restore`, which puts back the exact list incl. unavailable
+  entries' snapshots) and Remove all (confirm; the playlist stays). Shared bits: `components/Select.tsx`
+  (`useSelection`, `SelectBar`), `AlbumCard` `selected`/`onToggle`, toasts with an action (`toast(msg, {label, run})`).
+  Restores are written oldest first so likes from the same moment keep their order. Server `setEntries` keeps the
+  snapshot of an entry that's unavailable but kept (same as core `PlaylistStore`).
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -239,7 +246,8 @@ See `.env.example`. Summary:
 `POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
-`GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`). Track ids contain `:`, so URL-encode them.
+`GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·
+`PUT /api/likes/albums/restore` (`{albums}`) · `PUT /api/playlists/:id/entries/restore` (`{entries: [{trackId, title, artist}]}`). Track ids contain `:`, so URL-encode them.
 
 ## Tests
 - `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).

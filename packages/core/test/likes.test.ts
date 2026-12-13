@@ -16,6 +16,16 @@ describe('LikesStore', () => {
     expect(s.toJSON().tracks).toEqual([]);
   });
 
+  it('unlikes several albums and restores them exactly', () => {
+    const s = new LikesStore();
+    s.setAlbum('One', 'X', true, '2026-01-01');
+    s.setAlbum('Two', 'X', true, '2026-01-02');
+    const before = s.toJSON().albums;
+    expect(s.removeAlbums(before.map((a) => a.key))).toBe(2);
+    expect(s.restoreAlbums([...before, { key: 'k', album: '', artist: 'X', likedAt: '2026-01-01' }])).toBe(2);
+    expect(s.toJSON().albums).toEqual(before);
+  });
+
   it('restores unliked songs exactly, ignoring bad entries and ones still liked', () => {
     const s = new LikesStore();
     s.setTracks([t('a:1')], true, '2026-01-01');

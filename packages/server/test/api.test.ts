@@ -194,6 +194,18 @@ describe('playlist API (mixed sources)', () => {
     await json('POST', '/api/providers/subsonic/refresh');
     const after = (await json('GET', `/api/playlists/${pl.id}`)).body;
     expect(after.entries[0]).toMatchObject({ trackId: 'subsonic:song-7', track: null, missing: { title: 'Remote Song 7' } });
+
+    // Removing other songs keeps the unavailable one; undo puts the exact list back.
+    const local = (await json('GET', '/api/tracks?source=local&limit=2')).body.tracks.map((t: any) => t.id);
+    const full = (await json('PUT', `/api/playlists/${pl.id}/entries`, { trackIds: ['subsonic:song-7', ...local] })).body;
+    expect(full.entries.map((e: any) => e.trackId)).toEqual(['subsonic:song-7', ...local]);
+    const before = full.entries.map((e: any) => ({ trackId: e.trackId, title: e.track?.title ?? e.missing.title, artist: e.track?.artist ?? e.missing.artist }));
+    expect((await json('PUT', `/api/playlists/${pl.id}/entries`, { trackIds: [local[1]] })).body.entries).toHaveLength(1);
+    const back = (await json('PUT', `/api/playlists/${pl.id}/entries/restore`, { entries: before })).body;
+    expect(back.entries.map((e: any) => e.trackId)).toEqual(['subsonic:song-7', ...local]);
+    expect(back.entries[0].missing).toEqual({ title: 'Remote Song 7', artist: expect.any(String) });
+    expect((await json('PUT', `/api/playlists/${pl.id}/entries/restore`, { entries: 'x' })).status).toBe(400);
+    expect((await json('PUT', '/api/playlists/99999/entries/restore', { entries: [] })).status).toBe(404);
   });
 
   it('validates input', async () => {
@@ -327,6 +339,15 @@ describe('liked songs and albums', () => {
     expect(r.body.albums).toHaveLength(1);
     r = await call('PUT', '/api/likes/albums', { album: 'cafe', artist: 'BJORK', liked: false });
     expect(r.body.albums).toEqual([]);
+
+    // Several at once, and undo.
+    await call('PUT', '/api/likes/albums', { album: 'One', artist: 'X' });
+    const saved = (await call('PUT', '/api/likes/albums', { album: 'Two', artist: 'X' })).body.albums;
+    expect((await call('PUT', '/api/likes/albums/remove', { keys: saved.map((a: any) => a.key) })).body.albums).toEqual([]);
+    expect((await call('PUT', '/api/likes/albums/restore', { albums: saved })).body.albums).toEqual(saved);
+    expect((await call('PUT', '/api/likes/albums/remove', { keys: [1] })).status).toBe(400);
+    expect((await call('PUT', '/api/likes/albums/restore', { albums: {} })).status).toBe(400);
+    await call('PUT', '/api/likes/albums/remove', { keys: saved.map((a: any) => a.key) });
     expect((await call('PUT', '/api/likes/albums', { album: 1 })).status).toBe(400);
     expect((await call('PUT', '/api/likes/tracks', { trackIds: 'x' })).status).toBe(400);
   });

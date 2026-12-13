@@ -115,6 +115,16 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     if (!Array.isArray(tracks)) return reply.code(400).send({ error: 'tracks must be an array' });
     return likes.restore(tracks);
   });
+  app.put('/api/likes/albums/remove', async (req, reply) => {
+    const keys = (req.body as { keys?: unknown } | null)?.keys;
+    if (!Array.isArray(keys) || !keys.every((k) => typeof k === 'string')) return reply.code(400).send({ error: 'keys must be an array of strings' });
+    return likes.removeAlbums(keys as string[]);
+  });
+  app.put('/api/likes/albums/restore', async (req, reply) => {
+    const albums = (req.body as { albums?: unknown } | null)?.albums;
+    if (!Array.isArray(albums)) return reply.code(400).send({ error: 'albums must be an array' });
+    return likes.restoreAlbums(albums);
+  });
   app.put('/api/likes/albums', async (req, reply) => {
     const b = (req.body ?? {}) as { album?: unknown; artist?: unknown; liked?: unknown };
     if (typeof b.album !== 'string' || typeof b.artist !== 'string') return reply.code(400).send({ error: 'album and artist are required' });
@@ -224,6 +234,11 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   app.get<{ Params: { id: string } }>('/api/playlists/:id', async (req) => found(playlists.get(pid(req.params.id))));
   app.patch<{ Params: { id: string } }>('/api/playlists/:id', async (req) => found(playlists.rename(pid(req.params.id), nameOf(req.body))));
   app.put<{ Params: { id: string } }>('/api/playlists/:id/entries', async (req) => found(playlists.setEntries(pid(req.params.id), idsBody(req.body))));
+  app.put<{ Params: { id: string } }>('/api/playlists/:id/entries/restore', async (req, reply) => {
+    const entries = (req.body as { entries?: unknown } | null)?.entries;
+    if (!Array.isArray(entries)) return reply.code(400).send({ error: 'entries must be an array' });
+    return found(playlists.restoreEntries(pid(req.params.id), entries));
+  });
   app.post<{ Params: { id: string } }>('/api/playlists/:id/entries', async (req) => found(playlists.append(pid(req.params.id), idsBody(req.body))));
   app.delete<{ Params: { id: string; pos: string } }>('/api/playlists/:id/entries/:pos', async (req) => found(playlists.removeAt(pid(req.params.id), Number(req.params.pos))));
   app.delete<{ Params: { id: string } }>('/api/playlists/:id', async (req, reply) => { found(playlists.delete(pid(req.params.id)) || null); return reply.code(204).send(); });

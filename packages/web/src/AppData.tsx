@@ -31,6 +31,8 @@ interface AppData {
   saveTracks: (tracks: Track[]) => Promise<void>;
   /** Unlike songs by id (works for unavailable ones too); `undo` offers putting them back exactly. */
   unlikeSongs: (trackIds: string[], opts?: { undo?: boolean }) => Promise<void>;
+  /** Unlike albums by key; `undo` offers putting them back exactly. */
+  unlikeAlbums: (keys: string[], opts?: { undo?: boolean }) => Promise<void>;
 }
 
 export interface ToastAction { label: string; run: () => void }
@@ -141,6 +143,17 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       },
     } : undefined);
   }, [toast]);
+  const unlikeAlbums = useCallback(async (keys: string[], opts: { undo?: boolean } = {}) => {
+    const set = new Set(keys);
+    const before = likesRef.current.albums.filter((a) => set.has(a.key));
+    try { setLikes(await backend.unlikeAlbums([...set])); }
+    catch (e) { toast(`Couldn't update Liked albums: ${(e as Error).message}`); return; }
+    const what = before.length === 1 ? `"${before[0].album}"` : `${before.length} albums`;
+    toast(`Removed ${what} from Liked albums`, opts.undo && before.length ? {
+      label: 'Undo',
+      run: () => { backend.restoreLikedAlbums(before).then(setLikes, (e) => toast(`Couldn't undo: ${(e as Error).message}`)); },
+    } : undefined);
+  }, [toast]);
   useEffect(() => { backend.likes().then(setLikes, () => {}); }, [libraryVersion]);
 
   // The on-device backend refreshes by itself (on launch); follow its changes.
@@ -154,7 +167,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, dismissToast, serverError,
-      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks, unlikeSongs }}>
+      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks, unlikeSongs, unlikeAlbums }}>
       {children}
     </Ctx.Provider>
   );

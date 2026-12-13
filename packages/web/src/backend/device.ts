@@ -1,9 +1,9 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type LikedTrack, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack,
 } from '@ump/core';
-import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
+import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { YouTubeService } from './youtube';
 import { SpotifyService } from './spotify';
@@ -317,6 +317,10 @@ export class DeviceBackend implements Backend {
   createPlaylist(name: string, trackIds: string[] = []) { return this.mutate(() => this.playlistStore.create(name, trackIds)); }
   renamePlaylist(id: number, name: string) { return this.mutate(() => this.playlistStore.rename(id, name)); }
   setPlaylistEntries(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.setEntries(id, trackIds)); }
+  restorePlaylistEntries(id: number, entries: EntrySnapshot[]) {
+    // Songs removed from the library since stay out.
+    return this.mutate(() => this.playlistStore.restoreEntries(id, entries.filter((e) => !this.removed.has(e.trackId))));
+  }
   appendToPlaylist(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.append(id, trackIds)); }
   async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
 
@@ -325,6 +329,18 @@ export class DeviceBackend implements Backend {
   private persistLikes() { return this.deps.kv.set(K.likes, this.likesStore.toJSON()); }
 
   async likes() { await this.ready; return this.likesStore.toJSON(); }
+
+  async unlikeAlbums(keys: string[]) {
+    await this.ready;
+    if (this.likesStore.removeAlbums(keys)) { await this.persistLikes(); this.emit(); }
+    return this.likesStore.toJSON();
+  }
+
+  async restoreLikedAlbums(albums: LikedAlbum[]) {
+    await this.ready;
+    if (this.likesStore.restoreAlbums(albums)) { await this.persistLikes(); this.emit(); }
+    return this.likesStore.toJSON();
+  }
 
   async restoreLikedTracks(tracks: LikedTrack[]) {
     await this.ready;

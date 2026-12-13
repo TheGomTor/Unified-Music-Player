@@ -80,6 +80,17 @@ export class PlaylistStore {
     return this.get(id);
   }
 
+  /** Undo: put back an earlier list of entries; songs no longer in the library keep their saved title/artist. */
+  restoreEntries(id: number, entries: { trackId: string; title: string | null; artist: string | null }[]): Playlist | null {
+    const p = this.find(id);
+    if (!p) return null;
+    const clean = cleanEntrySnapshots(entries);
+    const known = this.lookup(clean.map((e) => e.trackId));
+    p.entries = clean.map((e) => { const t = known.get(e.trackId); return t ? { trackId: e.trackId, title: t.title, artist: t.artist } : e; });
+    p.updatedAt = this.now();
+    return this.get(id);
+  }
+
   append(id: number, trackIds: string[]): Playlist | null {
     const p = this.find(id);
     if (!p) return null;
@@ -126,4 +137,16 @@ export class PlaylistStore {
     if (unknown.length) throw new PlaylistError(`unknown track ids: ${unknown.slice(0, 5).join(', ')}`);
     return trackIds.map((tid) => { const t = known.get(tid)!; return { trackId: tid, title: t.title, artist: t.artist }; });
   }
+}
+
+/** Playlist entries (id + title/artist snapshot) from untrusted input. */
+export function cleanEntrySnapshots(raw: unknown): { trackId: string; title: string | null; artist: string | null }[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : null);
+  return raw.slice(0, 100000).flatMap((r) => {
+    if (!r || typeof r !== 'object') return [];
+    const o = r as Record<string, unknown>;
+    const trackId = typeof o.trackId === 'string' ? o.trackId.slice(0, 300) : '';
+    return trackId.includes(':') ? [{ trackId, title: str(o.title), artist: str(o.artist) }] : [];
+  });
 }

@@ -47,6 +47,20 @@ export class LikesStore {
     return a;
   }
 
+  /** Unlike albums by key. */
+  removeAlbums(keys: Iterable<string>): number {
+    let n = 0;
+    for (const k of keys) if (this.albums.delete(k)) n++;
+    return n;
+  }
+
+  /** Undo an album unlike: put them back exactly (like time kept). */
+  restoreAlbums(entries: LikedAlbum[]): number {
+    let n = 0;
+    for (const a of cleanLikedAlbums(entries)) if (!this.albums.has(a.key)) { this.albums.set(a.key, a); n++; }
+    return n;
+  }
+
   /** Drop likes of songs removed from the library. */
   forget(trackIds: Iterable<string>): number {
     let n = 0;
@@ -77,6 +91,25 @@ export function cleanLikedTracks(raw: unknown): LikedTrack[] {
     if (!trackId.includes(':') || seen.has(trackId) || Number.isNaN(Date.parse(likedAt))) continue;
     seen.add(trackId);
     out.push({ trackId, title: str(o.title), artist: str(o.artist), album: str(o.album), likedAt });
+  }
+  return out;
+}
+
+/** Liked-album entries from untrusted input; the key is recomputed from album + artist. */
+export function cleanLikedAlbums(raw: unknown): LikedAlbum[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const seen = new Set<string>();
+  const out: LikedAlbum[] = [];
+  for (const r of raw.slice(0, 100000)) {
+    if (!r || typeof r !== 'object') continue;
+    const o = r as Record<string, unknown>;
+    const album = str(o.album), artist = str(o.artist), likedAt = str(o.likedAt, 40);
+    if (!album || Number.isNaN(Date.parse(likedAt))) continue;
+    const key = albumKey(artist, album);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, album, artist, likedAt });
   }
   return out;
 }
