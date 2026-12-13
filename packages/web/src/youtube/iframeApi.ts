@@ -14,6 +14,7 @@ export interface YTPlayer {
   getCurrentTime(): number;
   getDuration(): number;
   setVolume(volume: number): void;
+  setPlaybackRate?(rate: number): void;
   mute(): void;
   unMute(): void;
   getPlayerState(): number;

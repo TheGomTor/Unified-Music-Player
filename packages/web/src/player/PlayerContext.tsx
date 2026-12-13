@@ -8,6 +8,8 @@ import { nativePlayback, nativeSpotify } from '../backend/native';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { isYouTubeTrack } from '@ump/core';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
+import { WebAudioSound } from './soundGraph';
+import { getSound, subscribeSound } from './soundSettings';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -17,7 +19,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Every source resolves to a plain URL via the backend (server stream route, Android
     // content URI, Subsonic stream URL or a synthesized demo blob), so the engine stays source-agnostic.
     // YouTube songs are the exception: YouTube's own visible player plays them.
-    const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t));
+    // EQ, levelling, mono/balance and skip silence go through Web Audio, built only once a setting needs it.
+    const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t), { processor: () => new WebAudioSound() });
+    engine.setSound(getSound());
+    subscribeSound(() => engine.setSound(getSound()));
     const controller = new PlayerController(engine, window.localStorage);
     let vis: ReturnType<typeof createVisibility> | null = null;
     const youtube = new YouTubeExternalPlayer(() => vis?.hidden() ?? document.visibilityState === 'hidden');

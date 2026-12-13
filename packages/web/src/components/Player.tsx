@@ -10,6 +10,8 @@ import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
 import { QueueList } from './QueueList';
 import { usePip } from '../ui/pip';
+import { Sheet } from '../ui/Sheet';
+import { SoundPanel } from './SoundPanel';
 
 function useProgress() {
   const { engine, current } = usePlayerState();
@@ -142,6 +144,8 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const dismiss = useBackLayer(open, onClose);
   const [dy, setDy] = useState(0);
   const [showQueue, setShowQueue] = useState(false);
+  const [showSound, setShowSound] = useState(false);
+  const closeSound = useBackLayer(showSound, () => setShowSound(false));
   const drag = useDragDismiss(() => dismiss(), setDy, 120);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const pip = usePip();
@@ -191,10 +195,16 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       {s.engine.status === 'error' && <div className="np-error">{s.engine.error}</div>}
       <footer className="np-foot">
         <div className="desktop-only"><Volume /></div>
+        <button className={`pill${s.sleep ? ' accent' : ''}`} onClick={() => setShowSound(true)} aria-label="Sound and sleep timer">
+          <Icon name={s.sleep ? 'clock' : 'eq'} size={18} /> Sound
+        </button>
         <button className={`pill${showQueue ? ' on' : ''}`} onClick={() => setShowQueue((q) => !q)}>
           <Icon name="queue" size={18} /> {showQueue ? 'Show cover' : `Up next${upNext > 0 ? ` · ${upNext}` : ''}`}
         </button>
       </footer>
+      <Sheet open={showSound} onDismiss={closeSound} label="Sound">
+        <SoundPanel />
+      </Sheet>
     </div>
   );
 }

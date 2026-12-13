@@ -34,7 +34,7 @@ interface Row {
   id: string; provider_id: string; source_id: string; kind: SourceKind;
   title: string; artist: string; album: string; album_artist: string | null;
   track_no: number | null; disc_no: number | null; year: number | null; genre: string | null;
-  duration_sec: number | null; format: string | null;
+  duration_sec: number | null; format: string | null; replay_gain_db?: number | null;
   artwork_hash: string | null; artwork_ref: string | null;
   path: string | null; mtime_ms: number | null; size: number | null;
   /** Downloaded cover (track_art), used when the song has no artwork of its own. */
@@ -46,7 +46,7 @@ export function rowToTrack(r: Row): Track {
     id: r.id, providerId: r.provider_id, sourceId: r.source_id, kind: r.kind,
     title: r.title, artist: r.artist, album: r.album, albumArtist: r.album_artist,
     trackNo: r.track_no, discNo: r.disc_no, year: r.year, genre: r.genre,
-    durationSec: r.duration_sec, format: r.format,
+    durationSec: r.duration_sec, format: r.format, replayGainDb: r.replay_gain_db ?? null,
     hasArtwork: Boolean(r.artwork_hash || r.artwork_ref || r.fetched_hash),
   };
 }
@@ -246,21 +246,21 @@ export class LibraryRepository {
     if (records.length === 0) return;
     const stmt = this.db.prepare(`
       INSERT INTO tracks (id, provider_id, source_id, kind, title, artist, album, album_artist, track_no, disc_no,
-        year, genre, duration_sec, format, artwork_hash, artwork_ref, path, mtime_ms, size, scan_gen)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        year, genre, duration_sec, format, artwork_hash, artwork_ref, path, mtime_ms, size, scan_gen, replay_gain_db)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET
         title=excluded.title, artist=excluded.artist, album=excluded.album, album_artist=excluded.album_artist,
         track_no=excluded.track_no, disc_no=excluded.disc_no, year=excluded.year, genre=excluded.genre,
         duration_sec=excluded.duration_sec, format=excluded.format, artwork_hash=excluded.artwork_hash,
         artwork_ref=excluded.artwork_ref, path=excluded.path, mtime_ms=excluded.mtime_ms, size=excluded.size,
-        scan_gen=excluded.scan_gen`);
+        scan_gen=excluded.scan_gen, replay_gain_db=excluded.replay_gain_db`);
     transaction(this.db, () => {
       for (const r of records) {
         stmt.run(
           `${r.providerId}:${r.sourceId}`, r.providerId, r.sourceId, r.kind, r.title, r.artist, r.album,
           r.albumArtist ?? null, r.trackNo ?? null, r.discNo ?? null, r.year ?? null, r.genre ?? null,
           r.durationSec ?? null, r.format ?? null, r.artworkHash ?? null, r.artworkRef ?? null,
-          r.path ?? null, r.mtimeMs ?? null, r.size ?? null, gen,
+          r.path ?? null, r.mtimeMs ?? null, r.size ?? null, gen, r.replayGainDb ?? null,
         );
       }
     });

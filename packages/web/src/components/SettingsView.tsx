@@ -5,6 +5,7 @@ import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead, plural } from '../pages/shared';
 import { Icon } from '../ui/icons';
+import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
 
@@ -30,6 +31,10 @@ export function SettingsView() {
 
       {nativePlayback && <BackgroundCard />}
 
+      <div className="card">
+        <h2>Sound</h2>
+        <SoundPanel showSleep={false} />
+      </div>
       <ArtCard />
 
       {backend.youtube && <YouTubeKeyForm />}

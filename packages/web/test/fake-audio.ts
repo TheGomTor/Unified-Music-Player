@@ -18,6 +18,9 @@ export class FakeAudio extends EventTarget implements AudioLike {
   error: { code: number } | null = null;
   loads = 0;
   buffered = { length: 0, end: () => 0 };
+  playbackRate = 1;
+  defaultPlaybackRate = 1;
+  preservesPitch = false;
 
   constructor() { super(); FakeAudio.all.push(this); }
 

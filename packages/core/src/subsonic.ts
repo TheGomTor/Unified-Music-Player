@@ -22,7 +22,9 @@ export interface SubsonicClientConfig {
 
 export interface SubsonicSong {
   id: string; title: string; artist?: string; album?: string; albumArtist?: string; track?: number; discNumber?: number;
-  year?: number; genre?: string; duration?: number; suffix?: string; contentType?: string; coverArt?: string; isDir?: boolean; isVideo?: boolean;
+  year?: number; genre?: string; duration?: number;
+  /** OpenSubsonic: ReplayGain values in dB. */
+  replayGain?: { trackGain?: number; albumGain?: number }; suffix?: string; contentType?: string; coverArt?: string; isDir?: boolean; isVideo?: boolean;
 }
 
 /** Catalog entry produced from a Subsonic song (global id is `<providerId>:<song id>`). */
@@ -88,6 +90,7 @@ export class SubsonicClient {
       title: s.title || 'Untitled', artist: s.artist || 'Unknown Artist', album: s.album || 'Unknown Album',
       albumArtist: s.albumArtist ?? null, trackNo: s.track ?? null, discNo: s.discNumber ?? null, year: s.year ?? null,
       genre: s.genre ?? null, durationSec: s.duration ?? null, format: fmt, artworkRef: s.coverArt ?? null,
+      replayGainDb: typeof s.replayGain?.trackGain === 'number' ? s.replayGain.trackGain : null,
     };
   }
 
