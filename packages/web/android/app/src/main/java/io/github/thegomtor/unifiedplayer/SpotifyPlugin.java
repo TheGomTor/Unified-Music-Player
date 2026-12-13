@@ -45,9 +45,13 @@ public class SpotifyPlugin extends Plugin {
     private Subscription<PlayerState> stateSub;
     private boolean connecting = false;
 
+    /** The live plugin, so closing the app can pause Spotify (AppClose). */
+    private static volatile SpotifyPlugin instance;
+
     @Override
     public void load() {
         super.load();
+        instance = this;
         // The app may have been closed while the browser was open: the redirect then starts it.
         if (getActivity() != null) handleRedirect(getActivity().getIntent());
     }
@@ -244,9 +248,32 @@ public class SpotifyPlugin extends Plugin {
         r.setErrorCallback(err -> call.reject(err.getMessage() == null ? "Spotify didn't accept that" : err.getMessage()));
     }
 
+    /**
+     * Closing the app: pause Spotify if it's playing (it runs in its own app, so it would otherwise keep
+     * going), then disconnect and call done. The connection is taken from the plugin first, so the
+     * plugin's own teardown doesn't disconnect before the pause gets through.
+     */
+    static void pauseForClose(Runnable done) {
+        SpotifyPlugin p = instance;
+        SpotifyAppRemote r = p != null ? p.remote : null;
+        if (r == null || !r.isConnected()) { done.run(); return; }
+        if (p.stateSub != null) { p.stateSub.cancel(); p.stateSub = null; }
+        p.remote = null;
+        Runnable finish = () -> { SpotifyAppRemote.disconnect(r); done.run(); };
+        CallResult<PlayerState> state = r.getPlayerApi().getPlayerState();
+        state.setResultCallback(s -> {
+            if (s == null || s.isPaused) { finish.run(); return; }
+            CallResult<Empty> pause = r.getPlayerApi().pause();
+            pause.setResultCallback(e -> finish.run());
+            pause.setErrorCallback(e -> finish.run());
+        });
+        state.setErrorCallback(e -> finish.run());
+    }
+
     @Override
     protected void handleOnDestroy() {
         dropRemote();
+        if (instance == this) instance = null;
         super.handleOnDestroy();
     }
 }
