@@ -224,6 +224,10 @@ packages/
   connects early; `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
+- **Unified search** (`pages/Search.tsx` + `components/StreamingSearch.tsx`): the library results update as you type; Spotify
+  (songs + albums) and YouTube (songs only, to spend one search of quota) are searched only for a submitted query (Search key
+  or a recent search) and kept in module memory. "See all" and Spotify album cards open the Spotify/YouTube tab on those
+  results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 
 ## Environment variables
 See `.env.example`. Summary:
