@@ -40,6 +40,13 @@ export class PlayerController {
   private snapshot: PlayerSnapshot;
   private listeners = new Set<() => void>();
   private consecutiveErrors = 0;
+  /**
+   * From start-up until a song actually plays: a song that fails then (e.g. the saved song from before the app was
+   * closed) is skipped without a notice. `wantPlay` is whether playback was asked for, so a skip at start-up
+   * doesn't start music by itself.
+   */
+  private quietErrors = false;
+  private wantPlay = false;
   private notice: string | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   private history: Track[] = [];
@@ -55,7 +62,7 @@ export class PlayerController {
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
     this.snapshot = this.build();
-    engine.on('state', () => this.publish());
+    engine.on('state', (st) => { if (st.status === 'playing') this.quietErrors = false; this.publish(); });
     engine.on('ended', () => this.onEnded());
     engine.on('error', (id, msg) => this.onError(id, msg));
     this.restore();
@@ -90,7 +97,8 @@ export class PlayerController {
     if (!after) {
       this.engine.stop();
     } else if (before?.uid !== after.uid || opts.forceReload) {
-      this.engine.load(after.track, { autoplay: opts.autoplay ?? true });
+      this.wantPlay = opts.autoplay ?? true;
+      this.engine.load(after.track, { autoplay: this.wantPlay });
     }
     this.engine.preload(this.nextPlayable());
     this.persist();
@@ -164,8 +172,15 @@ export class PlayerController {
   private onError(_trackId: string, message: string) {
     const title = this.snapshot.current?.title ?? 'track';
     this.consecutiveErrors++;
+    const canSkip = this.consecutiveErrors < Math.max(1, this.queue.order.length) && hasNext(this.queue);
+    if (this.quietErrors) {
+      // Just after start-up: move on quietly, playing only if playback was asked for.
+      if (canSkip) this.apply({ type: 'next' }, { autoplay: this.wantPlay });
+      else this.publish();
+      return;
+    }
     // Skip broken tracks, but don't spin forever if every source is down.
-    if (this.consecutiveErrors < Math.max(1, this.queue.order.length) && hasNext(this.queue)) {
+    if (canSkip) {
       this.flash(`Skipped "${title}": ${message}`);
       this.apply({ type: 'next' });
     } else {
@@ -240,11 +255,12 @@ export class PlayerController {
   toggle() {
     this.resumeOnWake = null;
     if (!this.snapshot.current) return;
-    if (this.queue.ended) { this.queue = { ...this.queue, ended: false }; this.engine.play(); this.publish(); return; }
+    if (this.queue.ended) { this.queue = { ...this.queue, ended: false }; this.wantPlay = true; this.engine.play(); this.publish(); return; }
+    this.wantPlay = this.engine.state.status !== 'playing' && this.engine.state.status !== 'loading';
     this.engine.toggle();
   }
-  play() { this.resumeOnWake = null; this.engine.play(); }
-  pause() { this.resumeOnWake = null; this.engine.pause(); }
+  play() { this.resumeOnWake = null; this.wantPlay = true; this.engine.play(); }
+  pause() { this.resumeOnWake = null; this.wantPlay = false; this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
   // ---------- sleep timer ----------
   /** Stop after `minutes`, or at the end of the current song; null turns it off. */
@@ -320,6 +336,8 @@ export class PlayerController {
       this.queue = { ...this.queue, shuffle: Boolean(s.shuffle), repeat: s.repeat ?? 'off' };
       const cur = currentItem(this.queue);
       if (cur) {
+        this.quietErrors = true;
+        this.wantPlay = false;
         this.engine.load(cur.track, { autoplay: false });
         this.engine.preload(peekNext(this.queue)?.track ?? null);
       }
