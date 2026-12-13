@@ -5,10 +5,10 @@ import './styles.css';
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
 
-// Fade out the start-up screen from index.html once the app has drawn, shown for at least ~1.2 s in all.
+// Fade out the start-up screen from index.html once the app has drawn, shown for 5 s in all.
 const splash = document.getElementById('splash');
 if (splash) {
-  const wait = Math.max(0, 1200 - performance.now());
+  const wait = Math.max(0, 5000 - performance.now());
   setTimeout(() => requestAnimationFrame(() => {
     splash.classList.add('hide');
     setTimeout(() => splash.remove(), 450);
