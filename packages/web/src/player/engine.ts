@@ -267,7 +267,15 @@ export class PlaybackEngine {
   get preloadedTrackId(): string | null { return this.standbyTrackId; }
 
   /** Players for tracks our <audio> elements can't play (YouTube's visible player, the Spotify app). */
-  addExternalPlayer(p: ExternalPlayer) { this.externals.push(p); }
+  addExternalPlayer(p: ExternalPlayer) {
+    this.externals.push(p);
+    // A song this player handles was loaded before it was added (e.g. the song restored at start-up): hand it over.
+    if (this.activeTrack && !this.externalActive && p.handles(this.activeTrack)) {
+      const st = this._state;
+      this.load(this.activeTrack, { autoplay: st.status === 'playing' || st.status === 'loading', startAt: st.currentTime || undefined });
+    }
+    if (this.standbyTrack && p.handles(this.standbyTrack)) this.preload(this.standbyTrack);
+  }
   /** @deprecated single-player form, kept for tests: replaces every external player. */
   setExternalPlayer(p: ExternalPlayer | null) { this.externals = p ? [p] : []; }
   private externalFor(track: Track | null | undefined): ExternalPlayer | null {

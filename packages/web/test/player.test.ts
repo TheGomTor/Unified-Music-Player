@@ -449,3 +449,21 @@ describe('createVisibility', () => {
     expect(seen).toEqual([[true, true], [false, false], [true, false], [false, false]]);
   });
 });
+
+describe('songs restored before their player exists', () => {
+  it('hands a saved YouTube/Spotify song over to its player once it is added', () => {
+    FakeAudio.reset();
+    const yt: Track = { id: 'youtube:v1', providerId: 'youtube', sourceId: 'v1', kind: 'streaming', title: 'Y', artist: 'A', album: 'B', durationSec: 100, hasArtwork: false };
+    const loads: { id: string; autoplay: boolean }[] = [];
+    const engine = new PlaybackEngine(() => new FakeAudio(), (t) => `/s/${t.id}`);
+    engine.load(yt, { autoplay: false }); // the restore at start-up, before the YouTube player was set up
+    engine.addExternalPlayer({
+      handles: (t: Track) => t.id.startsWith('youtube:'),
+      load: (t: Track, o: { autoplay: boolean }) => { loads.push({ id: t.id, autoplay: o.autoplay }); },
+      play() {}, pause() {}, seek() {}, stop() {}, setVolume() {},
+    });
+    expect(loads).toEqual([{ id: 'youtube:v1', autoplay: false }]);
+    expect(engine.isExternal(yt)).toBe(true);
+    expect(FakeAudio.all.every((a) => !a.src || !a.src.includes('youtube'))).toBe(true); // our <audio> let go of it
+  });
+});
