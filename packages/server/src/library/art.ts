@@ -14,7 +14,7 @@ export class ArtService {
   private readonly client: CoverArtClient;
 
   constructor(private repo: LibraryRepository, readonly enabled: boolean, clientOptions: CoverArtClientOptions = {}) {
-    this.client = new CoverArtClient({ userAgent: 'UnifiedMusicPlayer/0.1 (self-hosted music player)', ...clientOptions });
+    this.client = new CoverArtClient({ userAgent: 'Tunebridge/0.1 (self-hosted music player)', ...clientOptions });
   }
 
   status(): ArtStatus {

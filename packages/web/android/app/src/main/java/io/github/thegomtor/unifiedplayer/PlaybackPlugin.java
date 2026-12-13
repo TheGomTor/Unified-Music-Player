@@ -53,7 +53,7 @@ public class PlaybackPlugin extends Plugin {
         if (wakeLock == null) {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "UnifiedPlayer:playback");
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tunebridge:playback");
                 wakeLock.setReferenceCounted(false);
             }
         }
@@ -61,7 +61,7 @@ public class PlaybackPlugin extends Plugin {
         if (wifiLock == null) {
             WifiManager wm = (WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
             if (wm != null) {
-                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "UnifiedPlayer:stream");
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Tunebridge:stream");
                 wifiLock.setReferenceCounted(false);
             }
         }

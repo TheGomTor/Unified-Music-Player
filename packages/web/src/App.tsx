@@ -59,7 +59,7 @@ function Sidebar({ route }: { route: Route }) {
   const TABS = useTabs();
   return (
     <nav className="sidebar" aria-label="Main">
-      <div className="brand"><span className="brand-mark"><Icon name="note" size={18} /></span> Unified Player</div>
+      <div className="brand"><span className="brand-mark"><Icon name="note" size={18} /></span> Tunebridge</div>
       {TABS.map((t) => <a key={t.key} href={t.to} className={`side-link${t.match(route) && route.kind !== 'settings' ? ' on' : ''}`}><Icon name={t.icon} /> {t.label}</a>)}
       <a href={href.queue()} className={`side-link${route.kind === 'queue' ? ' on' : ''}`}><Icon name="queue" /> Queue</a>
       <a href={href.settings()} className={`side-link${route.kind === 'settings' ? ' on' : ''}`}><Icon name="settings" /> Settings</a>

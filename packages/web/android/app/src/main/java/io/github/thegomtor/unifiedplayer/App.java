@@ -21,7 +21,7 @@ public class App extends Application {
             try {
                 StringWriter trace = new StringWriter();
                 error.printStackTrace(new PrintWriter(trace));
-                String report = "Unified Player " + version() + "\n"
+                String report = "Tunebridge " + version() + "\n"
                     + "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.MANUFACTURER + " " + Build.MODEL + "\n"
                     + "Thread: " + thread.getName() + "\n\n" + trace;
                 startActivity(new Intent(this, CrashActivity.class)
