@@ -36,12 +36,18 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
 
   handles(t: Track) { return isSpotifyTrack(t); }
 
+  private connecting: Promise<void> | null = null;
+
+  /** One connection at a time: an early connect (prepare) and play share it instead of the second one failing. */
   private async ensureConnected() {
     if (this.connected) return;
-    const id = await this.clientId();
-    if (!id) throw new Error('Connect Spotify in Settings to play Spotify songs');
-    await this.native.connect({ clientId: id });
-    this.connected = true;
+    this.connecting ??= (async () => {
+      const id = await this.clientId();
+      if (!id) throw new Error('Connect Spotify in Settings to play Spotify songs');
+      await this.native.connect({ clientId: id });
+      this.connected = true;
+    })().finally(() => { this.connecting = null; });
+    return this.connecting;
   }
 
   /** Run a Spotify command, reconnecting once if the connection dropped. */
