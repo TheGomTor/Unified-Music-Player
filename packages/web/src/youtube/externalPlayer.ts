@@ -115,8 +115,15 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
     if (!this.videoId || this.isHidden()) return;
     this.wantPlay = true;
     if (!this.stage) { this.events?.state({ status: 'loading' }); for (const cb of this.needStage) cb(); return; }
+    // Already playing (e.g. moving between Now Playing and the floating box): YouTube won't report again.
+    if (this.yt?.getPlayerState() === YTState.PLAYING) { this.events?.state({ status: 'playing' }); return; }
     this.events?.state({ status: 'loading' });
-    void this.player().then((yt) => { if (this.wantPlay && this.stage) yt.playVideo(); });
+    void this.player().then((yt) => {
+      if (!this.wantPlay || !this.stage) return;
+      yt.playVideo();
+      // Playing already by the time the call landed: no state change will come, so report it here.
+      if (yt.getPlayerState() === YTState.PLAYING) this.onState(YTState.PLAYING);
+    });
   }
 
   pause() { this.pauseNow(false); }
