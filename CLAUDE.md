@@ -232,6 +232,18 @@ packages/
   or a recent search) and kept in module memory. "See all" and Spotify album cards open the Spotify/YouTube tab on those
   results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 
+## Planned: phase 3 (not started; the user decides when to build it)
+Sign in with the services' own login screens instead of keys, using only their official APIs:
+- **Spotify:** build the user's client ID into the APK (it's public, not a secret; e.g. a GitHub Actions variable baked
+  in at build time) so Settings only needs **Sign in to Spotify** (the existing PKCE flow). Keep the Settings field as an
+  override. Development-mode limits stay (25 named users, no Made For You/recommendations).
+- **YouTube:** replace the API key with **Sign in with Google** (OAuth through the system browser, PKCE, like Spotify;
+  Google blocks sign-in inside WebViews). Still needs the user's Google Cloud project (OAuth client for this package +
+  signing SHA-1); unverified-app warning is expected for personal use; same daily quota. Adds an import of the user's
+  YouTube playlists and liked videos (`LL`, which usually holds YouTube Music likes). Tokens in the Keystore only.
+- **Not doing:** logging in to the Spotify/YouTube websites and reusing their session (against both services' terms,
+  blocked by Google in WebViews, Spotify's web player needs DRM that WebViews lack, and it breaks with every site change).
+
 ## Environment variables
 See `.env.example`. Summary:
 
