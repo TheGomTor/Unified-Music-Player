@@ -8,7 +8,9 @@ import type { KeyValueStore } from './kv';
 import { YouTubeService } from './youtube';
 import { SpotifyService } from './spotify';
 import { TidalService } from './tidal';
-import type { SpotifyNative, TidalNative } from './native';
+import type { GoogleNative, SpotifyNative, TidalNative } from './native';
+import { YouTubeAccountService } from './youtubeAccount';
+import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
@@ -66,10 +68,15 @@ export interface DeviceDeps {
   youtubeHeaders?: Record<string, string>;
   /** The Spotify plugin (Android app only). */
   spotifyNative?: SpotifyNative | null;
+  /** Sign in with Google for YouTube (GooglePlugin); null outside the app. */
+  googleNative?: GoogleNative | null;
   /** The TIDAL plugin (Android app only). */
   tidalNative?: TidalNative | null;
   /** False while TIDAL is paused (features.ts): no TIDAL service at all. Default true. */
   tidal?: boolean;
+  /** The synthesized demo stream (tests and `?device&demo` previews only). Off: no demo provider, and demo songs left
+   *  from older versions are deleted from the library, Liked, playlists and Removed. Default false. */
+  demo?: boolean;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
@@ -150,6 +157,7 @@ export class DeviceBackend implements Backend {
 
   readonly youtube: YouTubeService;
   readonly spotify: SpotifyService;
+  readonly youtubeAccount: YouTubeAccountService;
   readonly tidal: TidalService | undefined;
   private readonly art: DeviceArt;
 
@@ -162,13 +170,30 @@ export class DeviceBackend implements Backend {
     this.ready = this.load();
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
     this.spotify = new SpotifyService({ kv: deps.kv, secrets: deps.secrets, native: deps.spotifyNative ?? null, fetch: deps.fetch, now: deps.now });
-    this.spotify.attach({
-      saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
+    const importWriter: ImportWriter = {
+      saveTracks: (tracks) => this.saveTracks(tracks, false),
       like: async (ids) => { await this.setTracksLiked(ids, true); },
-      playlistExists: async (id) => { await this.ready; return this.playlistStore.get(id) !== null; },
-      createPlaylist: async (name, ids) => (await this.createPlaylist(name, ids)).id,
+      playlistExists: async (id) => { await this.ready; return this.playlistStore.has(id); },
+      createPlaylist: async (name, ids, source) => {
+        const p = await this.createPlaylist(name, ids);
+        this.playlistStore.setSource(p.id, source);
+        await this.persistPlaylists();
+        this.emit();
+        return p.id;
+      },
       setPlaylist: async (id, ids) => { await this.setPlaylistEntries(id, ids); this.emit(); },
-    });
+      markSource: async (id, source) => {
+        await this.ready;
+        const cur = this.playlistStore.toJSON().playlists.find((p) => p.id === id)?.source;
+        if (cur?.service === source.service && cur.remoteId === source.remoteId) return;
+        this.playlistStore.setSource(id, source);
+        await this.persistPlaylists();
+        this.emit();
+      },
+    };
+    this.spotify.attach(importWriter);
+    this.youtubeAccount = new YouTubeAccountService({ kv: deps.kv, native: deps.googleNative ?? null, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl, now: deps.now });
+    this.youtubeAccount.attach(importWriter);
     this.tidal = deps.tidal === false ? undefined : new TidalService({ kv: deps.kv, native: deps.tidalNative ?? null, fetch: deps.fetch, now: deps.now });
     this.tidal?.attach({
       saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
@@ -202,7 +227,7 @@ export class DeviceBackend implements Backend {
     this.status.local = this.deps.mediaLibrary
       ? { available: false, message: 'Not scanned yet' }
       : { available: false, message: 'Phone music is only available in the Android app' };
-    this.status.mock = { available: true, message: `${DEMO_CATALOG.length} demo tracks (synthesized on the phone)` };
+    if (this.deps.demo) this.status.mock = { available: true, message: `${DEMO_CATALOG.length} demo tracks (synthesized on the phone)` };
   }
 
   private async connectSubsonic(cfg: { url: string; user: string; transcodeFormat: string }) {
@@ -232,8 +257,8 @@ export class DeviceBackend implements Backend {
     await this.ready;
     const list: ProviderInfo[] = [
       { id: 'local', kind: 'local', displayName: 'Phone music', ...this.info('local') },
-      { id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') },
     ];
+    if (this.deps.demo) list.push({ id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') });
     if (this.subsonicCfg) list.push({ id: 'subsonic', kind: 'streaming', displayName: 'Subsonic / Navidrome', ...this.info('subsonic') });
     return { providers: list, stats: this.catalog.stats(), refresh: structuredClone(this.refreshState) };
   }
@@ -258,7 +283,8 @@ export class DeviceBackend implements Backend {
     this.emit();
     try {
       await this.sync('local', () => this.syncLocal());
-      await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords(), this.isoNow()));
+      if (this.deps.demo) await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords(), this.isoNow()));
+      else await this.purgeDemo();
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
       await this.persistCatalog();
     } finally {
@@ -457,6 +483,24 @@ export class DeviceBackend implements Backend {
     await Promise.all([this.persistRemoved(), playlistEntries ? this.persistPlaylists() : null, likes ? this.persistLikes() : null]);
     this.emit();
     return { removed: done.length, playlistEntries };
+  }
+
+  /** Delete demo songs left from older versions everywhere: library, Liked, playlists and Removed. */
+  private async purgeDemo() {
+    const isDemo = (id: string) => id.startsWith('mock:');
+    const ids = new Set<string>();
+    for (const e of this.catalog.toJSON()) if (e.providerId === 'mock') ids.add(e.id);
+    for (const t of this.likesStore.toJSON().tracks) if (isDemo(t.trackId)) ids.add(t.trackId);
+    for (const p of this.playlistStore.toJSON().playlists) for (const e of p.entries) if (isDemo(e.trackId)) ids.add(e.trackId);
+    for (const id of this.removed.keys()) if (isDemo(id)) ids.add(id);
+    if (!ids.size) return;
+    this.catalog.replaceProvider('mock', [], this.isoNow());
+    const playlists = this.playlistStore.removeTracks(ids);
+    const likes = this.likesStore.forget(ids);
+    let removed = false;
+    for (const id of ids) removed = this.removed.delete(id) || removed;
+    if (removed) this.catalog.setHidden(this.removed.keys());
+    await Promise.all([playlists ? this.persistPlaylists() : null, likes ? this.persistLikes() : null, removed ? this.persistRemoved() : null]);
   }
 
   async removedTracks() {

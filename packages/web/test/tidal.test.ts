@@ -142,6 +142,7 @@ describe('TidalService: sign-in, search and favourites import', () => {
   function setup() {
     const native = fakeNative(api);
     const deps: DeviceDeps = {
+      demo: true,
       kv: new MemoryKV(), mediaLibrary: null,
       secrets: { get: async () => null, set: async () => {}, remove: async () => {} },
       localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',

@@ -181,6 +181,12 @@ export class SpotifyClient {
   }
 
   /** Playlists the user owns or follows. */
+  /** How many Liked Songs the user has (one small request). */
+  async likedCount(): Promise<number> {
+    const p = await this.get<{ total: number }>('/me/tracks', { limit: 1 });
+    return p.total ?? 0;
+  }
+
   async playlists(): Promise<SpotifyPlaylist[]> {
     const out: SpotifyPlaylist[] = [];
     for (let offset = 0; ;) {

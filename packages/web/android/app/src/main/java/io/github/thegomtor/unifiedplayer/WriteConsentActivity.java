@@ -6,8 +6,9 @@ import android.content.IntentSender;
 import android.os.Bundle;
 
 /**
- * Invisible screen that shows Android's "Allow Tunebridge to modify this audio file?" prompt
- * (an IntentSender from MediaStore) and hands the answer back to MediaLibraryPlugin.
+ * Invisible screen that shows a system prompt given as an IntentSender (Android's "Allow Tunebridge to modify
+ * this audio file?" from MediaStore, or Google's account and permission screen for Sign in with Google) and hands
+ * the answer, with its data, back to the plugin that asked (MediaLibraryPlugin, GooglePlugin).
  * It exists so the plugin can use Capacitor's own startActivityForResult instead of registering an
  * activity-result launcher while the app starts up.
  */
@@ -31,7 +32,7 @@ public class WriteConsentActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST) finishWith(resultCode);
+        if (requestCode == REQUEST) { setResult(resultCode, data); finish(); }
     }
 
     private void finishWith(int code) {

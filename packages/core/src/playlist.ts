@@ -11,6 +11,9 @@ export interface PlaylistEntry {
   missing?: { title: string | null; artist: string | null };
 }
 
+/** Where an imported playlist came from (phone app), so it can be marked and updated on request. */
+export interface PlaylistSource { service: 'spotify' | 'youtube'; remoteId: string }
+
 export interface PlaylistSummary {
   id: number;
   name: string;
@@ -20,6 +23,8 @@ export interface PlaylistSummary {
   updatedAt: string;
   /** Generated cover: covers from the playlist's most common genre (see playlistArt). */
   art?: PlaylistArt;
+  /** Set on playlists imported from Spotify or YouTube. */
+  source?: PlaylistSource;
 }
 
 export interface Playlist extends Omit<PlaylistSummary, 'trackCount' | 'localCount' | 'streamingCount'> {

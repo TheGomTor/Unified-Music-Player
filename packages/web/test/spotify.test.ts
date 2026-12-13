@@ -135,12 +135,13 @@ describe('SpotifyService: sign-in and library import', () => {
   const album = { id: 'al', name: 'Album', artists: [{ name: 'Band' }], images: [{ url: 'https://i.scdn.co/image/x', width: 300 }] };
   const song = (id: string) => ({ id, name: `Song ${id}`, artists: [{ name: 'Band' }], album, duration_ms: 1000 });
 
-  function setup() {
+  function setup(o: { kv?: MemoryKV } = {}) {
     grantedScope = undefined;
     const secrets = new Map<string, string>();
     const store = new Map<string, string>();
     const deps: DeviceDeps = {
-      kv: new MemoryKV(), mediaLibrary: null,
+      demo: true,
+      kv: o.kv ?? new MemoryKV(), mediaLibrary: null,
       secrets: { get: async (k) => secrets.get(k) ?? null, set: async (k, v) => void secrets.set(k, v), remove: async (k) => void secrets.delete(k) },
       localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',
       spotifyNative: native,
@@ -192,23 +193,53 @@ describe('SpotifyService: sign-in and library import', () => {
     expect(await b.spotify.status()).toMatchObject({ signedIn: true, sync: { error: null } });
   });
 
-  it('imports Liked Songs as likes and playlists as app playlists, once', async () => {
+  it('imports nothing by itself, only the liked songs and playlists the user picks', async () => {
     const { b } = setup();
     await b.spotify.setClientId('0123456789abcdef0123456789abcdef');
     await b.spotify.signIn();
     const state = new URL(native.log.find((l) => l.startsWith('auth '))!.slice(5)).searchParams.get('state');
     await b.spotify.completeSignIn(`unifiedplayer://spotify-callback?code=C&state=${state}`);
-    await vi.waitFor(async () => expect((await b.spotify.status()).sync.at).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await b.spotify.status()).sync.at).toBeNull();
+    expect((await b.likes()).tracks).toEqual([]);
+    expect((await b.playlists()).playlists).toEqual([]);
+
+    const choices = await b.spotify.importChoices();
+    expect(choices.map((c) => [c.id, c.name, c.imported])).toEqual([['liked', 'Liked Songs', false], ['p1', 'Road trip', false]]);
+    // Only liked songs.
+    expect(await b.spotify.importSelected(['liked'])).toEqual({ playlists: 0, likes: 2 });
     expect((await b.likes()).tracks.map((l) => l.trackId).sort()).toEqual(['spotify:1', 'spotify:2']);
+    expect((await b.playlists()).playlists).toEqual([]);
+    // Then the playlist: it lands in Playlists, marked as Spotify.
+    await b.spotify.importSelected(['p1']);
     const pls = (await b.playlists()).playlists;
-    expect(pls.map((p) => p.name)).toEqual(['Road trip']);
+    expect(pls.map((p) => [p.name, p.source])).toEqual([['Road trip', { service: 'spotify', remoteId: 'p1' }]]);
+    expect((await b.playlist(pls[0].id)).source).toEqual({ service: 'spotify', remoteId: 'p1' });
     expect((await b.playlist(pls[0].id)).entries.map((e) => e.trackId)).toEqual(['spotify:3']);
     expect(b.artworkUrl((await b.tracks({ provider: 'spotify' })).tracks[0])).toBe('https://i.scdn.co/image/x');
-    // Un-liking one here and deleting the playlist sticks through the next import.
+    expect((await b.spotify.importChoices())[1]).toMatchObject({ imported: true, appId: pls[0].id });
+    // Importing it again or Update refreshes the same playlist instead of adding a copy.
+    await b.setPlaylistEntries(pls[0].id, []);
+    await b.spotify.importSelected(['p1']);
+    await b.setPlaylistEntries(pls[0].id, []);
+    await b.spotify.updatePlaylist(pls[0].id, 'p1');
+    expect((await b.playlists()).playlists.map((p) => [p.id, p.trackCount])).toEqual([[pls[0].id, 1]]);
+    // Un-liking stays un-liked when liked songs are imported again; a deleted playlist comes back only if picked.
     await b.setTracksLiked(['spotify:1'], false);
     await b.deletePlaylist(pls[0].id);
-    await b.spotify.syncLibrary();
+    await b.spotify.importSelected(['liked']);
     expect((await b.likes()).tracks.map((l) => l.trackId)).toEqual(['spotify:2']);
     expect((await b.playlists()).playlists).toEqual([]);
+    await b.spotify.importSelected(['p1']);
+    expect((await b.playlists()).playlists.map((p) => p.name)).toEqual(['Road trip']);
+  });
+
+  it('marks playlists imported by older versions as Spotify playlists', async () => {
+    const kv = new MemoryKV();
+    const first = setup({ kv });
+    const pl = await first.b.createPlaylist('Old import', []);
+    await kv.set('spotify.sync.v1', { at: '2026-01-01T00:00:00Z', songs: 0, playlists: 1, importedLikes: [], playlistMap: { p1: { appId: pl.id, snapshot: 's1' } } });
+    const { b } = setup({ kv });
+    await vi.waitFor(async () => expect((await b.playlists()).playlists[0]?.source).toEqual({ service: 'spotify', remoteId: 'p1' }));
   });
 });

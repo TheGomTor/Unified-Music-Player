@@ -19,6 +19,46 @@ export interface YouTubeSource {
   subscribe(cb: () => void): () => void;
 }
 
+/** Something that can be imported from Spotify or YouTube: liked songs (`id` "liked") or one of the user's playlists. */
+export interface ImportChoice {
+  id: string;
+  name: string;
+  /** Number of songs, if the service says. */
+  count: number | null;
+  /** The app playlist it was imported into, while that still exists. */
+  appId: number | null;
+  /** Already imported (liked songs: imported at least once). */
+  imported: boolean;
+}
+export interface ImportProgress { running: boolean; at: string | null; songs: number; playlists: number; error: string | null; progress: string | null }
+/** Importing only what the user picks; nothing is imported automatically. */
+export interface PlaylistImporter {
+  /** Liked songs and the user's playlists on the service. */
+  importChoices(): Promise<ImportChoice[]>;
+  /** Liked songs become likes (new ones only); playlists go to Playlists, marked with the service (re-imported ones are updated). */
+  importSelected(ids: string[]): Promise<{ playlists: number; likes: number }>;
+  /** Fetches an imported playlist again (app playlist id + the service's playlist id from its `source`). */
+  updatePlaylist(appId: number, remoteId: string): Promise<void>;
+}
+
+/** Sign in with Google for YouTube: picked import of the user's YouTube playlists and liked music (Android app only). */
+export interface YouTubeAccountStatus {
+  /** Google Play services is on the phone (needed to sign in). */
+  available: boolean;
+  signedIn: boolean;
+  /** The user's YouTube channel name, if they have one. */
+  name: string | null;
+  sync: ImportProgress;
+}
+export interface YouTubeAccountSource extends PlaylistImporter {
+  status(): Promise<YouTubeAccountStatus>;
+  subscribe(cb: () => void): () => void;
+  /** Shows Google's account and permission screens. */
+  signIn(): Promise<{ ok: boolean; message: string }>;
+  /** Forgets the sign-in on this phone; imported songs and playlists stay. */
+  signOut(): Promise<void>;
+}
+
 /** Spotify (Android app): search + the user's library via the Web API; playback in the Spotify app. */
 export interface SpotifyStatus {
   clientId: string | null;
@@ -27,10 +67,10 @@ export interface SpotifyStatus {
   /** Spotify Premium is needed to play chosen songs. */
   premium: boolean | null;
   appInstalled: boolean | null;
-  sync: { running: boolean; at: string | null; songs: number; playlists: number; error: string | null; progress: string | null };
+  sync: ImportProgress;
 }
 export interface SpotifyResults<T> { items: T[]; next: number | null }
-export interface SpotifySource {
+export interface SpotifySource extends PlaylistImporter {
   status(): Promise<SpotifyStatus>;
   getClientId(): Promise<string | null>;
   setClientId(id: string): Promise<{ ok: boolean; message: string }>;
@@ -43,8 +83,6 @@ export interface SpotifySource {
   searchSongs(query: string, offset?: number): Promise<SpotifyResults<Track>>;
   searchAlbums(query: string, offset?: number): Promise<SpotifyResults<SpotifyAlbum>>;
   albumTracks(album: SpotifyAlbum): Promise<Track[]>;
-  /** Import Liked Songs (as likes) and playlists (as app playlists, kept up to date). */
-  syncLibrary(): Promise<void>;
   subscribe(cb: () => void): () => void;
 }
 
@@ -162,6 +200,8 @@ export interface Backend {
   spotify?: SpotifySource;
   /** Only on-device: TIDAL (needs the user's TIDAL app client ID and a TIDAL subscription for full songs). */
   tidal?: TidalSource;
+  /** Sign in with Google for YouTube (Android app only). */
+  youtubeAccount?: YouTubeAccountSource;
 }
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */

@@ -3,6 +3,7 @@ import {
   type SpotifyAlbum, type SpotifySong, type Track,
 } from '@ump/core';
 import type { SpotifySource, SpotifyStatus, SpotifyResults } from './types';
+import { EMPTY_IMPORT, PlaylistImport, type ImportState, type ImportWriter } from './playlistImport';
 import type { SecretStore } from './device';
 import type { KeyValueStore } from './kv';
 import type { SpotifyNative } from './native';
@@ -12,23 +13,9 @@ const K = { settings: 'settings.spotify.v1', sync: 'spotify.sync.v1' };
 const PKCE_KEY = 'ump.spotify.pkce.v1';
 const CACHE_SIZE = 30;
 
-interface SyncState {
-  at: string | null; songs: number; playlists: number;
-  /** Spotify Liked Songs already turned into likes, so un-liking one here sticks. */
-  importedLikes: string[];
-  /** Spotify playlist id → our playlist (deleting ours stops the sync for that playlist). */
-  playlistMap: Record<string, { appId: number; snapshot: string }>;
-}
-const EMPTY_SYNC: SyncState = { at: null, songs: 0, playlists: 0, importedLikes: [], playlistMap: {} };
-
-/** What the sync writes into the on-device library (implemented by DeviceBackend). */
-export interface SpotifyLibraryWriter {
-  saveSongs(songs: SpotifySong[]): Promise<void>;
-  like(trackIds: string[]): Promise<void>;
-  playlistExists(id: number): Promise<boolean>;
-  createPlaylist(name: string, trackIds: string[]): Promise<number>;
-  setPlaylist(id: number, trackIds: string[]): Promise<void>;
-}
+/** What the sync remembers (kv `spotify.sync.v1`; older versions also kept a playlist snapshot, now unused). */
+type SyncState = ImportState;
+const EMPTY_SYNC: SyncState = EMPTY_IMPORT;
 
 export interface SpotifyDeps {
   kv: KeyValueStore;
@@ -55,13 +42,13 @@ export class SpotifyService implements SpotifySource {
   private signedIn = false;
   private user: { name: string; premium: boolean | null } | null = null;
   private syncState: SyncState = EMPTY_SYNC;
-  private sync = { running: false, error: null as string | null, progress: null as string | null };
+  private importer: PlaylistImport;
   private cache = new Map<string, unknown>();
   /** Covers of songs seen in search results (they aren't in the library yet). */
   private art = new Map<string, string>();
   private subs = new Set<() => void>();
   private loaded: Promise<void>;
-  private writer: SpotifyLibraryWriter | null = null;
+  private writer: ImportWriter | null = null;
   private signInError: string | null = null;
 
   constructor(private deps: SpotifyDeps) {
@@ -76,11 +63,25 @@ export class SpotifyService implements SpotifySource {
       this.syncState = { ...EMPTY_SYNC, ...(sync ?? {}) };
       this.signedIn = Boolean(refresh && this.clientId);
     })();
+    this.importer = new PlaylistImport('spotify', {
+      likedName: 'Liked Songs',
+      likedCount: () => this.client.likedCount(),
+      liked: async (p) => this.remember(await this.client.likedSongs((n, total) => p(n, total))),
+      playlists: async () => (await this.client.playlists()).map((pl) => ({ id: pl.id, name: pl.name, count: pl.trackCount })),
+      playlistTracks: async (id) => this.remember(await this.client.playlistSongs(id)),
+    }, () => this.writer, {
+      get: () => this.syncState,
+      set: async (st) => { this.syncState = st; await this.deps.kv.set(K.sync, st); },
+    }, () => this.emit(), () => this.now());
     void deps.native?.addListener('authRedirect', ({ url }) => { void this.completeSignIn(url); });
   }
 
-  /** DeviceBackend hands over its library so the sync can write to it. */
-  attach(writer: SpotifyLibraryWriter) { this.writer = writer; }
+  /** DeviceBackend hands over its library so imports can write to it. */
+  attach(writer: ImportWriter) {
+    this.writer = writer;
+    // Playlists imported by older versions get their Spotify mark.
+    void this.loaded.then(() => this.importer.markExisting()).catch(() => {});
+  }
 
   private now() { return this.deps.now ? this.deps.now() : Date.now(); }
   private storage() { return this.deps.storage ?? globalThis.localStorage; }
@@ -101,7 +102,7 @@ export class SpotifyService implements SpotifySource {
       user: this.user?.name ?? null,
       premium: this.user?.premium ?? null,
       appInstalled: installed,
-      sync: { running: this.sync.running, at: this.syncState.at, songs: this.syncState.songs, playlists: this.syncState.playlists, error: this.sync.error ?? this.signInError, progress: this.sync.progress },
+      sync: (() => { const p = this.importer.progress(); return { ...p, error: p.error ?? this.signInError }; })(),
     };
   }
 
@@ -150,7 +151,6 @@ export class SpotifyService implements SpotifySource {
       this.user = null;
       this.signInError = null;
       this.emit();
-      void this.syncLibrary().catch(() => {});
     } catch (e) {
       this.signInError = (e as Error).message;
       this.emit();
@@ -253,52 +253,23 @@ export class SpotifyService implements SpotifySource {
     return out;
   }
 
-  // ---------- library sync ----------
+  // ---------- picked import ----------
 
-  async syncLibrary() {
+  async importChoices() {
     await this.loaded;
-    const w = this.writer;
-    if (!w || !this.signedIn || this.sync.running) return;
-    this.sync = { running: true, error: null, progress: 'Liked Songs…' };
-    this.emit();
-    try {
-      const st: SyncState = { ...this.syncState, playlistMap: { ...this.syncState.playlistMap } };
-      // Liked Songs → library + likes (only new ones, so un-liking here sticks).
-      const liked = await this.client.likedSongs((n, total) => { this.sync.progress = `Liked Songs ${n}/${total}`; this.emit(); });
-      this.remember(liked);
-      await w.saveSongs(liked);
-      const imported = new Set(st.importedLikes);
-      const fresh = liked.map((s) => s.track.id).filter((id) => !imported.has(id));
-      if (fresh.length) await w.like(fresh.reverse()); // oldest first, so the newest ends up on top
-      st.importedLikes = [...new Set([...st.importedLikes, ...liked.map((s) => s.track.id)])];
-      st.songs = liked.length;
-      // Playlists → our playlists, refreshed when Spotify's snapshot changes.
-      const lists = await this.client.playlists();
-      let done = 0;
-      for (const pl of lists) {
-        done++;
-        this.sync.progress = `Playlists ${done}/${lists.length}`;
-        this.emit();
-        const known = st.playlistMap[pl.id];
-        if (known && !(await w.playlistExists(known.appId))) continue; // deleted here: leave it deleted
-        if (known && known.snapshot === pl.snapshotId) continue;
-        let songs: SpotifySong[];
-        try { songs = await this.client.playlistSongs(pl.id); } catch { continue; } // e.g. Spotify's own mixes aren't readable
-        this.remember(songs);
-        await w.saveSongs(songs);
-        const ids = songs.map((s) => s.track.id);
-        if (known) await w.setPlaylist(known.appId, ids);
-        else st.playlistMap[pl.id] = { appId: await w.createPlaylist(pl.name, ids), snapshot: pl.snapshotId };
-        st.playlistMap[pl.id].snapshot = pl.snapshotId;
-      }
-      st.playlists = lists.length;
-      st.at = new Date(this.now()).toISOString();
-      this.syncState = st;
-      await this.deps.kv.set(K.sync, st);
-      this.sync = { running: false, error: null, progress: null };
-    } catch (e) {
-      this.sync = { running: false, error: (e as Error).message, progress: null };
-    }
-    this.emit();
+    if (!this.signedIn) throw new Error('Sign in to Spotify first');
+    return this.importer.choices();
+  }
+
+  async importSelected(ids: string[]) {
+    await this.loaded;
+    if (!this.signedIn) throw new Error('Sign in to Spotify first');
+    return this.importer.importSelected(ids);
+  }
+
+  async updatePlaylist(appId: number, remoteId: string) {
+    await this.loaded;
+    if (!this.signedIn) throw new Error('Sign in to Spotify to update this playlist');
+    await this.importer.updatePlaylist(appId, remoteId);
   }
 }

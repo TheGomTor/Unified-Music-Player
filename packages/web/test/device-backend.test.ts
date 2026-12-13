@@ -12,6 +12,7 @@ const row = (id: number, over: Partial<NativeAudioTrack> = {}): NativeAudioTrack
 function makeDeps(over: Partial<DeviceDeps> = {}) {
   const state = { perm: 'granted' as PermissionResult, rows: [row(1), row(2, { title: 'Déjà Vu', artist: 'Café Strings' })], revoked: [] as string[], secrets: new Map<string, string>(), objectUrls: 0 };
   const deps: DeviceDeps = {
+    demo: true,
     kv: new MemoryKV(),
     mediaLibrary: { permission: async () => state.perm, list: async () => state.rows },
     secrets: { get: async (k) => state.secrets.get(k) ?? null, set: async (k, v) => void state.secrets.set(k, v), remove: async (k) => void state.secrets.delete(k) },
@@ -521,5 +522,29 @@ describe('DeviceBackend likes and saved YouTube songs', () => {
     await b2.setTracksLiked(['local:2'], false);
     await b2.setAlbumLiked('tube album', 'TUBER', false);
     expect(await b2.likes()).toEqual({ tracks: [], albums: [] });
+  });
+});
+
+describe('DeviceBackend: the demo stream is gone', () => {
+  it('has no demo provider by default and deletes demo songs left from older versions everywhere', async () => {
+    const { deps } = makeDeps();
+    const old = new DeviceBackend(deps); // an older version, with the demo stream
+    await old.refreshAll();
+    const [d1, d2, d3] = DEMO_CATALOG.map((d) => `mock:${d.sourceId}`);
+    await old.setTracksLiked([d1, 'local:1'], true);
+    await old.createPlaylist('Mixed', [d1, 'local:2', d2]);
+    await old.removeTracks([d3]);
+
+    const b = new DeviceBackend({ ...deps, demo: false });
+    await b.refreshAll();
+    expect((await b.providers()).providers.map((p) => p.id)).toEqual(['local']);
+    expect((await b.tracks({ provider: 'mock' })).total).toBe(0);
+    expect((await b.likedSongs()).entries.map((e) => e.trackId)).toEqual(['local:1']);
+    const [pl] = (await b.playlists()).playlists;
+    expect((await b.playlist(pl.id)).entries.map((e) => e.trackId)).toEqual(['local:2']);
+    expect((await b.removedTracks()).tracks).toEqual([]);
+    // Stays gone after a restart.
+    const again = new DeviceBackend({ ...deps, demo: false });
+    expect((await again.tracks({})).tracks.every((t) => t.providerId !== 'mock')).toBe(true);
   });
 });

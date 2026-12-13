@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { AlbumSummary, ArtistSummary, PlaylistArt, PlaylistSummary, Track } from '@ump/core';
+import type { AlbumSummary, ArtistSummary, PlaylistArt, PlaylistSource, PlaylistSummary, Track } from '@ump/core';
 import { Artwork } from './common';
 import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
@@ -68,7 +68,16 @@ export function playlistHue(name: string) {
  * Playlist cover: generated from its songs (a 2×2 mosaic of covers from its most common genre, or
  * one cover when there are fewer albums), else a coloured tile from the name.
  */
-export function PlaylistTile({ name, size = 'fill', art }: { name: string; size?: number | 'fill'; art?: PlaylistArt | null }) {
+/** "Spotify" / "YouTube" for a playlist imported from there. */
+export const SOURCE_NAME = { spotify: 'Spotify', youtube: 'YouTube' } as const;
+
+/** Small mark on an imported playlist's cover. */
+function SourceMark({ source }: { source?: PlaylistSource }) {
+  if (!source) return null;
+  return <span className={`pl-source ${source.service}`} title={`Imported from ${SOURCE_NAME[source.service]}`}><Icon name={source.service} size={14} /></span>;
+}
+
+export function PlaylistTile({ name, size = 'fill', art, source }: { name: string; size?: number | 'fill'; art?: PlaylistArt | null; source?: PlaylistSource }) {
   const h = playlistHue(name);
   const covers = art?.covers ?? [];
   if (covers.length) {
@@ -77,12 +86,14 @@ export function PlaylistTile({ name, size = 'fill', art }: { name: string; size?
       <span className={`pl-tile pl-art${tiles.length === 4 ? ' mosaic' : ''}`} style={size === 'fill' ? undefined : { width: size, height: size }}
         title={art?.genre ? `Mostly ${art.genre}` : undefined}>
         {tiles.map((t) => <Artwork key={t.id} track={t} size="fill" />)}
+        <SourceMark source={source} />
       </span>
     );
   }
   return (
     <span className="pl-tile" style={{ background: `linear-gradient(135deg, hsl(${h} 70% 55%), hsl(${(h + 50) % 360} 65% 35%))`, ...(size === 'fill' ? {} : { width: size, height: size }) }}>
       <Icon name="note" size={size === 'fill' ? 34 : Math.round(size * 0.42)} />
+      <SourceMark source={source} />
     </span>
   );
 }
@@ -90,9 +101,9 @@ export function PlaylistTile({ name, size = 'fill', art }: { name: string; size?
 export function PlaylistCard({ p }: { p: PlaylistSummary }) {
   return (
     <a className="card" href={href.playlist(p.id)}>
-      <PlaylistTile name={p.name} art={p.art} />
+      <PlaylistTile name={p.name} art={p.art} source={p.source} />
       <span className="card-title ellipsis">{p.name}</span>
-      <span className="card-sub">{p.trackCount} song{p.trackCount === 1 ? '' : 's'}</span>
+      <span className="card-sub">{p.source ? `${SOURCE_NAME[p.source.service]} · ` : ''}{p.trackCount} song{p.trackCount === 1 ? '' : 's'}</span>
     </a>
   );
 }

@@ -59,6 +59,8 @@ dependencies {
     // Remote-controls the Spotify app to play Spotify songs (SpotifyPlugin.java). Needs Gson.
     implementation files("libs/spotify-app-remote-release-0.8.0.aar")
     implementation "com.google.code.gson:gson:2.11.0"
+    // Sign in with Google for YouTube (AuthorizationClient).
+    implementation "com.google.android.gms:play-services-auth:21.3.0"
     // TIDAL: sign-in, the API token and full-song playback (TidalPlugin.kt). Versions as the player expects.
     implementation "com.tidal.sdk:player:0.0.80"
     implementation "com.tidal.sdk:auth:0.10.1"

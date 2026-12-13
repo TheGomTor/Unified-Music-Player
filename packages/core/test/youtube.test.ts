@@ -138,3 +138,38 @@ describe('YouTube albums and library songs', () => {
     expect(youtubeThumbnail('a b')).toBe('https://i.ytimg.com/vi/a%20b/mqdefault.jpg');
   });
 });
+
+describe('YouTube with Sign in with Google', () => {
+  it('sends the access token instead of a key and reads the user\'s liked music and playlists', async () => {
+    const { f, calls } = fakeFetch((u) => {
+      if (u.pathname.endsWith('/videos') && u.searchParams.get('myRating') === 'like') {
+        return u.searchParams.get('pageToken') ? { body: { items: [
+          { id: 'v3', snippet: { title: 'Third', channelTitle: 'C - Topic', categoryId: '10' }, contentDetails: { duration: 'PT1M' }, status: { embeddable: true } },
+        ] } } : { body: { nextPageToken: 'P2', items: [
+          { id: 'v1', snippet: { title: 'Song', channelTitle: 'Artist - Topic', categoryId: '10' }, contentDetails: { duration: 'PT3M' }, status: { embeddable: true } },
+          { id: 'cat', snippet: { title: 'Cat video', channelTitle: 'Pets', categoryId: '15' }, status: { embeddable: true } },
+          { id: 'blocked', snippet: { title: 'No embed', channelTitle: 'X', categoryId: '10' }, status: { embeddable: false } },
+        ] } };
+      }
+      if (u.pathname.endsWith('/playlists')) return { body: { items: [{ id: 'PL1', etag: 'e1', snippet: { title: 'Road trip' }, contentDetails: { itemCount: 2 } }] } };
+      if (u.pathname.endsWith('/channels')) return { body: { items: [{ snippet: { title: 'Me &amp; Co' } }] } };
+      return { status: 404, body: {} };
+    });
+    const c = new YouTubeClient({ token: async () => 'TOK' }, f);
+    const liked = await c.likedMusic();
+    expect(liked.map((v) => v.videoId)).toEqual(['v1', 'v3']);
+    expect(liked[0]).toMatchObject({ title: 'Song', artist: 'Artist', durationSec: 180 });
+    expect(await c.myPlaylists()).toEqual([{ id: 'PL1', title: 'Road trip', count: 2, etag: 'e1' }]);
+    expect(await c.myChannel()).toBe('Me & Co');
+    for (const call of calls) {
+      expect(call.headers.Authorization).toBe('Bearer TOK');
+      expect(call.url.searchParams.has('key')).toBe(false);
+    }
+  });
+
+  it('says to sign in again when Google refuses the token', async () => {
+    const { f } = fakeFetch(() => ({ status: 401, body: { error: { code: 401, message: 'Invalid Credentials', errors: [{ reason: 'authError' }] } } }));
+    const c = new YouTubeClient({ token: async () => 'OLD' }, f);
+    await expect(c.myPlaylists()).rejects.toThrow(/Sign in with Google again/);
+  });
+});

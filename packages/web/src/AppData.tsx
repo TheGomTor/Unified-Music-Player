@@ -158,6 +158,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [toast]);
   const refreshLikes = useCallback(async () => { setLikes(await backend.likes()); }, []);
   useEffect(() => { backend.likes().then(setLikes, () => {}); }, [libraryVersion]);
+  // Imports (Spotify/YouTube) add playlists from outside the UI.
+  useEffect(() => { if (libraryVersion) reloadPlaylists().catch(() => {}); }, [libraryVersion, reloadPlaylists]);
 
   // The on-device backend refreshes by itself (on launch); follow its changes.
   useEffect(() => backend.subscribe?.(() => { poll(); }), [poll]);

@@ -3,7 +3,7 @@ import { playlistArt, type Playlist, type Track } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
-import { PlaylistTile } from '../components/Cards';
+import { PlaylistTile, SOURCE_NAME } from '../components/Cards';
 import { TrackList } from '../components/TrackList';
 import { ReorderList } from '../components/Reorder';
 import { Artwork } from '../components/common';
@@ -59,6 +59,15 @@ export function PlaylistPage({ id }: { id: number }) {
     const name = window.prompt('Rename playlist', pl.name);
     if (name?.trim()) { setPl(await backend.renamePlaylist(id, name)); await reloadPlaylists(); }
   };
+  const importer = pl.source ? (pl.source.service === 'spotify' ? backend.spotify : backend.youtubeAccount) : undefined;
+  // Imported playlists change only when the user asks.
+  const update = async () => {
+    if (!pl.source || !importer) return;
+    setBusy(true);
+    try { await importer.updatePlaylist(id, pl.source.remoteId); await load(); await reloadPlaylists(); toast(`Updated ${pl.name} from ${SOURCE_NAME[pl.source.service]}`); }
+    catch (e) { toast(`Couldn't update: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
   const remove = async () => {
     if (!window.confirm(`Delete playlist "${pl.name}"? The songs stay in your library.`)) return;
     await backend.deletePlaylist(id); await reloadPlaylists(); toast(`Deleted ${pl.name}`); go(href.library('playlists'));
@@ -70,9 +79,9 @@ export function PlaylistPage({ id }: { id: number }) {
         <button className={`pill small${editing ? ' accent' : ''}`} onClick={() => { sel.stop(); setEditing((e) => !e); }}>{editing ? <><Icon name="check" size={16} /> Done</> : <><Icon name="edit" size={16} /> Edit</>}</button>
       } />
       <div className="detail-hero">
-        <div className="detail-art"><PlaylistTile name={pl.name} art={art} /></div>
+        <div className="detail-art"><PlaylistTile name={pl.name} art={art} source={pl.source} /></div>
         <div className="detail-text">
-          <span className="eyebrow">Playlist</span>
+          <span className="eyebrow">{pl.source ? <><Icon name={pl.source.service} size={13} /> {SOURCE_NAME[pl.source.service]} playlist</> : 'Playlist'}</span>
           <h1>{pl.name}</h1>
           <span className="muted small">{[art.genre ? `Mostly ${art.genre}` : null, plural(pl.entries.length, 'song'), total ? formatLong(total) : null, unavailable ? `${unavailable} unavailable` : null].filter(Boolean).join(' · ')}</span>
         </div>
@@ -99,9 +108,12 @@ export function PlaylistPage({ id }: { id: number }) {
         <>
           {sel.selected
             ? <SelectBar sel={sel} noun="songs" action="Remove" icon="close" busy={busy} onAction={() => void removeSelected()} />
-            : <PlayRow tracks={playable} title={pl.name} subtitle={plural(playable.length, 'song')} extra={pl.entries.length > 0 && <>
-              <button className="pill" onClick={sel.start}><Icon name="check" size={18} /> Select</button>
-              <button className="pill danger" disabled={busy} onClick={() => void removeAll()}>Remove all</button>
+            : <PlayRow tracks={playable} title={pl.name} subtitle={plural(playable.length, 'song')} extra={<>
+              {pl.source && importer && <button className="pill" disabled={busy} onClick={() => void update()}><Icon name="refresh" size={18} className={busy ? 'spin' : ''} /> Update from {SOURCE_NAME[pl.source.service]}</button>}
+              {pl.entries.length > 0 && <>
+                <button className="pill" onClick={sel.start}><Icon name="check" size={18} /> Select</button>
+                <button className="pill danger" disabled={busy} onClick={() => void removeAll()}>Remove all</button>
+              </>}
             </>} />}
           <TrackList
             items={pl.entries.map((e) => ({ key: String(e.position), track: e.track, placeholder: e.missing ?? undefined }))}

@@ -538,6 +538,26 @@ describe('config', () => {
     expect(loadConfig({ SUBSONIC_URL: 'http://x' }).subsonic).toBeNull();
     expect(loadConfig({ SUBSONIC_URL: 'http://x/', SUBSONIC_USER: 'u', SUBSONIC_PASSWORD: 'p' }).subsonic).toMatchObject({ url: 'http://x' });
     expect(loadConfig({ MOCK_STREAMING: 'false' }).mockStreaming).toBe(false);
+    expect(loadConfig({}).mockStreaming).toBe(false); // demo stream off by default
+  });
+
+  it('deletes demo songs left from older versions when the demo stream is off', async () => {
+    const db = openDatabase(':memory:');
+    const on = loadConfig({ MUSIC_DIR: '/nope', DB_PATH: ':memory:', MOCK_STREAMING: 'true', WEB_DIST: '', FETCH_ARTWORK: 'false' });
+    const old = createContext(on, db);
+    await old.service.refreshAll();
+    const [a, b2, c] = MOCK_CATALOG.map((m) => `mock:${m.sourceId}`);
+    old.likes!.setTracks([a], true);
+    const pl = old.playlists.create('Mixed', [a, b2]);
+    old.library.removeTracks([c]);
+    expect(old.library.query({ providerId: 'mock' }).total).toBeGreaterThan(0);
+
+    const ctx = createContext({ ...on, mockStreaming: false }, db);
+    expect(ctx.library.query({ providerId: 'mock' }).total).toBe(0);
+    expect(ctx.likes!.list().tracks).toEqual([]);
+    expect(ctx.playlists.get(pl.id)!.entries).toEqual([]);
+    expect(ctx.providers.all().map((p) => p.id)).not.toContain("mock");
+    expect((db.prepare("SELECT COUNT(*) AS n FROM removed_tracks").get() as { n: number }).n).toBe(0);
   });
 
   it('serves the built UI with SPA fallback when WEB_DIST exists', async () => {

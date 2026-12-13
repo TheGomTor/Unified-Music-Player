@@ -57,8 +57,10 @@ jobs:
           UMP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           UMP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           UMP_VERSION_CODE: ${{ github.run_number }}
-          UMP_VERSION_NAME: 1.1.${{ github.run_number }}
         run: |
+          # Version 1.2.NN: NN counts builds from 00, starting at run #106 (the first 1.2 build).
+          export UMP_VERSION_NAME="1.2.$(printf '%02d' $(( ${{ github.run_number }} - 106 )))"
+          echo "Version $UMP_VERSION_NAME (code ${{ github.run_number }})"
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           mkdir -p "$RUNNER_TEMP/apk"
