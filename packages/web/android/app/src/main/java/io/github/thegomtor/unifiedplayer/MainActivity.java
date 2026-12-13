@@ -3,7 +3,9 @@ package io.github.thegomtor.unifiedplayer;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -18,6 +20,24 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         // Serve phone audio/artwork with proper Range support (see MediaWebViewClient).
         if (getBridge() != null) getBridge().setWebViewClient(new MediaWebViewClient(getBridge()));
+        // Android's back button/gesture steps back through the page's history: song menus, Now Playing,
+        // selection mode and pages each own a history entry (ui/layers.ts, hash routes). Capacitor's core
+        // doesn't do this by itself. Uses the AndroidX dispatcher, which also works with predictive back
+        // (Android 13+, on by default for apps targeting Android 16+), where onBackPressed() isn't called.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView web = getBridge() != null ? getBridge().getWebView() : null;
+                if (web != null && web.canGoBack()) {
+                    web.goBack();
+                    return;
+                }
+                // Nothing left to go back to: let Android do its default (send the app to the background).
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
+            }
+        });
     }
 
     // Tell the page when the app is no longer visible (home button, screen off) and when it's back.

@@ -166,6 +166,9 @@ packages/
   `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
   READ_EXTERNAL_STORAGE; `MediaWebViewClient` serves `/_ump_media_/{id}` with real HTTP Range (Capacitor's
   content:// handler ignores Range, which breaks seeking) and `/_ump_art_/{albumId}` thumbnails.
+- **Android back** (`MainActivity`, AndroidX `OnBackPressedCallback`, so predictive back works too): goes back in the WebView's
+  history while it can (overlays from `ui/layers.ts` and hash routes are history entries), else Android's default (app to
+  the background). Capacitor's core has no back handling of its own.
 - Background playback / lock screen: `@capgo/capacitor-media-session` (foreground service), wired in
   `player/mediaSession.ts`. `PlaybackPlugin.java` holds a partial wake lock + Wi-Fi lock while a non-YouTube song plays
   or buffers (`useBackgroundPlayback` in PlayerContext, 6 h cap), asks once (`ump.batteryAsked.v1`) for the battery
