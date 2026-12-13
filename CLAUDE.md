@@ -265,5 +265,7 @@ See `.env.example`. Summary:
 - TypeScript everywhere, ESM, no build step for server/core (tsx/Vite/Vitest consume TS sources directly).
 - Never put credentials in `packages/web` or in API responses. `api.test.ts` asserts the Subsonic password never leaks.
 - Keep `core` free of I/O and DOM so it stays trivially testable.
+- `node:sqlite` on Node 22 cuts TEXT read back at the first NUL (writes and `WHERE x = ?` keep the whole string). Keys
+  with a NUL separator (core `albumKey`) must be rebuilt from their parts after a read, never taken from a row (`likes.ts`).
 - Android plugins: read numbers from JS with `call.getData().optLong/optDouble`, not `call.getLong`, which returns the
   default for any number JSON parsed as an Integer (that once made every Spotify seek restart the song).

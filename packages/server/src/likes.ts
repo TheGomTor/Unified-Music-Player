@@ -10,7 +10,9 @@ export class LikesRepository {
     const tracks = (this.db.prepare('SELECT track_id, title, artist, album, liked_at FROM liked_tracks ORDER BY liked_at DESC, rowid DESC').all() as any[])
       .map((r) => ({ trackId: r.track_id, title: r.title, artist: r.artist, album: r.album, likedAt: r.liked_at }));
     const albums = (this.db.prepare('SELECT key, album, artist, liked_at FROM liked_albums ORDER BY liked_at DESC, rowid DESC').all() as any[])
-      .map((r) => ({ key: r.key, album: r.album, artist: r.artist, likedAt: r.liked_at }));
+      // The key is rebuilt from album + artist: it holds a NUL separator, and Node 22's node:sqlite
+      // cuts text read back at the first NUL (writes and WHERE matches keep the whole string).
+      .map((r) => ({ key: LikesStore.albumKey(r.album, r.artist), album: r.album, artist: r.artist, likedAt: r.liked_at }));
     return { tracks, albums };
   }
 

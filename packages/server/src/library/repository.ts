@@ -203,7 +203,7 @@ export class LibraryRepository {
 
   getArtLookup(key: string): ArtLookup | null {
     const r = this.db.prepare('SELECT key, status, artwork_hash, checked_at FROM art_lookups WHERE key = ?').get(key) as any;
-    return r ? { key: r.key, status: r.status, hash: r.artwork_hash, checkedAt: r.checked_at } : null;
+    return r ? { key, status: r.status, hash: r.artwork_hash, checkedAt: r.checked_at } : null;
   }
 
   putArtLookup(l: ArtLookup): void {
