@@ -1,4 +1,7 @@
-import type { Track } from '@ump/core';
+import {
+  DEFAULT_SOUND, crossfadeSeconds, fadeInGain, fadeOutGain, needsProcessing, replayGainFactor, type SoundSettings, type Track,
+} from '@ump/core';
+import type { SoundProcessor } from './soundGraph';
 
 /**
  * Minimal subset of HTMLAudioElement the engine uses — lets tests inject a fake.
@@ -19,7 +22,13 @@ export interface AudioLike {
   removeAttribute(name: string): void;
   addEventListener(type: string, cb: (e: Event) => void): void;
   removeEventListener(type: string, cb: (e: Event) => void): void;
+  playbackRate?: number;
+  defaultPlaybackRate?: number;
+  preservesPitch?: boolean;
 }
+
+/** Below this level (dBFS) a song counts as silent, for "skip silence". */
+const SILENCE_DB = -60;
 
 export type EngineStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
@@ -56,7 +65,28 @@ export interface ExternalPlayer {
   setVolume(volume: number, muted: boolean): void;
   /** The track will play next: get ready (e.g. connect to the app that plays it) so the change is quick. */
   prepare?(track: Track): void;
+  /** Playback speed, where the player supports it. */
+  setSpeed?(speed: number): void;
 }
+
+export interface EngineOptions {
+  /** Sound processing (EQ etc.), created only when a setting needs it. */
+  processor?: () => SoundProcessor | null;
+  /** Whether a URL is same-origin (only those can be processed). */
+  sameOrigin?: (url: string) => boolean;
+  now?: () => number;
+  /** Timer for crossfade steps (tests pass a fake). */
+  setInterval?: (fn: () => void, ms: number) => unknown;
+  clearInterval?: (id: unknown) => void;
+}
+
+const defaultSameOrigin = (url: string) => {
+  try {
+    if (/^(blob|data):/.test(url)) return true;
+    const base = typeof location !== 'undefined' ? location.href : 'http://localhost/';
+    return new URL(url, base).origin === new URL(base).origin;
+  } catch { return false; }
+};
 
 type Listener = {
   state: (s: EngineState) => void;
@@ -91,10 +121,104 @@ export class PlaybackEngine {
   /** The active track is played by the external player. */
   private externalActive = false;
 
-  constructor(createAudio: () => AudioLike, private urlFor: (t: Track) => string = (t) => `/api/tracks/${encodeURIComponent(t.id)}/stream`) {
+  private sound: SoundSettings = DEFAULT_SOUND;
+  private processor: SoundProcessor | null = null;
+  private standbyTrack: Track | null = null;
+  /** The song fading out during a crossfade. */
+  private xfadeFromTrack: Track | null = null;
+  /** Per-element fade (crossfade), 0..1. */
+  private fades = new Map<AudioLike, number>();
+  /** Fades everything (sleep timer), 0..1. */
+  private masterFade = 1;
+  private xfade: { from: AudioLike; to: AudioLike; dur: number; start: number; timer: unknown; pending?: Track | null } | null = null;
+  /** No crossfade into the next song (e.g. the sleep timer stops after this one). */
+  crossfadeBlocked = false;
+  /** Skip silence: heard sound since this song started; when the trailing silence started. */
+  private heard = false;
+  private silentSince: number | null = null;
+  /** "ended" was already reported for this load (skip silence / crossfade report it early). */
+  private endedSent = false;
+  private opts: Required<Omit<EngineOptions, 'processor'>> & Pick<EngineOptions, 'processor'>;
+
+  constructor(private createAudio: () => AudioLike, private urlFor: (t: Track) => string = (t) => `/api/tracks/${encodeURIComponent(t.id)}/stream`, opts: EngineOptions = {}) {
+    this.opts = {
+      processor: opts.processor,
+      sameOrigin: opts.sameOrigin ?? defaultSameOrigin,
+      now: opts.now ?? (() => Date.now()),
+      setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)),
+      clearInterval: opts.clearInterval ?? ((id) => clearInterval(id as ReturnType<typeof setInterval>)),
+    };
     this.active = createAudio();
     this.standby = createAudio();
     for (const a of [this.active, this.standby]) this.attach(a);
+  }
+
+  // ---------- sound ----------
+
+  get soundSettings(): SoundSettings { return this.sound; }
+
+  /** Apply sound settings (EQ, crossfade, levelling, mono/balance, speed, skip silence). */
+  setSound(s: SoundSettings): void {
+    this.sound = s;
+    if (needsProcessing(s) && !this.processor && this.opts.processor) this.processor = this.opts.processor();
+    this.processor?.apply(s);
+    // Route what's playing now when it can be processed (same-origin only).
+    if (needsProcessing(s) && this.processor) {
+      if (this.activeTrack && !this.externalActive && this.active.src && this.opts.sameOrigin(this.active.src)) this.processor.route(this.active);
+      if (this.standbyTrackId && this.standby.src && this.opts.sameOrigin(this.standby.src)) this.processor.route(this.standby);
+    }
+    for (const a of [this.active, this.standby]) { this.applySpeed(a); this.updateVolume(a); }
+    for (const p of this.externals) p.setSpeed?.(s.speed);
+  }
+
+  /** Fade everything to `f` (0..1): the sleep timer's fade-out. */
+  setMasterFade(f: number): void {
+    this.masterFade = Math.min(1, Math.max(0, f));
+    for (const a of [this.active, this.standby]) this.updateVolume(a);
+    for (const p of this.externals) p.setVolume(this._state.volume * this.masterFade, this._state.muted);
+  }
+
+  /** The song an element is playing (for its ReplayGain). */
+  private trackOf(a: AudioLike): Track | null {
+    if (a === this.active) return this.externalActive ? null : this.activeTrack;
+    return this.xfade?.from === a ? this.xfadeFromTrack : this.standbyTrack;
+  }
+
+  private updateVolume(a: AudioLike) {
+    const routed = this.processor?.isRouted(a) ?? false;
+    const base = this._state.muted ? 0 : this._state.volume * this.masterFade * (this.fades.get(a) ?? 1);
+    const t = this.trackOf(a);
+    if (routed) {
+      a.volume = 1;
+      this.processor!.setGain(a, base * replayGainFactor(t, this.sound, true));
+    } else {
+      a.volume = Math.min(1, Math.max(0, base * replayGainFactor(t, this.sound, false)));
+    }
+  }
+  private applySpeed(a: AudioLike) {
+    if (a.playbackRate === undefined) return;
+    a.preservesPitch = true;
+    a.defaultPlaybackRate = this.sound.speed;
+    a.playbackRate = this.sound.speed;
+  }
+
+  /**
+   * Make an element ready for a URL: processing needs a routed element and works for same-origin URLs
+   * only, and a routed element can't play other origins, so a plain element is swapped in for those.
+   */
+  private elementFor(slot: 'active' | 'standby', url: string): AudioLike {
+    let el = this[slot];
+    const same = this.opts.sameOrigin(url);
+    if (this.processor?.isRouted(el) && !same) {
+      const fresh = this.createAudio();
+      this.attach(fresh);
+      this.clearSlot(el);
+      this.fades.delete(el);
+      this[slot] = el = fresh;
+    }
+    if (same && this.processor && needsProcessing(this.sound)) this.processor.route(el);
+    this.applySpeed(el);
+    return el;
   }
 
   get state(): EngineState { return this._state; }
@@ -136,14 +260,16 @@ export class PlaybackEngine {
         bufferedEnd: b.length ? b.end(b.length - 1) : 0,
       });
     };
-    a.addEventListener('timeupdate', sync);
+    a.addEventListener('timeupdate', () => { sync(); if (isActive()) this.watchEnd(a); });
     a.addEventListener('durationchange', sync);
     a.addEventListener('progress', sync);
     a.addEventListener('loadedmetadata', sync);
     a.addEventListener('playing', () => { if (isActive()) this.set({ status: 'playing', error: null }); });
     a.addEventListener('waiting', () => { if (isActive() && !a.paused) this.set({ status: 'loading' }); });
     a.addEventListener('pause', () => { if (isActive() && this._state.status !== 'error' && this._state.status !== 'idle') this.set({ status: 'paused' }); });
-    a.addEventListener('ended', () => { if (isActive()) this.emit('ended', this.activeTrack!.id); });
+    a.addEventListener('ended', () => {
+      if (isActive() && !this.endedSent) { this.endedSent = true; this.emit('ended', this.activeTrack!.id); }
+    });
     a.addEventListener('error', () => {
       if (a === this.standby) { this.standbyTrackId = null; return; } // failed preload: retry on demand
       if (!isActive()) return;
@@ -165,31 +291,51 @@ export class PlaybackEngine {
       this.clearSlot(this.active);
       this.activeTrack = track;
       this.set({ status: autoplay ? 'loading' : 'paused', trackId: track.id, currentTime: opts.startAt ?? 0, duration: track.durationSec, bufferedEnd: 0, error: null });
-      this.external!.setVolume(this._state.volume, this._state.muted);
+      this.external!.setVolume(this._state.volume * this.masterFade, this._state.muted);
+      this.external!.setSpeed?.(this.sound.speed);
       this.external!.load(track, { autoplay, startAt: opts.startAt }, this.externalEvents(token, track.id));
       return;
     }
     if (this.externalActive) { this.externalActive = false; this.external?.stop(); }
+    this.endedSent = false;
+    this.heard = false;
+    this.silentSince = null;
     const old = this.active;
     const reuse = this.standbyTrackId === track.id;
+    const fading = reuse && this.xfade !== null && this.xfade.from === old && this.xfade.to === this.standby;
+    if (!fading) this.cancelCrossfade();
     if (reuse) {
       // Gapless path: swap roles; the standby element is already buffered.
       this.active = this.standby;
       this.standby = old;
       this.standbyTrackId = null;
+      this.standbyTrack = null;
     }
-    old.pause();
-    if (old !== this.active) this.clearSlot(old);
+    if (fading) {
+      // Crossfade: the old song keeps fading out on the standby element until the fade ends.
+      this.xfadeFromTrack = this.activeTrack;
+    } else {
+      old.pause();
+      if (old !== this.active) this.clearSlot(old);
+    }
     // Record ownership BEFORE touching the element so any (even synchronous) events are attributed correctly.
     this.activeTrack = track;
     this.set({ status: autoplay ? 'loading' : 'paused', trackId: track.id, currentTime: opts.startAt ?? 0, duration: track.durationSec, bufferedEnd: 0, error: null });
-    this.active.volume = this._state.volume;
     this.active.muted = this._state.muted;
     if (!reuse) {
-      this.active.src = this.urlFor(track);
+      const url = this.urlFor(track);
+      this.elementFor('active', url);
+      this.fades.delete(this.active);
+      this.active.src = url;
       this.active.preload = 'auto';
       this.active.load();
       if (this._state.status === 'error') return;
+    }
+    this.updateVolume(this.active);
+    if (fading && !this.active.paused) {
+      // Already playing (fading in): no "playing" event will come.
+      this.set({ status: 'playing', currentTime: this.active.currentTime });
+      return;
     }
     if (opts.startAt) this.active.currentTime = opts.startAt;
     if (autoplay) this.playActive(token);
@@ -207,12 +353,108 @@ export class PlaybackEngine {
   /** Preload the next track on the standby element (null clears it). External tracks aren't preloaded. */
   preload(track: Track | null): void {
     if (track && this.isExternal(track)) { this.externalFor(track)?.prepare?.(track); track = null; }
-    if (!track) { this.clearSlot(this.standby); this.standbyTrackId = null; return; }
+    // The standby element is still fading out the previous song: preload once the fade is over.
+    if (this.xfade && this.xfade.from === this.standby) { this.xfade.pending = track; return; }
+    if (!track) { this.clearSlot(this.standby); this.standbyTrackId = null; this.standbyTrack = null; return; }
     if (this.standbyTrackId === track.id) return;
     this.standbyTrackId = track.id;
+    this.standbyTrack = track;
+    const url = this.urlFor(track);
+    this.elementFor('standby', url);
+    this.fades.delete(this.standby);
     this.standby.preload = 'auto';
-    this.standby.src = this.urlFor(track);
+    this.standby.src = url;
+    this.updateVolume(this.standby);
     this.standby.load();
+  }
+
+  // ---------- crossfade & skip silence ----------
+
+  /** Called on every time update of the active song: start a crossfade or skip trailing silence. */
+  private watchEnd(a: AudioLike) {
+    if (this.endedSent || a.paused) return;
+    const d = a.duration;
+    if (!Number.isFinite(d) || d <= 0) return;
+    const left = d - a.currentTime;
+    const next = this.standbyTrackId ? this.standbyTrack : null;
+    const xs = this.crossfadeBlocked ? 0 : crossfadeSeconds(this.sound, this.activeTrack, next);
+    if (xs > 0 && left <= xs && !this.xfade) { this.startCrossfade(xs); return; }
+    if (!this.sound.skipSilence || !this.processor?.isRouted(a)) return;
+    const lvl = this.processor.levelDb(a);
+    if (lvl === null) return;
+    const silent = lvl < SILENCE_DB;
+    if (!silent) { this.heard = true; this.silentSince = null; return; }
+    // Leading silence: jump ahead until the song starts.
+    if (!this.heard && a.currentTime < 20) { a.currentTime = Math.min(d - 1, a.currentTime + 0.5); return; }
+    // Trailing silence (last 15 s or 10 %): move on once it's lasted over a second.
+    if (this.heard && left < Math.max(15, d * 0.1)) {
+      const now = this.opts.now();
+      this.silentSince ??= now;
+      if (now - this.silentSince < 1200) return;
+      if (next && !this.crossfadeBlocked && this.sound.crossfade.seconds > 0) this.startCrossfade(Math.min(3, this.sound.crossfade.seconds));
+      else { this.endedSent = true; this.emit('ended', this.activeTrack!.id); }
+    }
+  }
+
+  private startCrossfade(dur: number) {
+    const from = this.active, to = this.standby;
+    if (!this.activeTrack || !this.standbyTrackId) return;
+    this.fades.set(to, 0);
+    this.updateVolume(to);
+    to.currentTime = 0;
+    to.play().catch(() => {});
+    this.processor?.resume();
+    const timer = this.opts.setInterval(() => this.stepCrossfade(), 50);
+    this.xfade = { from, to, dur: dur * 1000 / this.sound.speed, start: this.opts.now(), timer };
+    this.endedSent = true;
+    // The queue moves on now; loading the next song reuses the element that is fading in.
+    this.emit('ended', this.activeTrack.id);
+  }
+
+  private stepCrossfade() {
+    const x = this.xfade;
+    if (!x) return;
+    const p = (this.opts.now() - x.start) / x.dur;
+    this.fades.set(x.from, fadeOutGain(p));
+    this.fades.set(x.to, fadeInGain(p));
+    this.updateVolume(x.from);
+    this.updateVolume(x.to);
+    if (p >= 1) this.endCrossfade();
+  }
+
+  /** The fade is over: stop the old song and preload what's next. */
+  private endCrossfade() {
+    const x = this.xfade;
+    if (!x) return;
+    this.opts.clearInterval(x.timer);
+    this.xfade = null;
+    this.xfadeFromTrack = null;
+    this.fades.delete(x.to);
+    this.fades.delete(x.from);
+    this.updateVolume(x.to);
+    if (x.from !== this.active) {
+      this.clearSlot(x.from);
+      if (x.from === this.standby) { this.standbyTrackId = null; this.standbyTrack = null; }
+    }
+    if (x.pending !== undefined) this.preload(x.pending);
+  }
+
+  /** Something else happened mid-fade (skip, pause, stop): end it at once. */
+  private cancelCrossfade() {
+    const x = this.xfade;
+    if (!x) return;
+    this.opts.clearInterval(x.timer);
+    this.xfade = null;
+    this.xfadeFromTrack = null;
+    for (const el of [x.from, x.to]) {
+      this.fades.delete(el);
+      if (el !== this.active) el.pause();
+      this.updateVolume(el);
+    }
+    if (x.from !== this.active) {
+      this.clearSlot(x.from);
+      if (x.from === this.standby) { this.standbyTrackId = null; this.standbyTrack = null; }
+    }
   }
 
   private clearSlot(a: AudioLike) {
@@ -222,6 +464,7 @@ export class PlaybackEngine {
   }
 
   private playActive(token: number) {
+    this.processor?.resume();
     this.active.play().catch((e: Error) => {
       if (token !== this.loadToken) return; // superseded by a newer load
       if (e?.name === 'AbortError') return;
@@ -237,7 +480,18 @@ export class PlaybackEngine {
     this.playActive(this.loadToken);
   }
 
-  pause(): void { if (this.externalActive) this.external!.pause(); else this.active.pause(); }
+  pause(): void {
+    if (this.externalActive) { this.external!.pause(); return; }
+    if (this.xfade) this.endCrossfadeNow();
+    this.active.pause();
+  }
+
+  /** Pausing mid-fade: drop the old song and keep the new one at full volume. */
+  private endCrossfadeNow() {
+    const x = this.xfade!;
+    x.from.pause();
+    this.endCrossfade();
+  }
 
   toggle(): void {
     const playing = this.externalActive ? this._state.status === 'playing' || this._state.status === 'loading' : !this.active.paused;
@@ -248,29 +502,36 @@ export class PlaybackEngine {
     if (!this.activeTrack) return;
     const d = this._state.duration;
     const t = Math.max(0, d ? Math.min(sec, Math.max(0, d - 0.05)) : sec);
-    if (this.externalActive) this.external!.seek(t); else this.active.currentTime = t;
+    if (this.externalActive) this.external!.seek(t);
+    else {
+      if (this.xfade) this.endCrossfadeNow();
+      this.active.currentTime = t;
+      this.endedSent = false;
+      this.silentSince = null;
+    }
     this.set({ currentTime: t });
   }
 
   setVolume(v: number): void {
     const vol = Math.min(1, Math.max(0, v));
-    this.active.volume = vol;
-    this.standby.volume = vol;
     this.set({ volume: vol, muted: vol === 0 ? this._state.muted : false });
     this.active.muted = this._state.muted;
-    for (const p of this.externals) p.setVolume(vol, this._state.muted);
+    for (const a of [this.active, this.standby]) this.updateVolume(a);
+    for (const p of this.externals) p.setVolume(vol * this.masterFade, this._state.muted);
   }
 
   setMuted(m: boolean): void {
     this.active.muted = m;
     this.standby.muted = m;
     this.set({ muted: m });
-    for (const p of this.externals) p.setVolume(this._state.volume, m);
+    for (const a of [this.active, this.standby]) this.updateVolume(a);
+    for (const p of this.externals) p.setVolume(this._state.volume * this.masterFade, m);
   }
 
   /** Stop and unload everything (queue cleared / ended). */
   stop(): void {
     this.loadToken++;
+    this.cancelCrossfade();
     if (this.externalActive) { this.externalActive = false; this.external?.stop(); }
     this.clearSlot(this.active);
     this.clearSlot(this.standby);

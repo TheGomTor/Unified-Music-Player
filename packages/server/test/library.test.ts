@@ -46,7 +46,7 @@ describe('scanLibrary', () => {
     expect(neon.id).toBe(`local:${localSourceId(root, path.join(root, 'Aurora Lane/Night Drive/01 - Neon Rain.mp3'))}`);
 
     const flac = page.tracks.find((t) => t.format === 'flac')!;
-    expect(flac).toMatchObject({ title: 'Coastline', trackNo: 2, genre: 'Synthwave' });
+    expect(flac).toMatchObject({ title: 'Coastline', trackNo: 2, genre: 'Synthwave', replayGainDb: -6.5 });
     // Ogg file is named without a track number, so trackNo must come from the tag
     expect(page.tracks.find((t) => t.format === 'ogg')!.trackNo).toBe(4);
     expect(page.tracks.find((t) => t.format === 'ogg')).toMatchObject({ title: 'Déjà Vu (Live)', artist: 'Café Strings' });

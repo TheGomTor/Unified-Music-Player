@@ -124,6 +124,7 @@ export async function readTrackRecord(
     genre: c.genres?.[0]?.trim() || null,
     durationSec: durationSec != null ? Math.round(durationSec * 1000) / 1000 : null,
     format: ext === 'mp4' ? 'm4a' : ext,
+    replayGainDb: typeof c.replayGainTrackGain?.dB === 'number' && Number.isFinite(c.replayGainTrackGain.dB) ? Math.round(c.replayGainTrackGain.dB * 100) / 100 : null,
     artworkHash,
     path: absPath,
     mtimeMs: Math.floor(st.mtimeMs),

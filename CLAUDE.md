@@ -115,6 +115,16 @@ packages/
   images in `artwork`; `GET /api/artwork/status`, `POST /api/artwork/fetch`; `FETCH_ARTWORK=false` turns it off.
   Phone: `backend/deviceArt.ts` (IndexedDB `art.*` keys, blob: URLs; Settings switches incl. Wi-Fi only). Phone albums
   are probed once via `/_ump_art_/{albumId}` (404 = no art of their own).
+- **Sound** (`core/sound.ts`, `player/soundGraph.ts`, `player/soundSettings.ts`, `components/SoundPanel.tsx`): a Sound sheet in
+  Now Playing (also ⚙ Settings › Sound) with a 10-band EQ + presets (built-in and saved), crossfade 0–12 s ("Keep albums gapless"
+  skips it within an album), playback speed, sleep timer (minutes or end of song, 10 s fade via `engine.setMasterFade`),
+  volume levelling (ReplayGain `replayGainDb` on Track: scanner tags / OpenSubsonic `replayGain.trackGain`, `tracks.replay_gain_db`
+  schema v6; else a gentle compressor), mono, balance and skip silence. Settings live in localStorage `ump.sound.v1` (`normalizeSound`).
+  EQ/levelling compressor/mono/balance/skip silence go through Web Audio (`WebAudioSound`), created only once a setting needs it
+  (`needsProcessing`), and only for same-origin URLs: a routed element plays silence for cross-origin audio without CORS, so
+  `elementFor` swaps in a plain element for those (Subsonic streamed directly on the phone). Crossfade plays the standby element
+  under the ending one with equal-power curves and emits `ended` at the start so the queue moves on; external players (Spotify,
+  YouTube) only get speed (YouTube) and the sleep timer's volume.
 - **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
@@ -237,6 +247,8 @@ See `.env.example`. Summary:
   mixed playlists, error mapping and SPA serving.
 - `web/test/player.test.ts`: engine and controller with `FakeAudio`, covering gapless swap, auto-advance across
   sources, error skipping and persistence.
+- `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
+  sleep timer; presets and settings normalisation.
 
 ## Conventions
 - TypeScript everywhere, ESM, no build step for server/core (tsx/Vite/Vitest consume TS sources directly).

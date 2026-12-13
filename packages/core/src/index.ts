@@ -14,3 +14,4 @@ export * from './art';
 export * from './likes';
 export * from './playlist-art';
 export * from './spotify';
+export * from './sound';

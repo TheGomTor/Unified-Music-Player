@@ -26,6 +26,8 @@ export interface Track {
   hasArtwork: boolean;
   /** Container/codec hint, e.g. "mp3", "flac". */
   format?: string | null;
+  /** ReplayGain track gain in dB (from the file's tags or the server), used by volume levelling. */
+  replayGainDb?: number | null;
 }
 
 export function makeTrackId(providerId: string, sourceId: string): string {

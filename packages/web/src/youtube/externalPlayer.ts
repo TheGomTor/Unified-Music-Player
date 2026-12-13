@@ -106,6 +106,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
       if (this.videoId !== id) return;
       const v = { videoId: id, startSeconds: opts.startAt ?? 0 };
       if (this.wantPlay && this.stage && !this.isHidden()) yt.loadVideoById(v); else yt.cueVideoById(v);
+      this.setSpeed(this.speed); // a new video starts at normal speed
     }, (e: Error) => { if (this.videoId === id) this.events?.error(e.message); });
   }
 
@@ -136,6 +137,13 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
     try { this.yt?.stopVideo(); } catch { /* player not ready */ }
   }
 
+  private speed = 1;
+  /** YouTube supports 0.25×–2×. */
+  setSpeed(speed: number) {
+    this.speed = speed;
+    try { this.yt?.setPlaybackRate?.(speed); } catch { /* not ready */ }
+  }
+
   setVolume(volume: number, muted: boolean) {
     this.volume = { volume, muted };
     if (!this.yt) return;
@@ -162,7 +170,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
         width: '100%', height: '100%',
         playerVars: { playsinline: 1, rel: 0, origin: location.origin, widget_referrer: location.origin },
         events: {
-          onReady: (e) => { this.yt = e.target; this.setVolume(this.volume.volume, this.volume.muted); resolve(e.target); },
+          onReady: (e) => { this.yt = e.target; this.setVolume(this.volume.volume, this.volume.muted); this.setSpeed(this.speed); resolve(e.target); },
           onStateChange: (e) => this.onState(e.data),
           onError: (e) => { if (this.videoId) this.events?.error(playerErrorMessage(e.data)); },
         },

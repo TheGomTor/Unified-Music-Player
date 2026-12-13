@@ -15,7 +15,13 @@ export interface PlayerSnapshot {
   notice: string | null;
   /** Recently played songs, newest first, without duplicates (persisted). */
   history: Track[];
+  /** Sleep timer: stops at `endsAt` (ms since epoch), or after the current song. Null when off. */
+  sleep: SleepState | null;
 }
+
+export type SleepState = { endsAt: number; endOfTrack: false } | { endsAt: null; endOfTrack: true };
+/** The sleep timer fades the music out over this many seconds before stopping. */
+export const SLEEP_FADE_SEC = 10;
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
@@ -42,6 +48,8 @@ export class PlayerController {
   /** The YouTube song paused because the screen went off: it continues when the screen comes back. */
   private resumeOnWake: string | null = null;
   /** Songs that can only play while visible (YouTube); skipped in the background. */
+  private sleep: SleepState | null = null;
+  private sleepTimer: ReturnType<typeof setInterval> | null = null;
   private visibleOnly = (t: Track | null | undefined) => Boolean(t && isYouTubeTrack(t) && this.engine.isExternal(t));
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
@@ -59,7 +67,7 @@ export class PlayerController {
 
   private build(): PlayerSnapshot {
     const cur = currentItem(this.queue);
-    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.history };
+    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.history, sleep: this.sleep };
   }
 
   private publish() {
@@ -141,6 +149,14 @@ export class PlayerController {
   private onEnded() {
     this.consecutiveErrors = 0;
     const wasRepeatOne = this.queue.repeat === 'one';
+    if (this.sleep?.endOfTrack) {
+      // Sleep timer "end of song": move to the next song but don't start it.
+      this.clearSleep();
+      this.apply({ type: 'next', auto: true }, { forceReload: wasRepeatOne, autoplay: false });
+      if (this.queue.ended) this.engine.finish();
+      this.publish();
+      return;
+    }
     this.apply({ type: 'next', auto: true }, { forceReload: wasRepeatOne });
     if (this.queue.ended) { this.engine.finish(); this.publish(); }
   }
@@ -230,6 +246,40 @@ export class PlayerController {
   play() { this.resumeOnWake = null; this.engine.play(); }
   pause() { this.resumeOnWake = null; this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
+  // ---------- sleep timer ----------
+  /** Stop after `minutes`, or at the end of the current song; null turns it off. */
+  setSleepTimer(opt: { minutes: number } | { endOfTrack: true } | null) {
+    this.clearSleep();
+    if (opt && 'minutes' in opt && opt.minutes > 0) {
+      this.sleep = { endsAt: Date.now() + opt.minutes * 60_000, endOfTrack: false };
+      this.sleepTimer = setInterval(() => this.tickSleep(), 1000);
+    } else if (opt && 'endOfTrack' in opt) {
+      this.sleep = { endsAt: null, endOfTrack: true };
+      this.engine.crossfadeBlocked = true;
+    }
+    this.publish();
+  }
+
+  private tickSleep() {
+    const s = this.sleep;
+    if (!s || s.endsAt === null) return;
+    const left = (s.endsAt - Date.now()) / 1000;
+    if (left > SLEEP_FADE_SEC) return;
+    if (left > 0) { this.engine.setMasterFade(left / SLEEP_FADE_SEC); return; }
+    this.resumeOnWake = null;
+    this.engine.pause();
+    this.clearSleep();
+    this.publish();
+  }
+
+  private clearSleep() {
+    if (this.sleepTimer) clearInterval(this.sleepTimer);
+    this.sleepTimer = null;
+    if (this.sleep?.endOfTrack) this.engine.crossfadeBlocked = false;
+    if (this.sleep) this.engine.setMasterFade(1);
+    this.sleep = null;
+  }
+
   setVolume(v: number) { this.engine.setVolume(v); this.persist(); }
   setMuted(m: boolean) { this.engine.setMuted(m); this.persist(); }
   setShuffle(on: boolean) { this.apply({ type: 'setShuffle', shuffle: on }); }

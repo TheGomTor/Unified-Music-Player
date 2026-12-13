@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -140,6 +140,8 @@ const MIGRATIONS: Record<number, string> = {
       liked_at TEXT NOT NULL
     );
   `,
+  // ReplayGain track gain (dB) for volume levelling.
+  6: `ALTER TABLE tracks ADD COLUMN replay_gain_db REAL;`,
 };
 
 export type DB = DatabaseSync;

@@ -11,7 +11,7 @@ export const FIXTURES = [
   { file: 'Aurora Lane/Night Drive/01 - Neon Rain.mp3', codec: ['-c:a', 'libmp3lame', '-b:a', '96k'], freq: 440, dur: 2,
     tags: { title: 'Neon Rain', artist: 'Aurora Lane', album: 'Night Drive', track: '1', date: '2021', genre: 'Synthwave' }, cover: true },
   { file: 'Aurora Lane/Night Drive/02 - Coastline.flac', codec: ['-c:a', 'flac'], freq: 523, dur: 2,
-    tags: { title: 'Coastline', artist: 'Aurora Lane', album: 'Night Drive', track: '2', date: '2021', genre: 'Synthwave' } },
+    tags: { title: 'Coastline', artist: 'Aurora Lane', album: 'Night Drive', track: '2', date: '2021', genre: 'Synthwave', REPLAYGAIN_TRACK_GAIN: '-6.50 dB' } },
   { file: 'Beyoncé Tribute/Sessions/Déjà Vu (Live).ogg', codec: ['-c:a', 'libvorbis', '-q:a', '2'], freq: 330, dur: 2,
     tags: { title: 'Déjà Vu (Live)', artist: 'Café Strings', album: 'Sessions', track: '4' } },
   { file: 'Misc/field-recording.wav', codec: ['-c:a', 'pcm_s16le'], freq: 220, dur: 1, tags: {} },
