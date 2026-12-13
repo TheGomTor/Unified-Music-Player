@@ -126,3 +126,14 @@ export interface GoogleNative {
 const GooglePluginJs = registerPlugin<GoogleNative>('Google');
 /** Present only inside the Android app. */
 export const nativeGoogle: GoogleNative | null = Capacitor.isNativePlatform() ? GooglePluginJs : null;
+
+/** The phone's equalizer for Spotify and YouTube songs (AudioEffectsPlugin.java). */
+export interface AudioEffectsNative {
+  /** session: effects on an app's audio (Spotify); global: on the phone's output (YouTube). */
+  probe(): Promise<{ session: boolean; global: boolean }>;
+  setEq(o: { enabled: boolean; preampDb: number; gains: number[] }): Promise<unknown>;
+  setTarget(o: { target: string | null }): Promise<unknown>;
+}
+const AudioEffectsJs = registerPlugin<AudioEffectsNative>('AudioEffects');
+/** Present only inside the Android app. */
+export const nativeAudioEffects: AudioEffectsNative | null = Capacitor.isNativePlatform() ? AudioEffectsJs : null;

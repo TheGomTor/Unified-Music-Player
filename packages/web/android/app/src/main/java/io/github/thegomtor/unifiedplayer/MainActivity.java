@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SpotifyPlugin.class);
         registerPlugin(TidalPlugin.class);
         registerPlugin(GooglePlugin.class);
+        registerPlugin(AudioEffectsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Serve phone audio/artwork with proper Range support (see MediaWebViewClient).

@@ -4,7 +4,8 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
-import { nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
+import { nativeAudioEffects, nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
+import { NativeExternalEffects } from './externalEffects';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { TidalExternalPlayer } from '../tidal/externalPlayer';
 import { isYouTubeTrack } from '@ump/core';
@@ -22,7 +23,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // content URI, Subsonic stream URL or a synthesized demo blob), so the engine stays source-agnostic.
     // YouTube songs are the exception: YouTube's own visible player plays them.
     // EQ, levelling, mono/balance and skip silence go through Web Audio, built only once a setting needs it.
-    const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t), { processor: () => new WebAudioSound() });
+    // Spotify and YouTube songs get the phone's own equalizer (Android audio effects) instead.
+    const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t), {
+      processor: () => new WebAudioSound(),
+      externalEffects: nativeAudioEffects ? new NativeExternalEffects(nativeAudioEffects) : undefined,
+    });
     engine.setSound(getSound());
     subscribeSound(() => engine.setSound(getSound()));
     const controller = new PlayerController(engine, window.localStorage);

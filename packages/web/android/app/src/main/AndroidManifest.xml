@@ -83,5 +83,7 @@
     <!-- Keep playing with the screen off: CPU and Wi-Fi locks while a song plays, and the battery
          exemption prompt (PlaybackPlugin). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The equalizer for Spotify/YouTube (Android audio effects on their audio). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>

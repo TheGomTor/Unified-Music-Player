@@ -15,6 +15,7 @@ const END_SLACK_MS = 1500;
  */
 export class SpotifyExternalPlayer implements ExternalPlayer {
   readonly controlsVolume = false;
+  readonly effectsTarget = 'spotify';
   private events: ExternalEvents | null = null;
   private uri: string | null = null;
   /** Spotify is playing (or was asked to play) our song. */
@@ -24,6 +25,8 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
   private timer: ReturnType<typeof setInterval> | null = null;
   private endedSent = false;
   private connected = false;
+  /** Spotify's report for our song that came before its play() call answered (applied once it does). */
+  private early: SpotifyPlayerState | null = null;
 
   constructor(
     private native: SpotifyNative,
@@ -67,6 +70,7 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
     this.started = false;
     this.endedSent = false;
     this.last = null;
+    this.early = null;
     this.startAt = opts.startAt ?? 0;
     if (opts.autoplay) this.play();
     else events.state({ status: 'paused', currentTime: this.startAt });
@@ -81,7 +85,12 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
     void this.command(async () => {
       if (resume) { await this.native.resume(); return; }
       await this.native.play({ uri });
+      if (this.uri !== uri) return;
       this.started = true;
+      // Spotify often reports "playing" before play() answers, and may not report again until something changes.
+      const early = this.early;
+      this.early = null;
+      if (early) this.onState(early);
       if (at > 1) await this.native.seekTo({ ms: Math.round(at * 1000) });
     }).catch((e: Error) => { if (this.uri === uri) this.events?.error(e.message); });
   }
@@ -103,6 +112,7 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
     const wasPlaying = this.started && this.last !== null && !this.last.paused;
     this.uri = null;
     this.events = null;
+    this.early = null;
     this.started = false;
     this.last = null;
     this.stopTimer();
@@ -125,7 +135,8 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
   /** @internal exported for tests */
   onState(s: SpotifyPlayerState) {
     const ev = this.events;
-    if (!ev || !this.uri || !this.started || this.endedSent) return;
+    if (!ev || !this.uri || this.endedSent) return;
+    if (!this.started) { if (s.uri === this.uri) this.early = s; return; }
     if (s.uri !== this.uri) {
       // Spotify moved on to something else after our song: our song is over.
       if (this.last) this.finish();
