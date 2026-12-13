@@ -8,6 +8,7 @@ import { TrackList } from '../components/TrackList';
 import { AlbumLikeButton } from '../components/Like';
 import { Icon } from '../ui/icons';
 import { useBackLayer } from '../ui/layers';
+import { logError } from '../log/errorLog';
 
 type Kind = 'songs' | 'albums';
 interface Results<T> { query: string; items: T[]; next: string | null }
@@ -71,7 +72,7 @@ export function TidalView() {
         const p = await sp.searchAlbums(q, offset ?? null);
         setAlbums((prev) => ({ query: q, next: p.next, items: offset ? [...prev.items, ...p.items.filter((i) => !prev.items.some((x) => x.id === i.id))] : p.items }));
       }
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { logError('tidal', `Search failed: ${(err as Error).message}`); setError((err as Error).message); }
     finally { setBusy(false); }
   };
   const submit = (e?: FormEvent) => { e?.preventDefault(); setAlbum(null); void run(kind, query); };

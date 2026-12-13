@@ -1,5 +1,6 @@
 import type { PlaylistSource, Track } from '@ump/core';
 import type { ImportChoice, ImportProgress } from './types';
+import { logError } from '../log/errorLog';
 
 export const LIKED_ID = 'liked';
 
@@ -98,6 +99,7 @@ export class PlaylistImport {
       await this.state.set(st);
       this.run = { running: false, error: null, progress: null };
     } catch (e) {
+      logError('import', `Import failed: ${(e as Error).message}`);
       this.run = { running: false, error: (e as Error).message, progress: null };
       this.emit();
       throw e;

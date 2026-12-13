@@ -8,6 +8,7 @@ import { AlbumLikeButton } from '../components/Like';
 import { Icon } from '../ui/icons';
 import { useBackLayer } from '../ui/layers';
 import { openInYouTubeMusic, youtubeMusicAlbumUrl } from './handoff';
+import { logError } from '../log/errorLog';
 
 type Kind = 'songs' | 'albums';
 interface Results<T> { query: string; items: T[]; next: string | null }
@@ -68,7 +69,7 @@ export function YouTubeView() {
         const p = await yt.searchAlbums(q, page);
         setAlbums((prev) => ({ query: q, next: p.nextPageToken, items: page ? [...prev.items, ...p.items.filter((i) => !prev.items.some((x) => x.playlistId === i.playlistId))] : p.items }));
       }
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { logError('youtube', `Search failed: ${(err as Error).message}`); setError((err as Error).message); }
     finally { setBusy(false); }
   };
   const submit = (e?: FormEvent) => { e?.preventDefault(); setAlbum(null); void run(kind, query); };

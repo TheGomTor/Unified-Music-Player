@@ -1,5 +1,6 @@
 import { CoverArtClient, fetchMissingArt, type ArtLookup, type ArtStatus, type CatalogEntry, type CatalogStore, type Track } from '@ump/core';
 import type { KeyValueStore } from './kv';
+import { logWarn } from '../log/errorLog';
 
 export interface ArtOptions { enabled: boolean; wifiOnly: boolean }
 
@@ -126,11 +127,13 @@ export class DeviceArt {
         assign: (ids, hash) => { for (const id of ids) this.byTrack.set(id, hash); },
       }, this.client, { now: this.deps.now });
       this.lastError = r.error;
+      if (r.error) logWarn('artwork', `Cover download: ${r.error}`);
       await Promise.all([
         this.deps.kv.set(K.lookups, [...this.lookups.values()]),
         this.deps.kv.set(K.tracks, [...this.byTrack]),
       ]);
     } catch (e) {
+      logWarn('artwork', `Cover download stopped: ${(e as Error).message}`);
       this.lastError = (e as Error).message;
     }
     this.lastRunAt = new Date(this.deps.now()).toISOString();

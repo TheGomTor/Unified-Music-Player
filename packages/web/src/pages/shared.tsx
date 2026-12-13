@@ -4,6 +4,7 @@ import { usePlayer } from '../player/PlayerContext';
 import { Icon } from '../ui/icons';
 import { goBack } from '../ui/router';
 import { useTrackMenu } from '../ui/TrackMenu';
+import { logError } from '../log/errorLog';
 
 /** Page title row; `back` shows a back arrow (detail pages). */
 /** Small app logo + name above the title of the main tabs (Home, Search, Library, YouTube, Spotify). */
@@ -51,7 +52,7 @@ export function useLoad<T>(fn: (signal: AbortSignal) => Promise<T>, deps: unknow
     setState((s) => ({ ...s, loading: true }));
     fn(ac.signal)
       .then((data) => { if (!ac.signal.aborted) setState({ data, error: null, loading: false }); })
-      .catch((e) => { if (!ac.signal.aborted && e?.name !== 'AbortError') setState((s) => ({ ...s, error: (e as Error).message, loading: false })); });
+      .catch((e) => { if (!ac.signal.aborted && e?.name !== 'AbortError') logError('page', e); if (!ac.signal.aborted && e?.name !== 'AbortError') setState((s) => ({ ...s, error: (e as Error).message, loading: false })); });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

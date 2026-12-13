@@ -157,7 +157,7 @@ public class AudioEffectsPlugin extends Plugin {
     /** Attach to, update or release the effect for the current target and settings. */
     private void apply() {
         int session = active() ? wantedSession() : -1;
-        if (session < 0) { release(); return; }
+        if (session < 0) { release(); lastError = null; return; }
         if (session != attachedSession) {
             release();
             attach(session);

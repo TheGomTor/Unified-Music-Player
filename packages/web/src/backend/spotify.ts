@@ -7,6 +7,7 @@ import { EMPTY_IMPORT, PlaylistImport, type ImportState, type ImportWriter } fro
 import type { SecretStore } from './device';
 import type { KeyValueStore } from './kv';
 import type { SpotifyNative } from './native';
+import { logError } from '../log/errorLog';
 
 export const SPOTIFY_REFRESH_SECRET = 'spotify.refreshToken';
 const K = { settings: 'settings.spotify.v1', sync: 'spotify.sync.v1' };
@@ -152,6 +153,7 @@ export class SpotifyService implements SpotifySource {
       this.signInError = null;
       this.emit();
     } catch (e) {
+      logError('spotify', `Sign-in failed: ${(e as Error).message}`);
       this.signInError = (e as Error).message;
       this.emit();
     }
@@ -175,6 +177,7 @@ export class SpotifyService implements SpotifySource {
         if (t.refreshToken && t.refreshToken !== refresh) await this.deps.secrets.set(SPOTIFY_REFRESH_SECRET, t.refreshToken);
         return t.accessToken;
       } catch (e) {
+        logError('spotify', `Couldn't renew the sign-in: ${(e as Error).message}`);
         if (e instanceof SpotifyError && e.status >= 400 && e.status < 500) { await this.forget(); this.emit(); }
         throw e;
       }

@@ -161,6 +161,16 @@ packages/
   (`windowSplashScreenBackground` #09090c in `styles.xml`). The main tabs pass `brand` to `PageHead` for a small icon +
   name line above the title (phone only; the sidebar shows it on wide screens). `.statusbar-scrim` sits behind the status
   bar so pages scrolled under it stay readable.
+- **Error log** (`web/src/log/errorLog.ts`, `log/setup.ts`, `components/ErrorLogCard.tsx`, Settings › Error log): errors and
+  warnings kept on the device (localStorage `ump.errorLog.v1`, last 500; the same message within 10 s is counted as `(×n)`).
+  Logged: failed songs (`controller.onError`, also the quiet skips at start-up), player notices (warnings), sync failures
+  (`DeviceBackend.sync`), Spotify/Google sign-in and token renewal, picked imports, cover-art downloads, Settings actions that
+  fail, page loads and streaming searches, toasts starting "Couldn't/Can't/Something went wrong", Spotify reconnects, the phone
+  refusing the EQ, uncaught JS errors and rejections, and Android crashes (`App.java` writes `last_crash.txt`,
+  `DiagnosticsPlugin.takeCrash` hands it over at the next start). `scrub()` removes tokens, keys, passwords, Subsonic auth
+  params and e-mail addresses before anything is stored. Share = a .txt file through Android's share sheet
+  (`DiagnosticsPlugin.shareText`, FileProvider cache path) or the browser's share/download; Copy; Clear. The file starts with
+  the app version, Android version and phone model (`DiagnosticsPlugin.info`). Log new failure paths with `logError`/`logWarn`.
 - **Crash screen (Android):** `App.java` catches uncaught exceptions and opens `CrashActivity` (process `:crash`) with the
   stack trace, Android version and phone model, plus Copy/Share/Restart.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every

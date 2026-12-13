@@ -12,6 +12,7 @@ import type { GoogleNative, SpotifyNative, TidalNative } from './native';
 import { YouTubeAccountService } from './youtubeAccount';
 import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
+import { logError } from '../log/errorLog';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
 export interface NativeAudioTrack {
@@ -307,6 +308,7 @@ export class DeviceBackend implements Backend {
       r = { providerId, ...(res ?? { added: 0, updated: 0, removed: 0, total: this.catalog.stats().byProvider[providerId] ?? 0 }), errors: [], durationMs: this.now() - t0 };
     } catch (e) {
       // Keep the previous catalog for this source on failure.
+      logError('sync', `${providerId}: ${(e as Error).message}`);
       r = { providerId, added: 0, updated: 0, removed: 0, total: this.catalog.stats().byProvider[providerId] ?? 0, errors: [(e as Error).message], durationMs: this.now() - t0 };
     }
     this.refreshState.lastResults[providerId] = r;

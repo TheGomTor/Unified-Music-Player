@@ -1,6 +1,7 @@
 import { isSpotifyTrack, spotifyTrackUri, type Track } from '@ump/core';
 import type { ExternalEvents, ExternalPlayer } from '../player/engine';
 import type { SpotifyNative, SpotifyPlayerState } from '../backend/native';
+import { logWarn } from '../log/errorLog';
 
 /** How close to the end a stop counts as "the song finished". */
 const END_SLACK_MS = 1500;
@@ -58,6 +59,7 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
     await this.ensureConnected();
     try { await fn(); } catch (e) {
       if ((e as { code?: string }).code !== 'NOT_CONNECTED') throw e;
+      logWarn('spotify', 'Lost the connection to the Spotify app; reconnecting');
       this.connected = false;
       await this.ensureConnected();
       await fn();

@@ -24,6 +24,10 @@ public class App extends Application {
                 String report = "Tunebridge " + version() + "\n"
                     + "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + "), " + Build.MANUFACTURER + " " + Build.MODEL + "\n"
                     + "Thread: " + thread.getName() + "\n\n" + trace;
+                // Kept for the app's error log, which picks it up at the next start (DiagnosticsPlugin.takeCrash).
+                try (java.io.FileWriter w = new java.io.FileWriter(new java.io.File(getFilesDir(), DiagnosticsPlugin.CRASH_FILE))) {
+                    w.write(System.currentTimeMillis() + "\n" + report);
+                } catch (Throwable ignored) {}
                 startActivity(new Intent(this, CrashActivity.class)
                     .putExtra(CrashActivity.EXTRA_REPORT, report)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
