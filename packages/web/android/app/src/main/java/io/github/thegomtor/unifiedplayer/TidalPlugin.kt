@@ -10,12 +10,18 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.tidal.sdk.auth.TidalAuth
 import com.tidal.sdk.auth.model.AuthConfig
 import com.tidal.sdk.auth.model.AuthResult
+import com.tidal.sdk.auth.model.AuthorizationError
 import com.tidal.sdk.auth.model.LoginConfig
 import com.tidal.sdk.auth.model.QueryParameter
+import com.tidal.sdk.common.NetworkError
+import com.tidal.sdk.common.TidalError
+import com.tidal.sdk.common.TidalMessage
+import com.tidal.sdk.common.UnexpectedError
 import com.tidal.sdk.eventproducer.EventProducer
 import com.tidal.sdk.eventproducer.model.ConsentCategory
 import com.tidal.sdk.eventproducer.model.EventsConfig
 import com.tidal.sdk.player.Player
+import com.tidal.sdk.player.common.model.AudioQuality
 import com.tidal.sdk.player.common.model.MediaProduct
 import com.tidal.sdk.player.common.model.ProductType
 import com.tidal.sdk.player.playbackengine.model.Event
@@ -88,21 +94,39 @@ class TidalPlugin : Plugin() {
             return
         }
         val query = data.query
+        // auth 0.10.1 wants the whole return address (it reads the redirect URI before the "?" and the code after it);
+        // newer SDKs take only the query. Passing the query here made TIDAL refuse the token swap (redirect mismatch).
+        val returned = data.toString()
         if (query.isNullOrEmpty() || data.getQueryParameter("error") != null) {
             val why = data.getQueryParameter("error_description") ?: data.getQueryParameter("error") ?: "no answer"
             notifyListeners("authResult", JSObject().put("ok", false).put("error", if (why == "access_denied") "TIDAL sign-in was cancelled" else "TIDAL sign-in failed: $why"))
             return
         }
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { a.auth.finalizeLogin(query) } }
+            val r = withContext(Dispatchers.IO) { runCatching { a.auth.finalizeLogin(returned) } }
             val res = r.getOrNull()
             val ok = res is AuthResult.Success
             val err = when {
                 r.isFailure -> r.exceptionOrNull()?.message ?: "unknown error"
-                res is AuthResult.Failure -> res.message?.toString() ?: "unknown error"
+                res is AuthResult.Failure -> describeError(res.message)
                 else -> null
             }
             notifyListeners("authResult", JSObject().put("ok", ok).put("error", if (ok) null else "TIDAL sign-in failed: $err"))
+        }
+    }
+
+    /** A readable reason for a failed sign-in: the SDK's errors have no useful toString(). */
+    private fun describeError(m: TidalMessage?): String {
+        val e = m as? TidalError ?: return m?.javaClass?.simpleName ?: "unknown error"
+        val http = e.code.toIntOrNull()
+        val sub = (e as? UnexpectedError)?.subStatus?.let { " / $it" } ?: ""
+        return when {
+            e is AuthorizationError -> "the sign-in didn't match the one started in this app. Tap Sign in to TIDAL again."
+            e is NetworkError -> "no connection to TIDAL. Check the internet and try again."
+            http == 400 -> "TIDAL refused the request (400$sub). Check the Redirect URI and the four scopes in your TIDAL app."
+            http == 401 || http == 403 -> "TIDAL didn't accept the client ID ($http$sub). Check it in your TIDAL app."
+            http != null -> "TIDAL answered $http$sub. Try again."
+            else -> e.javaClass.simpleName + (if (e.code.isNotEmpty()) " (${e.code})" else "")
         }
     }
 
@@ -184,25 +208,45 @@ class TidalPlugin : Plugin() {
         if (!url.startsWith("https://openapi.tidal.com/")) { call.reject("Only the TIDAL API can be called"); return }
         val a = requireAuth(call) ?: return
         scope.launch {
-            val out = withContext(Dispatchers.IO) {
-                runCatching {
-                    val token = a.credentialsProvider.getCredentials().successData?.token
-                    val conn = URL(url).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 15000
-                    conn.readTimeout = 20000
-                    conn.setRequestProperty("Accept", "application/vnd.api+json")
-                    if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
-                    val status = conn.responseCode
-                    val body = (if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-                    conn.disconnect()
-                    status to body
-                }
-            }
+            val out = apiGet(a, url)
             out.fold(
                 { (status, body) -> call.resolve(JSObject().put("status", status).put("body", body)) },
                 { e -> call.reject("Couldn't reach TIDAL: ${e.message}", "NETWORK") },
             )
         }
+    }
+
+    /** GET on TIDAL's API with the signed-in user's token: (status, body). */
+    private suspend fun apiGet(a: TidalAuth, url: String): Result<Pair<Int, String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val token = a.credentialsProvider.getCredentials().successData?.token
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            conn.setRequestProperty("Accept", "application/vnd.api+json")
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
+            val status = conn.responseCode
+            val body = (if (status in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            conn.disconnect()
+            status to body
+        }
+    }
+
+    /**
+     * When TIDAL's server refused the song's stream (error code "0:<http status>:…"), ask for the same
+     * stream ourselves and return TIDAL's own explanation, which the SDK drops. Null if there's nothing to add.
+     */
+    private suspend fun manifestProblem(id: String): String? {
+        val a = auth ?: return null
+        val url = "https://openapi.tidal.com/v2/trackManifests/" + Uri.encode(id) +
+            "?manifestType=MPEG_DASH&formats=HEAACV1&formats=AACLC&uriScheme=HTTPS&usage=PLAYBACK&adaptive=false"
+        val (status, body) = apiGet(a, url).getOrNull() ?: return null
+        if (status in 200..299) return null
+        val detail = runCatching {
+            val err = org.json.JSONObject(body).optJSONArray("errors")?.optJSONObject(0)
+            listOfNotNull(err?.optString("code")?.takeIf { it.isNotEmpty() }, err?.optString("detail")?.takeIf { it.isNotEmpty() }).joinToString(": ")
+        }.getOrNull().orEmpty()
+        return "TIDAL said $status" + (if (detail.isNotEmpty()) " – ${detail.take(200)}" else "")
     }
 
     // ---------- playback ----------
@@ -218,6 +262,11 @@ class TidalPlugin : Plugin() {
             CoroutineScope(SupervisorJob() + Dispatchers.IO),
         )
         val p = Player(app, a.credentialsProvider, events.eventSender, version = "1.0.0")
+        // The SDK asks for Dolby Atmos (immersive audio) and low quality by default. Ask for normal stereo
+        // AAC 320 instead: Atmos streams aren't for apps like this one, and asking for them can be refused.
+        p.playbackEngine.immersiveAudio = false
+        p.playbackEngine.streamingWifiAudioQuality = AudioQuality.HIGH
+        p.playbackEngine.streamingCellularAudioQuality = AudioQuality.HIGH
         player = p
         eventsJob = scope.launch {
             p.playbackEngine.events.collect { e ->
@@ -232,10 +281,15 @@ class TidalPlugin : Plugin() {
                         JSObject().put("id", currentId).put("code", "PRIVILEGES_REVOKED")
                             .put("message", "TIDAL is playing on another device${e.privilegedClientDisplayName?.let { " ($it)" } ?: ""}"),
                     )
-                    is Event.Error -> notifyListeners(
-                        "playerError",
-                        JSObject().put("id", currentId).put("code", e.errorCode).put("message", errorText(e)),
-                    )
+                    is Event.Error -> {
+                        val id = currentId
+                        // The server refused the stream: add TIDAL's own reason, which the SDK leaves out.
+                        val extra = if (id != null && e.errorCode.startsWith("0:")) manifestProblem(id) else null
+                        notifyListeners(
+                            "playerError",
+                            JSObject().put("id", id).put("code", e.errorCode).put("message", errorText(e) + (extra?.let { ". $it" } ?: "")),
+                        )
+                    }
                     else -> {}
                 }
             }
@@ -243,14 +297,15 @@ class TidalPlugin : Plugin() {
         return p
     }
 
+    /** Plain words plus TIDAL's own error code, so a screenshot says exactly what went wrong. */
     private fun errorText(e: Event.Error): String = when (e) {
         is Event.Error.ContentNotAvailableInLocation -> "This TIDAL song isn't available in your country"
         is Event.Error.ContentNotAvailableForSubscription -> "Your TIDAL subscription can't play this song"
         is Event.Error.MonthlyStreamQuotaExceeded -> "TIDAL's monthly streaming limit for this app is used up"
         is Event.Error.NotAllowed -> "TIDAL doesn't allow playing this song here"
         is Event.Error.Network -> "Couldn't reach TIDAL. Check your connection."
-        else -> "TIDAL couldn't play this song (${e.errorCode})"
-    }
+        else -> "TIDAL couldn't play this song"
+    } + " (${e.errorCode})"
 
     /** Current state for the page; also ticks every 500 ms while playing. */
     private fun report() {
@@ -258,7 +313,9 @@ class TidalPlugin : Plugin() {
         val eng = p.playbackEngine
         val ctx = eng.playbackContext
         val state = eng.playbackState
+        // TIDAL may serve a preview without saying why (its reason names changed): still report it.
         val preview = (ctx as? PlaybackContext.Track)?.previewReason?.name
+            ?: if (ctx?.assetPresentation?.name == "PREVIEW") "PREVIEW" else null
         notifyListeners(
             "playerState",
             JSObject()

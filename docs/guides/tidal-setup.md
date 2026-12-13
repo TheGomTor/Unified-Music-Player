@@ -1,5 +1,8 @@
 # Set up TIDAL
 
+> **TIDAL is paused in Tunebridge for now.** TIDAL only allows 30-second previews in apps like Tunebridge until it
+> grants full-length access. This guide is kept for when TIDAL comes back.
+
 **Time:** about 5 minutes, once. **Cost:** free to set up; full songs need a **TIDAL subscription** (without one,
 TIDAL plays 30-second previews). **You need:** a TIDAL account and a browser.
 
@@ -12,7 +15,7 @@ TIDAL asks every app that connects to it to be registered once, which gives it a
 1. In a browser, go to **developer.tidal.com**, log in with your TIDAL account and open the **Dashboard**.
 2. Create a new app. Name it `Tunebridge`.
 3. In the app's settings, add this **Redirect URI**: `unifiedplayer://tidal-callback`
-4. Under **Scopes**, turn on all four of these: `search.read`, `collection.read`, `playlists.read`, `playback`.
+4. Under **Scopes**, turn on all six of these: `search.read`, `collection.read`, `playlists.read`, `playback`, `user.read`, `entitlements.read`.
 5. Tap **Save**.
 6. Copy the app's **Client ID**. Don't copy the **Client Secret**: Tunebridge doesn't need it, and it should stay
    private.
@@ -39,4 +42,7 @@ TIDAL asks every app that connects to it to be registered once, which gives it a
   asks which app should open the link, choose **Tunebridge**.
 - **Search works but songs don't play:** the `playback` scope is missing (Part 1, step 4). Turn it on, save, then sign
   out and in again in Tunebridge.
-- **Songs stop after 30 seconds:** your TIDAL account has no subscription, so TIDAL only allows previews.
+- **Songs stop after 30 seconds:** either your TIDAL account has no subscription, or (with a subscription) your
+  developer app is on TIDAL's basic access level, which only allows 30-second previews in other apps. On
+  **developer.tidal.com**, open your app and look for its **access tier**; ask TIDAL's developer support to raise it
+  for full-length playback. Nothing in Tunebridge can change this.

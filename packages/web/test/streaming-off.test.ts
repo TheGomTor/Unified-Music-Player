@@ -86,3 +86,24 @@ describe('switching a streaming service off', () => {
     expect(player.getSnapshot().queue.items).toHaveLength(2);
   });
 });
+
+describe('TIDAL while paused (features.ts)', () => {
+  it('counts as switched off and has no TIDAL service on the phone', async () => {
+    const { TIDAL_ENABLED } = await import('../src/backend/features');
+    const { isStreamingOn, streamingOff, setStreamingOn } = await import('../src/backend/streamingSwitch');
+    expect(TIDAL_ENABLED).toBe(false);
+    setStreamingOn('tidal', true);
+    expect(isStreamingOn('tidal')).toBe(false);
+    expect(streamingOff()).toContain('tidal');
+    const deps: DeviceDeps = {
+      kv: new MemoryKV(), mediaLibrary: null, tidal: false,
+      secrets: { get: async () => null, set: async () => {}, remove: async () => {} },
+      localMediaUrl: (id) => id, localArtworkUrl: (id) => id, objectUrl: () => 'blob:x',
+    };
+    const b = new DeviceBackend(deps);
+    expect(b.tidal).toBeUndefined();
+    await b.saveTracks([song('tidal', 't1'), song('youtube', 'y1')]);
+    b.setHiddenProviders(streamingOff());
+    expect((await b.tracks({})).tracks.map((t) => t.id)).toEqual(['youtube:y1']);
+  });
+});

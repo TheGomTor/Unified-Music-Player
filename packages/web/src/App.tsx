@@ -67,8 +67,8 @@ function Page({ route }: { route: Route }) {
     case 'settings': return <SettingsView />;
     case 'youtube': return <YouTubeView />;
     case 'spotify': return <SpotifyView />;
-    case 'tidal': return <TidalView />;
-    case 'guide': return <GuidePage key={route.id} id={route.id} />;
+    case 'tidal': return backend.tidal ? <TidalView /> : <Home />;
+    case 'guide': if (route.id === 'tidal' && !backend.tidal) return <Home />; return <GuidePage key={route.id} id={route.id} />;
   }
 }
 
@@ -153,7 +153,7 @@ function Shell() {
         <Page route={route} />
       </main>
       <div className="bottom-dock">
-        {notice && <div className="player-notice" role="status" onClick={() => player.dismissNotice()}>{notice}</div>}
+        {notice && <div className={`player-notice${npOpen ? ' over-np' : ''}`} role="status" onClick={() => player.dismissNotice()}>{notice}</div>}
         <div className="toasts" aria-live="polite">{toasts.map((t) => (
           <div key={t.id} className={`toast${t.action ? ' has-action' : ''}`}>
             <span>{t.msg}</span>

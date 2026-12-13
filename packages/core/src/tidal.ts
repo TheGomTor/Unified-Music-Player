@@ -13,7 +13,7 @@ export const TIDAL_PAGE = 20;
 /** Where TIDAL's sign-in comes back to (must be added to the app in the TIDAL developer dashboard). */
 export const TIDAL_REDIRECT_URI = 'unifiedplayer://tidal-callback';
 /** Permissions asked at sign-in: search, reading favourites and playlists, and playing full songs. */
-export const TIDAL_SCOPES = ['search.read', 'collection.read', 'playlists.read', 'playback'];
+export const TIDAL_SCOPES = ['search.read', 'collection.read', 'playlists.read', 'playback', 'user.read', 'entitlements.read'];
 
 export class TidalError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -179,8 +179,32 @@ export class TidalClient {
     };
   }
 
+  private searchIds = new Map<string, Promise<string | null>>();
+
+  /**
+   * The opaque id of the search results for a query: `/searchResults?filter[query]=…` returns exactly one searchResults
+   * resource, whose tracks/albums relationships are then paged. (Putting the query in the path is refused as
+   * "Invalid resource ID".) Cached per query for the session; a failed lookup is retried next time.
+   */
+  private searchId(query: string): Promise<string | null> {
+    const key = query.trim().toLowerCase();
+    let p = this.searchIds.get(key);
+    if (!p) {
+      p = this.get('/searchResults', { 'filter[query]': query.trim() }).then((doc) => {
+        const list = Array.isArray(doc.data) ? (doc.data as Ref[]) : doc.data ? [doc.data as Ref] : [];
+        return list.find((r) => r.type === 'searchResults')?.id ?? null;
+      });
+      p.catch(() => this.searchIds.delete(key));
+      this.searchIds.set(key, p);
+      if (this.searchIds.size > 30) this.searchIds.delete(this.searchIds.keys().next().value!);
+    }
+    return p;
+  }
+
   async searchSongs(query: string, cursor?: string | null): Promise<TidalPage<TidalSong>> {
-    const doc = await this.get(`/searchResults/${encodeURIComponent(query)}/relationships/tracks`, { 'page[cursor]': cursor ?? undefined });
+    const sid = await this.searchId(query);
+    if (!sid) return { items: [], next: null };
+    const doc = await this.get(`/searchResults/${encodeURIComponent(sid)}/relationships/tracks`, { 'page[cursor]': cursor ?? undefined });
     const ids = (doc.data as Ref[]).filter((r) => r.type === 'tracks').map((r) => r.id);
     const pool = new Pool();
     await this.tracks(ids, pool);
@@ -188,7 +212,9 @@ export class TidalClient {
   }
 
   async searchAlbums(query: string, cursor?: string | null): Promise<TidalPage<TidalAlbum>> {
-    const doc = await this.get(`/searchResults/${encodeURIComponent(query)}/relationships/albums`, { 'page[cursor]': cursor ?? undefined });
+    const sid = await this.searchId(query);
+    if (!sid) return { items: [], next: null };
+    const doc = await this.get(`/searchResults/${encodeURIComponent(sid)}/relationships/albums`, { 'page[cursor]': cursor ?? undefined });
     const ids = (doc.data as Ref[]).filter((r) => r.type === 'albums').map((r) => r.id);
     const pool = new Pool();
     if (ids.length) await this.albums(ids, pool);
@@ -213,11 +239,11 @@ export class TidalClient {
       .filter((s): s is TidalSong => s !== null);
   }
 
-  /** The user's favourite tracks ("My Collection"). */
-  async likedSongs(userId: string, onProgress?: (n: number) => void): Promise<TidalSong[]> {
+  /** The signed-in user's favourite tracks ("My Collection"). The API names the user's collection `me`, not by user id. */
+  async likedSongs(onProgress?: (n: number) => void): Promise<TidalSong[]> {
     const ids: string[] = [];
     for (let cursor: string | null = null, first = true; first || cursor; first = false) {
-      const doc = await this.get(`/userCollectionTracks/${encodeURIComponent(userId)}/relationships/items`, { 'page[cursor]': cursor ?? undefined, sort: '-addedAt' });
+      const doc = await this.get('/userCollectionTracks/me/relationships/items', { 'page[cursor]': cursor ?? undefined, sort: '-addedAt' });
       const page = (doc.data as Ref[]).filter((r) => r.type === 'tracks');
       ids.push(...page.map((r) => r.id));
       onProgress?.(ids.length);

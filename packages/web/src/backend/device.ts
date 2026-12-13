@@ -68,6 +68,8 @@ export interface DeviceDeps {
   spotifyNative?: SpotifyNative | null;
   /** The TIDAL plugin (Android app only). */
   tidalNative?: TidalNative | null;
+  /** False while TIDAL is paused (features.ts): no TIDAL service at all. Default true. */
+  tidal?: boolean;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
@@ -148,7 +150,7 @@ export class DeviceBackend implements Backend {
 
   readonly youtube: YouTubeService;
   readonly spotify: SpotifyService;
-  readonly tidal: TidalService;
+  readonly tidal: TidalService | undefined;
   private readonly art: DeviceArt;
 
   constructor(private deps: DeviceDeps) {
@@ -167,8 +169,8 @@ export class DeviceBackend implements Backend {
       createPlaylist: async (name, ids) => (await this.createPlaylist(name, ids)).id,
       setPlaylist: async (id, ids) => { await this.setPlaylistEntries(id, ids); this.emit(); },
     });
-    this.tidal = new TidalService({ kv: deps.kv, native: deps.tidalNative ?? null, fetch: deps.fetch, now: deps.now });
-    this.tidal.attach({
+    this.tidal = deps.tidal === false ? undefined : new TidalService({ kv: deps.kv, native: deps.tidalNative ?? null, fetch: deps.fetch, now: deps.now });
+    this.tidal?.attach({
       saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
       like: async (ids) => { await this.setTracksLiked(ids, true); },
     });
@@ -426,7 +428,7 @@ export class DeviceBackend implements Backend {
       const { id: _id, ...rest } = t;
       if (isYouTubeTrack(t)) this.catalog.upsert({ ...rest, artworkRef: t.sourceId, hasArtwork: true }, now);
       else {
-        const art = (isTidalTrack(t) ? this.tidal.artworkFor(t.id) : this.spotify.artworkFor(t.id)) ?? this.catalog.get(t.id)?.artworkRef ?? null;
+        const art = (isTidalTrack(t) ? this.tidal?.artworkFor(t.id) : this.spotify.artworkFor(t.id)) ?? this.catalog.get(t.id)?.artworkRef ?? null;
         this.catalog.upsert({ ...rest, artworkRef: art, hasArtwork: Boolean(art) }, now);
       }
       if (reAdd && this.removed.delete(t.id)) unhidden = true; // saving it again is a manual re-add
@@ -567,7 +569,7 @@ export class DeviceBackend implements Backend {
   artworkUrl(t: Track, size = 300): string | null {
     if (isYouTubeTrack(t)) return youtubeThumbnail(t.sourceId);
     if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id);
-    if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal.artworkFor(t.id);
+    if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal?.artworkFor(t.id) ?? null;
     if (!t.hasArtwork) return null;
     const e = this.catalog.get(t.id);
     const ref = e?.artworkRef;

@@ -84,6 +84,13 @@ describe('TIDAL songs in the player', () => {
     expect(native.log).toEqual(['play T1 0', 'pause', 'resume', 'seek 42000']);
   });
 
+  it('explains previews caused by the developer app\'s access level, also when TIDAL gives no reason', async () => {
+    player.playTracks([td('T1')]);
+    await flush();
+    native.emit('playerState', state('T1', 'PLAYING', 1000, 'PREVIEW'));
+    expect(player.getSnapshot().notice).toMatch(/only lets this app play 30-second previews/);
+  });
+
   it('ignores events of other songs, and reports TIDAL errors and previews', async () => {
     player.playTracks([td('T1'), td('T2')]);
     await flush();
@@ -102,6 +109,17 @@ describe('TIDAL songs in the player', () => {
     player.playTracks([td('T1'), loc('L1')]);
     await flush(); await flush();
     expect(player.getSnapshot().current?.id).toBe('local:L1');
+    // A song the user started reports why it was skipped, even before anything has played since start-up.
+    expect(player.getSnapshot().notice).toMatch(/Sign in to TIDAL/);
+  });
+
+  it('treats TIDAL ending a song before any of it played as a failure, not the end of the song', async () => {
+    player.playTracks([td('T1'), loc('L1')]);
+    await flush();
+    native.emit('ended', { id: 'T1' });
+    await flush();
+    expect(player.getSnapshot().current?.id).toBe('local:L1');
+    expect(player.getSnapshot().notice).toMatch(/TIDAL stopped the song before it played/);
   });
 });
 
@@ -113,7 +131,8 @@ describe('TidalService: sign-in, search and favourites import', () => {
   const albumsDoc = { data: [{ id: 'al', type: 'albums', attributes: { title: 'Album' }, relationships: { artists: { data: [{ id: 'a', type: 'artists' }] }, coverArt: { data: [{ id: 'c', type: 'artworks' }] } } }],
     included: [{ id: 'a', type: 'artists', attributes: { name: 'Band' } }, { id: 'c', type: 'artworks', attributes: { files: [{ href: 'https://resources.tidal.com/c.jpg', meta: { width: 320 } }] } }] };
   const api = (u: URL) => {
-    if (u.pathname.endsWith('/userCollectionTracks/u1/relationships/items')) return { data: [{ id: '2', type: 'tracks' }, { id: '1', type: 'tracks' }], links: { self: '/' } };
+    if (u.pathname.endsWith('/userCollectionTracks/me/relationships/items')) return { data: [{ id: '2', type: 'tracks' }, { id: '1', type: 'tracks' }], links: { self: '/' } };
+    if (u.pathname.endsWith('/searchResults')) return { data: [{ id: 'sr1', type: 'searchResults' }] };
     if (u.pathname.endsWith('/relationships/tracks')) return { data: [{ id: '1', type: 'tracks' }], links: { self: '/' } };
     if (u.pathname.endsWith('/tracks')) return tracksDoc(u.searchParams.get('filter[id]')!.split(','));
     if (u.pathname.endsWith('/albums')) return albumsDoc;
@@ -133,38 +152,38 @@ describe('TidalService: sign-in, search and favourites import', () => {
 
   it('checks the client ID, sets up TIDAL\'s SDK and opens its sign-in', async () => {
     const { b, native } = setup();
-    expect((await b.tidal.setClientId('has space')).ok).toBe(false);
-    expect((await b.tidal.setClientId('AbCdEf123456')).ok).toBe(true);
-    expect(native.log).toContain('configure AbCdEf123456 search.read,collection.read,playlists.read,playback');
-    await b.tidal.signIn();
+    expect((await b.tidal!.setClientId('has space')).ok).toBe(false);
+    expect((await b.tidal!.setClientId('AbCdEf123456')).ok).toBe(true);
+    expect(native.log).toContain('configure AbCdEf123456 search.read,collection.read,playlists.read,playback,user.read,entitlements.read');
+    await b.tidal!.signIn();
     expect(native.log).toContain('login');
-    expect((await b.tidal.status()).signedIn).toBe(false);
+    expect((await b.tidal!.status()).signedIn).toBe(false);
     native.emit('authResult', { ok: false, error: 'TIDAL sign-in was cancelled' });
-    await vi.waitFor(async () => expect((await b.tidal.status()).sync.error).toBe('TIDAL sign-in was cancelled'));
+    await vi.waitFor(async () => expect((await b.tidal!.status()).sync.error).toBe('TIDAL sign-in was cancelled'));
   });
 
   it('searches through the plugin, and imports favourites as likes once', async () => {
     const { b, native } = setup();
-    await b.tidal.setClientId('AbCdEf123456');
+    await b.tidal!.setClientId('AbCdEf123456');
     native.signedIn = true;
     native.emit('authResult', { ok: true, error: null });
-    await vi.waitFor(async () => expect((await b.tidal.status()).sync.at).not.toBeNull());
+    await vi.waitFor(async () => expect((await b.tidal!.status()).sync.at).not.toBeNull());
     expect((await b.likes()).tracks.map((l) => l.trackId).sort()).toEqual(['tidal:1', 'tidal:2']);
     const saved = (await b.tracks({ provider: 'tidal' })).tracks;
     expect(saved.map((t) => t.title).sort()).toEqual(['Song 1', 'Song 2']);
     expect(b.artworkUrl(saved[0])).toBe('https://resources.tidal.com/c.jpg');
     expect(b.streamUrl(saved[0])).toMatch(/^about:invalid/);
 
-    const page = await b.tidal.searchSongs('song');
+    const page = await b.tidal!.searchSongs('song');
     expect(page.items.map((t) => [t.id, t.artist, t.album])).toEqual([['tidal:1', 'Band', 'Album']]);
 
     // Un-liking one here sticks through the next import.
     await b.setTracksLiked(['tidal:1'], false);
-    await b.tidal.syncLibrary();
+    await b.tidal!.syncLibrary();
     expect((await b.likes()).tracks.map((l) => l.trackId)).toEqual(['tidal:2']);
 
-    await b.tidal.signOut();
+    await b.tidal!.signOut();
     expect(native.log).toContain('logout');
-    expect((await b.tidal.status()).signedIn).toBe(false);
+    expect((await b.tidal!.status()).signedIn).toBe(false);
   });
 });

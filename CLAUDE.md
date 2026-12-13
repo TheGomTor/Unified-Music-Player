@@ -156,7 +156,7 @@ packages/
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
   track in the queue has failed. From start-up until a song actually plays (`quietErrors`), failures (e.g. the song saved
   from before the app was closed) are skipped without a notice, and the skip only starts playback if it was asked for
-  (`wantPlay`), since restoring never autoplays. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
+  (`wantPlay`), since restoring never autoplays. Quiet mode ends as soon as the user starts a song (play, tap a song, next/previous), so a song they picked that fails always says why. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
   never wipes the local index.
 
 ### Adding a provider
@@ -242,12 +242,17 @@ packages/
   connects early; `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
+- **TIDAL is paused** (`web/src/backend/features.ts` `TIDAL_ENABLED = false`, until phase 4): TIDAL only serves 30-second
+  previews to our developer app (basic THIRD_PARTY access tier, even with a paid plan). While paused: `DeviceBackend` gets
+  `tidal: false` (no `backend.tidal`, so no Streaming row, Settings card or Search section), `isStreamingOn('tidal')` is false so
+  saved TIDAL songs are hidden like a switched-off service, `#/tidal` and `#/guide/tidal` show Home, and the guide index omits it.
+  All the code below is kept and tested; set the flag to true to bring it back.
 - **TIDAL** (`#/tidal`, `web/src/tidal/`, `core/src/tidal.ts`, `backend/tidal.ts`, `TidalPlugin.kt`; Android only): song and
   album search, likes, playlists and an import of the user's TIDAL favourites (`syncLibrary`, on launch every 6 h and from
   Settings; un-likes stay). Uses TIDAL's official Android SDK from Maven Central (`com.tidal.sdk:player` 0.0.80 with the
   `auth` 0.10.1 / `eventproducer` 0.3.2 it was built against; TrueTime comes from JitPack, limited to `com.github.*`). The
   plugin is the app's only Kotlin file (AGP 9 built-in Kotlin). **Sign-in**: the user's own client ID (Settings,
-  `settings.tidal.v1`, no secret); the auth module's login (Authorization Code + PKCE, scopes `TIDAL_SCOPES`) opens in the
+  `settings.tidal.v1`, no secret); the auth module's login (Authorization Code + PKCE, scopes `TIDAL_SCOPES`; `user.read` + `entitlements.read` were added while track manifests answered 500, in case the stream needs them) opens in the
   browser and comes back to `unifiedplayer://tidal-callback` (intent-filter; `authResult` event). The SDK stores the tokens
   encrypted and refreshes them; JS only asks `token()` for a current one (plus the user id). `TidalAuth` is one instance per
   process, so a changed client ID needs an app restart (`restartNeeded`). **API**: `openapi.tidal.com/v2` (JSON:API,
@@ -255,7 +260,7 @@ packages/
   then `/tracks?filter[id]&include=artists,albums` and `/albums?filter[id]&include=artists,coverArt` (batches of 20).
   **Playback**: TIDAL's player (ExoPlayer) inside the app, so TIDAL songs mix in the one queue and keep playing with the
   screen off; `tidal/externalPlayer.ts` mirrors `playerState` (polled every 500 ms while playing), `ended` and
-  `playerError`. Without a subscription TIDAL plays 30-second previews; `preview` in the state triggers a notice
+  `playerError` (TIDAL's error code is shown in the notice). The player is set to stereo AAC 320 (`immersiveAudio = false`, quality HIGH; the SDK defaults to Dolby Atmos + LOW). On a server error (code `0:<status>:…`) the plugin requests `/trackManifests/{id}` itself and adds TIDAL's own reason, which the SDK drops. An `ended` before any position was heard counts as a failure, not the end of the song. Without a subscription, or on TIDAL's basic client access tier (THIRD_PARTY; previewReason HIGHER_ACCESS_TIER, the user's case with a paid plan), TIDAL plays 30-second previews; the plugin also reports a preview without a reason; `preview` in the state triggers a notice
   (`controller.showNotice`). Its sound bypasses our EQ and it has no volume control (`controlsVolume = false`).
 - **Unified search** (`pages/Search.tsx` + `components/StreamingSearch.tsx`): the library results update as you type; Spotify
   and TIDAL (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
@@ -309,6 +314,11 @@ Google/YouTube project (so no shared limits or keys inside the APK), and every s
 - **Not doing:** logging in to the Spotify/YouTube websites and reusing their session (against both services' terms,
   blocked by Google in WebViews, Spotify's web player needs DRM that WebViews lack, and it breaks with every site change).
 
+## Planned: phase 4 (only if TIDAL grants full access)
+Bring TIDAL back once TIDAL raises the developer app's access tier for full-length playback: set `TIDAL_ENABLED` to true,
+put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note from `tidal-setup.md`, and test on the phone
+(sign-in, favourites import, search, full-length playback). Users sign out and in again after the update.
+
 ## Environment variables
 See `.env.example`. Summary:
 
@@ -356,5 +366,8 @@ See `.env.example`. Summary:
 - Keep `core` free of I/O and DOM so it stays trivially testable.
 - `node:sqlite` on Node 22 cuts TEXT read back at the first NUL (writes and `WHERE x = ?` keep the whole string). Keys
   with a NUL separator (core `albumKey`) must be rebuilt from their parts after a read, never taken from a row (`likes.ts`).
+- TIDAL `auth` 0.10.1: `finalizeLogin` takes the **whole** return URI (it sends the part before `?` as `redirect_uri`);
+  newer SDK versions take only the query. Passing only the query made TIDAL refuse the token swap ("UnexpectedError").
+  Check the SDK version's sources (Maven Central `-sources.jar`) before changing auth calls, not the GitHub main branch.
 - Android plugins: read numbers from JS with `call.getData().optLong/optDouble`, not `call.getLong`, which returns the
   default for any number JSON parsed as an Integer (that once made every Spotify seek restart the song).

@@ -3,6 +3,7 @@ import { isStreamingOn, streamingOff, subscribeStreamingOn } from './streamingSw
 import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
+import { TIDAL_ENABLED } from './features';
 import { isNativeApp, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal } from './native';
 
 export * from './types';
@@ -35,7 +36,8 @@ function createBackend(): Backend {
     connectionType: () => (navigator as Navigator & { connection?: { type?: string } }).connection?.type,
     // Lets the user restrict their YouTube API key to this app (Google Cloud "Android apps" restriction).
     spotifyNative: native ? nativeSpotify : null,
-    tidalNative: native ? nativeTidal : null,
+    tidalNative: native && TIDAL_ENABLED ? nativeTidal : null,
+    tidal: TIDAL_ENABLED,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
   // Songs of streaming services switched off in Settings are hidden until switched back on.
@@ -48,8 +50,8 @@ function createBackend(): Backend {
     if (s.signedIn && isStreamingOn('spotify') && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.spotify.syncLibrary();
   }).catch(() => {});
   // Same for TIDAL favourites.
-  backend.tidal.status().then((s) => {
-    if (s.signedIn && isStreamingOn('tidal') && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.tidal.syncLibrary();
+  backend.tidal?.status().then((s) => {
+    if (s.signedIn && isStreamingOn('tidal') && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.tidal?.syncLibrary();
   }).catch(() => {});
   return backend;
 }
