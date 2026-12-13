@@ -20,6 +20,14 @@ const memory = {
   album: null as YouTubeAlbum | null,
 };
 
+/** Open this tab on results found elsewhere (the Search page), or on one album, without searching again. */
+export function showYouTube(o: { query: string; songs?: { items: YouTubeVideo[]; next: string | null }; album?: YouTubeAlbum }) {
+  memory.query = o.query;
+  memory.kind = 'songs';
+  if (o.songs) memory.songs = { query: o.query, ...o.songs };
+  memory.album = o.album ?? null;
+}
+
 /**
  * YouTube Music search. Songs play from our queue (mixed with any other source) in YouTube's own
  * player, shown in Now Playing: YouTube's terms only allow visible playback, so in the background

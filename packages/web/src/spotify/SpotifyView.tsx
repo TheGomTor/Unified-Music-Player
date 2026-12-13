@@ -20,6 +20,14 @@ const memory = {
   album: null as SpotifyAlbum | null,
 };
 
+/** Open this tab on results found elsewhere (the Search page), or on one album, without searching again. */
+export function showSpotify(o: { query: string; songs?: { items: Track[]; next: number | null }; album?: SpotifyAlbum }) {
+  memory.query = o.query;
+  memory.kind = 'songs';
+  if (o.songs) memory.songs = { query: o.query, ...o.songs };
+  memory.album = o.album ?? null;
+}
+
 export function useSpotifyStatus(): SpotifyStatus | null {
   const sp = backend.spotify;
   const [st, setSt] = useState<SpotifyStatus | null>(null);
