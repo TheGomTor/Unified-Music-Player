@@ -74,7 +74,7 @@ export class PlayerController {
 
   private build(): PlayerSnapshot {
     const cur = currentItem(this.queue);
-    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.history, sleep: this.sleep };
+    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.hiddenProviders.size ? this.history.filter((t) => !this.hiddenProviders.has(t.providerId)) : this.history, sleep: this.sleep };
   }
 
   private publish() {
@@ -230,6 +230,16 @@ export class PlayerController {
       try { this.storage?.setItem(HISTORY_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
       this.publish();
     }
+  }
+  private hiddenProviders = new Set<string>();
+  /**
+   * Streaming services switched off in Settings: their songs leave the queue and are left out of Recently played
+   * (kept there, so they come back when switched on).
+   */
+  setHiddenProviders(ids: Iterable<string>) {
+    this.hiddenProviders = new Set(ids);
+    for (const it of this.queue.items.filter((i) => this.hiddenProviders.has(i.track.providerId))) this.remove(it.uid);
+    this.publish();
   }
   /** Show a song's edited info in the queue and history without interrupting playback. */
   updateTrack(track: Track) {

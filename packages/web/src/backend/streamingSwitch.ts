@@ -24,3 +24,8 @@ export function subscribeStreamingOn(cb: () => void): () => void {
   listeners.add(cb);
   return () => { listeners.delete(cb); };
 }
+
+/** Services switched off (their provider ids are the same: "youtube", "spotify", "tidal"). */
+export function streamingOff(): StreamingService[] {
+  return (['youtube', 'spotify', 'tidal'] as StreamingService[]).filter((x) => !isStreamingOn(x));
+}

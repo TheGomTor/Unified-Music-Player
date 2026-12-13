@@ -247,16 +247,16 @@ function YouTubeKeyForm() {
   );
 }
 
-/** A streaming service's heading, with its on/off switch once it's set up. */
+/** A streaming service's heading, with its on/off switch once it's set up (or while it's off, so it can be switched back on). */
 function ServiceHead({ title, service, configured }: { title: string; service: StreamingService; configured: boolean }) {
   const on = useStreamingOn(service);
   return (
     <>
       <div className="service-head">
         <h2>{title}</h2>
-        {configured && <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />}
+        {(configured || !on) && <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />}
       </div>
-      {configured && !on && <div className="notice">Off: {title} is hidden from the menu and Search{service !== 'youtube' ? ' and your library isn\'t imported' : ''}. Your {service !== 'youtube' ? 'sign-in' : 'key'} and saved songs stay; switch it on to use it again.</div>}
+      {!on && <div className="notice">Off: {title} and its songs, albums and playlists are hidden everywhere (menu, Search, library, Liked, playlists and the queue){service !== 'youtube' ? ', and your library isn\'t imported' : ''}. Nothing is deleted: switch it on and everything comes back.</div>}
     </>
   );
 }

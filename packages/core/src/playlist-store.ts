@@ -17,8 +17,16 @@ export class PlaylistError extends Error {
 
 type Lookup = (ids: string[]) => Map<string, Track>;
 
+/** "spotify" from "spotify:abc". */
+const providerOf = (trackId: string) => trackId.slice(0, Math.max(0, trackId.indexOf(':')));
+
 export class PlaylistStore {
   private data: PlaylistStoreData;
+  /**
+   * Providers switched off (phone app): their entries are left out of what reads return and kept, in place,
+   * by writes, so they come back when the provider is switched on again.
+   */
+  private hiddenProviders = new Set<string>();
 
   constructor(private lookup: Lookup, data?: PlaylistStoreData, private now: () => string = () => new Date().toISOString()) {
     this.data = data ? structuredClone(data) : { nextId: 1, playlists: [] };
@@ -26,26 +34,56 @@ export class PlaylistStore {
 
   toJSON(): PlaylistStoreData { return structuredClone(this.data); }
 
+  setHiddenProviders(ids: Iterable<string>) { this.hiddenProviders = new Set(ids); }
+
+  private hiddenEntry(e: StoredEntry) { return this.hiddenProviders.has(providerOf(e.trackId)); }
+
+  /** A playlist whose songs are all from switched-off providers is hidden as a whole. */
+  private shown(p: StoredPlaylist) { return !p.entries.length || p.entries.some((e) => !this.hiddenEntry(e)); }
+
+  /**
+   * The new visible list with the hidden entries put back where they were: each hidden entry keeps its place
+   * among the old entries, the visible slots take the new list in order, and the rest goes at the end.
+   */
+  private withHidden<T>(old: StoredEntry[], visible: T[], wrap: (e: StoredEntry) => T): T[] {
+    if (!this.hiddenProviders.size || !old.some((e) => this.hiddenEntry(e))) return visible;
+    const out: T[] = [];
+    let i = 0;
+    for (const e of old) {
+      if (this.hiddenEntry(e)) out.push(wrap(e));
+      else if (i < visible.length) out.push(visible[i++]);
+    }
+    return [...out, ...visible.slice(i)];
+  }
+
   list(): PlaylistSummary[] {
     return this.data.playlists
+      .filter((p) => this.shown(p))
       .map((p) => {
-        const local = p.entries.filter((e) => e.trackId.startsWith('local:')).length;
-        const found = this.lookup(p.entries.map((e) => e.trackId));
-        const art = playlistArt(p.entries.map((e) => found.get(e.trackId)));
-        return { id: p.id, name: p.name, updatedAt: p.updatedAt, trackCount: p.entries.length, localCount: local, streamingCount: p.entries.length - local, art };
+        const entries = p.entries.filter((e) => !this.hiddenEntry(e));
+        const local = entries.filter((e) => e.trackId.startsWith('local:')).length;
+        const found = this.lookup(entries.map((e) => e.trackId));
+        const art = playlistArt(entries.map((e) => found.get(e.trackId)));
+        return { id: p.id, name: p.name, updatedAt: p.updatedAt, trackCount: entries.length, localCount: local, streamingCount: entries.length - local, art };
       })
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }
 
   get(id: number): Playlist | null {
     const p = this.find(id);
-    if (!p) return null;
+    return p && this.shown(p) ? this.view(p) : null;
+  }
+
+  /** What writes return: the playlist as shown, even when only hidden songs are left in it. */
+  private view(p: StoredPlaylist): Playlist {
     const tracks = this.lookup(p.entries.map((e) => e.trackId));
     return {
       id: p.id, name: p.name, updatedAt: p.updatedAt,
-      entries: p.entries.map((e, position) => {
+      // position stays the stored index (hidden entries keep theirs), so removeAt still finds the right one.
+      entries: p.entries.flatMap((e, position) => {
+        if (this.hiddenEntry(e)) return [];
         const track = tracks.get(e.trackId) ?? null;
-        return { position, trackId: e.trackId, track, ...(track ? {} : { missing: { title: e.title, artist: e.artist } }) };
+        return [{ position, trackId: e.trackId, track, ...(track ? {} : { missing: { title: e.title, artist: e.artist } }) }];
       }),
     };
   }
@@ -56,7 +94,7 @@ export class PlaylistStore {
     const t = this.now();
     const p: StoredPlaylist = { id: this.data.nextId++, name: clean, createdAt: t, updatedAt: t, entries };
     this.data.playlists.push(p);
-    return this.get(p.id)!;
+    return this.view(p);
   }
 
   rename(id: number, name: string): Playlist | null {
@@ -64,12 +102,13 @@ export class PlaylistStore {
     if (!p) return null;
     p.name = this.name(name);
     p.updatedAt = this.now();
-    return this.get(id);
+    return this.view(p);
   }
 
-  setEntries(id: number, trackIds: string[]): Playlist | null {
+  setEntries(id: number, visibleIds: string[]): Playlist | null {
     const p = this.find(id);
     if (!p) return null;
+    const trackIds = this.withHidden(p.entries, visibleIds, (e) => e.trackId);
     // Keep snapshots of entries that are currently unavailable but kept by the caller.
     const old = new Map(p.entries.map((e) => [e.trackId, e]));
     const known = this.lookup(trackIds);
@@ -77,18 +116,18 @@ export class PlaylistStore {
     if (unknown.length) throw new PlaylistError(`unknown track ids: ${unknown.slice(0, 5).join(', ')}`);
     p.entries = trackIds.map((tid) => { const t = known.get(tid); return t ? { trackId: tid, title: t.title, artist: t.artist } : old.get(tid)!; });
     p.updatedAt = this.now();
-    return this.get(id);
+    return this.view(p);
   }
 
   /** Undo: put back an earlier list of entries; songs no longer in the library keep their saved title/artist. */
   restoreEntries(id: number, entries: { trackId: string; title: string | null; artist: string | null }[]): Playlist | null {
     const p = this.find(id);
     if (!p) return null;
-    const clean = cleanEntrySnapshots(entries);
+    const clean = this.withHidden(p.entries, cleanEntrySnapshots(entries), (e) => e);
     const known = this.lookup(clean.map((e) => e.trackId));
     p.entries = clean.map((e) => { const t = known.get(e.trackId); return t ? { trackId: e.trackId, title: t.title, artist: t.artist } : e; });
     p.updatedAt = this.now();
-    return this.get(id);
+    return this.view(p);
   }
 
   append(id: number, trackIds: string[]): Playlist | null {
@@ -96,7 +135,7 @@ export class PlaylistStore {
     if (!p) return null;
     p.entries.push(...this.entries(trackIds));
     p.updatedAt = this.now();
-    return this.get(id);
+    return this.view(p);
   }
 
   removeAt(id: number, position: number): Playlist | null {
@@ -104,7 +143,7 @@ export class PlaylistStore {
     if (!p) return null;
     p.entries = p.entries.filter((_, i) => i !== position);
     p.updatedAt = this.now();
-    return this.get(id);
+    return this.view(p);
   }
 
   /** Take these tracks out of every playlist (songs removed from the library). Returns entries removed. */

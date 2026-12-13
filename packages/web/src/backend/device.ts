@@ -139,6 +139,7 @@ export class DeviceBackend implements Backend {
   /** Tags each edited phone song's file had before its first edit, for "Reset to original". */
   private tagOriginals = new Map<string, SongTags>();
   private likesStore = new LikesStore();
+  private hiddenProviders = new Set<string>();
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
 
@@ -193,6 +194,8 @@ export class DeviceBackend implements Backend {
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
     this.playlistStore = new PlaylistStore((ids) => this.catalog.getMany(ids), pls);
+    this.catalog.setHiddenProviders(this.hiddenProviders);
+    this.playlistStore.setHiddenProviders(this.hiddenProviders);
     if (sub) await this.connectSubsonic(sub);
     this.status.local = this.deps.mediaLibrary
       ? { available: false, message: 'Not scanned yet' }
@@ -338,25 +341,47 @@ export class DeviceBackend implements Backend {
 
   private persistLikes() { return this.deps.kv.set(K.likes, this.likesStore.toJSON()); }
 
-  async likes() { await this.ready; return this.likesStore.toJSON(); }
+  /** Likes without songs of switched-off providers (they're kept, and come back when switched on). */
+  private likesView(): LikesState {
+    const st = this.likesStore.toJSON();
+    if (!this.hiddenProviders.size) return st;
+    return { ...st, tracks: st.tracks.filter((t) => !this.hiddenProviders.has(t.trackId.slice(0, t.trackId.indexOf(':')))) };
+  }
+
+  /**
+   * Streaming services switched off in Settings ("youtube", "spotify", "tidal"): their songs disappear from the
+   * library, search, Liked lists and playlists (playlists of only their songs too) until switched back on.
+   */
+  setHiddenProviders(ids: Iterable<string>) {
+    const next = new Set(ids);
+    if (next.size === this.hiddenProviders.size && [...next].every((i) => this.hiddenProviders.has(i))) return;
+    this.hiddenProviders = next;
+    void this.ready.then(() => {
+      this.catalog.setHiddenProviders(next);
+      this.playlistStore.setHiddenProviders(next);
+      this.emit();
+    });
+  }
+
+  async likes() { await this.ready; return this.likesView(); }
 
   async unlikeAlbums(keys: string[]) {
     await this.ready;
     if (this.likesStore.removeAlbums(keys)) { await this.persistLikes(); this.emit(); }
-    return this.likesStore.toJSON();
+    return this.likesView();
   }
 
   async restoreLikedAlbums(albums: LikedAlbum[]) {
     await this.ready;
     if (this.likesStore.restoreAlbums(albums)) { await this.persistLikes(); this.emit(); }
-    return this.likesStore.toJSON();
+    return this.likesView();
   }
 
   async restoreLikedTracks(tracks: LikedTrack[]) {
     await this.ready;
     // Songs removed from the library since stay unliked.
     if (this.likesStore.restoreTracks(tracks.filter((t) => !this.removed.has(t.trackId)))) { await this.persistLikes(); this.emit(); }
-    return this.likesStore.toJSON();
+    return this.likesView();
   }
 
   async setTracksLiked(trackIds: string[], liked: boolean) {
@@ -364,7 +389,7 @@ export class DeviceBackend implements Backend {
     const tracks = liked ? trackIds.map((id) => this.catalog.get(id)).filter((t): t is CatalogEntry => t !== null)
       : trackIds.map((id) => ({ id, title: '', artist: '', album: '' }));
     if (this.likesStore.setTracks(tracks, liked, this.isoNow())) { await this.persistLikes(); this.emit(); }
-    return this.likesStore.toJSON();
+    return this.likesView();
   }
 
   async setAlbumLiked(album: string, artist: string, liked: boolean) {
@@ -372,12 +397,12 @@ export class DeviceBackend implements Backend {
     this.likesStore.setAlbum(album, artist, liked, this.isoNow());
     await this.persistLikes();
     this.emit();
-    return this.likesStore.toJSON();
+    return this.likesView();
   }
 
   async likedSongs() {
     await this.ready;
-    const liked = this.likesStore.toJSON().tracks;
+    const liked = this.likesView().tracks;
     const found = this.catalog.getMany(liked.map((l) => l.trackId));
     return {
       entries: liked.map((l, position): PlaylistEntry => {
