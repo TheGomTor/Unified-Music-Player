@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import {
   CROSSFADE_MAX_S, EQ_BANDS, EQ_RANGE_DB, SPEEDS,
   allPresets, applyPreset, deletePreset, describeSpeed, savePreset, setBand,
-  type SoundSettings,
+  type SoundSettings, type Track,
 } from '@ump/core';
+import type { SoundSupport } from '../player/engine';
 import { setSound, useSound } from '../player/soundSettings';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 
@@ -79,7 +80,7 @@ function Equalizer({ s }: { s: SoundSettings }) {
   );
 }
 
-function SleepTimer() {
+function SleepTimer({ fade = true }: { fade?: boolean }) {
   const player = usePlayer();
   const { sleep } = usePlayerState();
   const [, tick] = useState(0);
@@ -103,53 +104,69 @@ function SleepTimer() {
         ))}
         <button className={`chip${sleep?.endOfTrack ? ' on' : ''}`} onClick={() => player.setSleepTimer({ endOfTrack: true })}>End of song</button>
       </div>
-      <p className="snd-hint">The music fades out over the last 10 seconds.</p>
+      <p className="snd-hint">{fade ? 'The music fades out over the last 10 seconds.' : 'The music stops when the timer ends.'}</p>
     </Section>
   );
 }
 
-/** Every sound and playback option; shown in the Now Playing sheet and in Settings. */
-export function SoundPanel({ showSleep = true }: { showSleep?: boolean }) {
+/**
+ * Every sound and playback option. In Settings (no `track`) everything is shown; in Now Playing only the
+ * options that can change the current song are (Spotify and YouTube play in their own players).
+ */
+export function SoundPanel({ showSleep = true, track }: { showSleep?: boolean; track?: Track | null }) {
   const s = useSound();
+  const player = usePlayer();
+  const can: SoundSupport = track ? player.engine.soundSupport(track) : { effects: true, levelling: true, crossfade: true, speed: true, fade: true };
   const xf = s.crossfade.seconds;
   return (
     <div className="sound">
-      <Equalizer s={s} />
+      {can.effects && <Equalizer s={s} />}
 
-      <Section title="Crossfade" aside={<span className="snd-num">{xf ? `${xf} s` : 'Off'}</span>}>
-        <input type="range" min={0} max={CROSSFADE_MAX_S} step={1} value={xf} aria-label="Crossfade seconds"
-          onChange={(e) => setSound((x) => ({ ...x, crossfade: { ...x.crossfade, seconds: Number(e.target.value) } }))} />
-        <Switch label="Keep albums gapless" hint="No crossfade between songs of the same album, so live albums and mixes stay seamless."
-          checked={s.crossfade.keepAlbumsGapless} onChange={(on) => setSound((x) => ({ ...x, crossfade: { ...x.crossfade, keepAlbumsGapless: on } }))} />
-      </Section>
+      {can.crossfade && (
+        <Section title="Crossfade" aside={<span className="snd-num">{xf ? `${xf} s` : 'Off'}</span>}>
+          <input type="range" min={0} max={CROSSFADE_MAX_S} step={1} value={xf} aria-label="Crossfade seconds"
+            onChange={(e) => setSound((x) => ({ ...x, crossfade: { ...x.crossfade, seconds: Number(e.target.value) } }))} />
+          <Switch label="Keep albums gapless" hint="No crossfade between songs of the same album, so live albums and mixes stay seamless."
+            checked={s.crossfade.keepAlbumsGapless} onChange={(on) => setSound((x) => ({ ...x, crossfade: { ...x.crossfade, keepAlbumsGapless: on } }))} />
+        </Section>
+      )}
 
-      <Section title="Playback speed" aside={<span className="snd-num">{describeSpeed(s.speed)}</span>}>
-        <div className="chips wrap">
-          {SPEEDS.map((v) => <button key={v} className={`chip${s.speed === v ? ' on' : ''}`} onClick={() => setSound((x) => ({ ...x, speed: v }))}>{describeSpeed(v)}</button>)}
-        </div>
-      </Section>
+      {can.speed && (
+        <Section title="Playback speed" aside={<span className="snd-num">{describeSpeed(s.speed)}</span>}>
+          <div className="chips wrap">
+            {SPEEDS.map((v) => <button key={v} className={`chip${s.speed === v ? ' on' : ''}`} onClick={() => setSound((x) => ({ ...x, speed: v }))}>{describeSpeed(v)}</button>)}
+          </div>
+        </Section>
+      )}
 
-      {showSleep && <SleepTimer />}
+      {showSleep && <SleepTimer fade={can.fade} />}
 
-      <Section title="Sound">
-        <Switch label="Volume levelling" hint="Evens out loud and quiet songs (uses ReplayGain tags where songs have them)." checked={s.levelling} onChange={(on) => setSound((x) => ({ ...x, levelling: on }))} />
-        <Switch label="Skip silence" hint="Jumps over long silence at the start and end of songs." checked={s.skipSilence} onChange={(on) => setSound((x) => ({ ...x, skipSilence: on }))} />
-        <Switch label="Mono audio" hint="Both ears get the whole song, e.g. with one earbud." checked={s.mono} onChange={(on) => setSound((x) => ({ ...x, mono: on }))} />
-        <div className="snd-slider">
-          <span className="snd-label">Balance</span>
-          <span className="snd-lr">L</span>
-          <input type="range" min={-1} max={1} step={0.05} value={s.balance} aria-label="Balance"
-            onChange={(e) => setSound((x) => ({ ...x, balance: Math.abs(Number(e.target.value)) < 0.04 ? 0 : Number(e.target.value) }))}
-            onDoubleClick={() => setSound((x) => ({ ...x, balance: 0 }))} />
-          <span className="snd-lr">R</span>
-        </div>
-      </Section>
+      {(can.effects || can.levelling) && (
+        <Section title="Sound">
+          {can.levelling && <Switch label="Volume levelling" hint="Evens out loud and quiet songs (uses ReplayGain tags where songs have them)." checked={s.levelling} onChange={(on) => setSound((x) => ({ ...x, levelling: on }))} />}
+          {can.effects && <>
+            <Switch label="Skip silence" hint="Jumps over long silence at the start and end of songs." checked={s.skipSilence} onChange={(on) => setSound((x) => ({ ...x, skipSilence: on }))} />
+            <Switch label="Mono audio" hint="Both ears get the whole song, e.g. with one earbud." checked={s.mono} onChange={(on) => setSound((x) => ({ ...x, mono: on }))} />
+            <div className="snd-slider">
+              <span className="snd-label">Balance</span>
+              <span className="snd-lr">L</span>
+              <input type="range" min={-1} max={1} step={0.05} value={s.balance} aria-label="Balance"
+                onChange={(e) => setSound((x) => ({ ...x, balance: Math.abs(Number(e.target.value)) < 0.04 ? 0 : Number(e.target.value) }))}
+                onDoubleClick={() => setSound((x) => ({ ...x, balance: 0 }))} />
+              <span className="snd-lr">R</span>
+            </div>
+          </>}
+        </Section>
+      )}
 
-      <p className="snd-hint snd-note">
-        Equalizer, levelling, mono, balance and skip silence work on your phone's songs and the demo songs (and on Subsonic songs in the
-        computer version; on the phone they come straight from your server, which doesn't allow it). They can't change Spotify or YouTube songs, which play in Spotify and YouTube's own players. Speed works for YouTube but not
-        Spotify; crossfade and the sleep timer work for every song. If music stops when the phone locks with the equalizer on, turn the equalizer off.
-      </p>
+      {!track && (
+        <p className="snd-hint snd-note">
+          These apply to your phone's songs and the demo songs. On the phone, Subsonic songs come straight from your server, so they
+          only get crossfade, speed, levelling (with ReplayGain tags) and the sleep timer. Spotify and YouTube songs play in their own
+          players: YouTube gets speed and the sleep timer, Spotify only the sleep timer. Now Playing shows just the options that work
+          for the song that's playing. If music stops when the phone locks with the equalizer on, turn the equalizer off.
+        </p>
+      )}
     </div>
   );
 }

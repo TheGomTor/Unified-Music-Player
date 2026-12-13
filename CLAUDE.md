@@ -139,6 +139,9 @@ packages/
   `elementFor` swaps in a plain element for those (Subsonic streamed directly on the phone). Crossfade plays the standby element
   under the ending one with equal-power curves and emits `ended` at the start so the queue moves on; external players (Spotify,
   YouTube) only get speed (YouTube) and the sleep timer's volume.
+  The Now Playing Sound sheet shows only what can change the current song (`engine.soundSupport(track)`: effects need a
+  same-origin own element, ReplayGain levelling only the element's volume, externals get speed if they have `setSpeed` and
+  the sleep fade unless `controlsVolume === false` (Spotify)); Settings › Sound shows everything with a note.
 - **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
