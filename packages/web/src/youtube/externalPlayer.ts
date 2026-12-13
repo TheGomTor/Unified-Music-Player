@@ -60,6 +60,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
 
   constructor(private isHidden: () => boolean) {}
 
+  readonly effectsTarget = 'youtube';
   handles(t: Track) { return isYouTubeTrack(t); }
 
   /** Called when a YouTube song wants to play but there's nowhere to show it (no Now Playing, no floating box). */

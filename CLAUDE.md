@@ -139,8 +139,16 @@ packages/
   EQ/levelling compressor/mono/balance/skip silence go through Web Audio (`WebAudioSound`), created only once a setting needs it
   (`needsProcessing`), and only for same-origin URLs: a routed element plays silence for cross-origin audio without CORS, so
   `elementFor` swaps in a plain element for those (Subsonic streamed directly on the phone). Crossfade plays the standby element
-  under the ending one with equal-power curves and emits `ended` at the start so the queue moves on; external players (Spotify,
-  YouTube) only get speed (YouTube) and the sleep timer's volume.
+  under the ending one with equal-power curves and emits `ended` at the start so the queue moves on. External players (Spotify,
+  YouTube) can't be routed through Web Audio (Spotify's DRM, YouTube's terms), so: **EQ** via the phone's own effects
+  (`AudioEffectsPlugin.java`: DynamicsProcessing 10 bands + preamp on Android 9+, else the built-in Equalizer with our bands
+  interpolated; Spotify's session from its `ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION` broadcast, remembered in prefs; YouTube on
+  session 0, which some phones refuse; `probe()` says which, `player/externalEffects.ts` `NativeExternalEffects` is the engine's
+  `externalEffects`, `ExternalPlayer.effectsTarget` names the target, and the engine sets the target on every load, null for our
+  own songs). **Crossfade** is one-sided at a change of source: `startOutro` moves our ending song to the standby element and
+  fades it out while the queue moves on to the external song (`nextExternal`, from `preload`), and after an external song that
+  ended by itself (`endedExternal`) our next song fades in (`startIntro`); a skip starts at full volume. Externals also get speed
+  (YouTube) and the sleep timer's volume. `SoundSupport.eq` shows the EQ only where it reaches the song.
   The Now Playing Sound sheet shows only what can change the current song (`engine.soundSupport(track)`: effects need a
   same-origin own element, ReplayGain levelling only the element's volume, externals get speed if they have `setSpeed` and
   the sleep fade unless `controlsVolume === false` (Spotify)); Settings › Sound shows everything with a note.

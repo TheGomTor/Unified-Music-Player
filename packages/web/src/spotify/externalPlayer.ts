@@ -15,6 +15,7 @@ const END_SLACK_MS = 1500;
  */
 export class SpotifyExternalPlayer implements ExternalPlayer {
   readonly controlsVolume = false;
+  readonly effectsTarget = 'spotify';
   private events: ExternalEvents | null = null;
   private uri: string | null = null;
   /** Spotify is playing (or was asked to play) our song. */

@@ -116,11 +116,12 @@ function SleepTimer({ fade = true }: { fade?: boolean }) {
 export function SoundPanel({ showSleep = true, track }: { showSleep?: boolean; track?: Track | null }) {
   const s = useSound();
   const player = usePlayer();
-  const can: SoundSupport = track ? player.engine.soundSupport(track) : { effects: true, levelling: true, crossfade: true, speed: true, fade: true };
+  const can: SoundSupport = track ? player.engine.soundSupport(track) : { effects: true, eq: true, levelling: true, crossfade: true, speed: true, fade: true };
   const xf = s.crossfade.seconds;
+  const ext = !!track && player.engine.isExternal(track);
   return (
     <div className="sound">
-      {can.effects && <Equalizer s={s} />}
+      {can.eq && <Equalizer s={s} />}
 
       {can.crossfade && (
         <Section title="Crossfade" aside={<span className="snd-num">{xf ? `${xf} s` : 'Off'}</span>}>
@@ -128,6 +129,8 @@ export function SoundPanel({ showSleep = true, track }: { showSleep?: boolean; t
             onChange={(e) => setSound((x) => ({ ...x, crossfade: { ...x.crossfade, seconds: Number(e.target.value) } }))} />
           <Switch label="Keep albums gapless" hint="No crossfade between songs of the same album, so live albums and mixes stay seamless."
             checked={s.crossfade.keepAlbumsGapless} onChange={(on) => setSound((x) => ({ ...x, crossfade: { ...x.crossfade, keepAlbumsGapless: on } }))} />
+          {ext && <p className="snd-hint">Your own songs fade out before this song and in after it; this song itself starts and ends at full volume.
+            {track!.id.startsWith('spotify:') && ' To crossfade between Spotify songs, turn on Crossfade in the Spotify app (Settings › Playback).'}</p>}
         </Section>
       )}
 
@@ -163,8 +166,10 @@ export function SoundPanel({ showSleep = true, track }: { showSleep?: boolean; t
         <p className="snd-hint snd-note">
           These apply to your phone's songs. On the phone, Subsonic songs come straight from your server, so they
           only get crossfade, speed, levelling (with ReplayGain tags) and the sleep timer. Spotify and YouTube songs play in their own
-          players: YouTube gets speed and the sleep timer, Spotify only the sleep timer. Now Playing shows just the options that work
-          for the song that's playing. If music stops when the phone locks with the equalizer on, turn the equalizer off.
+          players: the equalizer reaches them through the phone's own sound effects where the phone allows it (for Spotify, start a
+          song in Spotify once if it has no effect), and your own songs fade out before them and in after them. YouTube also gets speed
+          and the sleep timer, Spotify the sleep timer. Now Playing shows just the options that work for the song that's playing. If
+          music stops when the phone locks with the equalizer on, turn the equalizer off.
         </p>
       )}
     </div>

@@ -229,16 +229,110 @@ describe('which sound options apply to a song', () => {
   });
 
   it('gives own same-origin songs everything, and remote ones all but the Web Audio effects', () => {
-    expect(engine.soundSupport(tr('a', 'X'))).toEqual({ effects: true, levelling: true, crossfade: true, speed: true, fade: true });
-    expect(engine.soundSupport(tr('remote', 'X'))).toEqual({ effects: false, levelling: false, crossfade: true, speed: true, fade: true });
+    expect(engine.soundSupport(tr('a', 'X'))).toEqual({ effects: true, eq: true, levelling: true, crossfade: true, speed: true, fade: true });
+    expect(engine.soundSupport(tr('remote', 'X'))).toEqual({ effects: false, eq: false, levelling: false, crossfade: true, speed: true, fade: true });
     // ReplayGain levelling only needs the element's volume.
     expect(engine.soundSupport(tr('remote', 'X', { replayGainDb: -3 })).levelling).toBe(true);
   });
 
-  it('gives YouTube speed and the sleep fade, and Spotify only the sleep timer', () => {
-    engine.addExternalPlayer(external('youtube:', { setSpeed() {} }));
-    engine.addExternalPlayer({ ...external('spotify:'), controlsVolume: false });
-    expect(engine.soundSupport(tr('x', 'X', { id: 'youtube:v1' }))).toEqual({ effects: false, levelling: false, crossfade: false, speed: true, fade: true });
-    expect(engine.soundSupport(tr('x', 'X', { id: 'spotify:t1' }))).toEqual({ effects: false, levelling: false, crossfade: false, speed: false, fade: false });
+  it('gives YouTube speed and the sleep fade, and Spotify only the sleep timer (no phone equalizer)', () => {
+    engine.addExternalPlayer(external('youtube:', { setSpeed() {}, effectsTarget: 'youtube' }));
+    engine.addExternalPlayer({ ...external('spotify:'), controlsVolume: false, effectsTarget: 'spotify' });
+    expect(engine.soundSupport(tr('x', 'X', { id: 'youtube:v1' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: true, speed: true, fade: true });
+    expect(engine.soundSupport(tr('x', 'X', { id: 'spotify:t1' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: true, speed: false, fade: false });
+  });
+});
+
+describe('Spotify and YouTube: phone equalizer and one-sided crossfade', () => {
+  class FakeExternal {
+    readonly controlsVolume = false;
+    readonly effectsTarget = 'spotify';
+    loads: string[] = [];
+    events: import('../src/player/engine').ExternalEvents | null = null;
+    handles(t: Track) { return t.id.startsWith('spotify:'); }
+    load(t: Track, _o: unknown, ev: import('../src/player/engine').ExternalEvents) { this.loads.push(t.id); this.events = ev; ev.state({ status: 'playing' }); }
+    play() {} pause() {} seek() {} stop() {} setVolume() {}
+  }
+  class FakeEffects {
+    targets: (string | null)[] = [];
+    eqs: SoundSettings['eq'][] = [];
+    allowed = new Set(['spotify']);
+    setTarget(t: string | null) { this.targets.push(t); }
+    setEq(s: SoundSettings) { this.eqs.push(s.eq); }
+    supports(t: string) { return this.allowed.has(t); }
+  }
+  let ext: FakeExternal;
+  let fx: FakeEffects;
+  const sp = (id: string, album: string) => tr(id, album, { id: `spotify:${id}`, providerId: 'spotify', kind: 'streaming' });
+
+  beforeEach(() => {
+    ext = new FakeExternal();
+    fx = new FakeEffects();
+    engine = new PlaybackEngine(() => new FakeAudio(), (t) => `/s/${t.id}`, {
+      processor: () => proc,
+      externalEffects: fx,
+      sameOrigin: (u) => u.startsWith('/'),
+      now: () => now,
+      setInterval: (fn) => { timers.push(fn); return timers.length - 1; },
+      clearInterval: (id) => { timers[id as number] = () => {}; },
+    });
+    engine.addExternalPlayer(ext);
+    player = new PlayerController(engine, null, 1);
+  });
+
+  it('points the phone equalizer at Spotify while a Spotify song plays, and shows the EQ only where it reaches', async () => {
+    sound({ eq: { enabled: true, preampDb: 0, gains: [3, 0, 0, 0, 0, 0, 0, 0, 0, 0], presetId: null } });
+    expect(fx.eqs.at(-1)!.gains[0]).toBe(3);
+    player.playTracks([sp('s1', 'Y'), tr('b', 'X')]);
+    await flush();
+    expect(fx.targets.at(-1)).toBe('spotify');
+    expect(engine.soundSupport(sp('s1', 'Y')).eq).toBe(true);
+    fx.allowed.clear();
+    expect(engine.soundSupport(sp('s1', 'Y')).eq).toBe(false);
+    player.next();
+    await flush();
+    expect(fx.targets.at(-1)).toBeNull(); // our own songs use the app's own EQ
+  });
+
+  it('fades our song out while the next Spotify song starts', async () => {
+    sound({ crossfade: { seconds: 6, keepAlbumsGapless: true } });
+    player.playTracks([tr('a', 'X'), sp('s1', 'Y')]);
+    await flush();
+    const first = playing()[0];
+    first.tick(90);
+    expect(ext.loads).toEqual([]);
+    first.tick(94.5);
+    expect(ext.loads).toEqual(['spotify:s1']); // Spotify starts now
+    expect(player.getSnapshot().current!.id).toBe('spotify:s1');
+    expect(first.paused).toBe(false);
+    step(3000);
+    expect(first.volume).toBeCloseTo(Math.SQRT1_2, 2);
+    step(3100);
+    expect(first.paused).toBe(true);
+    expect(playing()).toHaveLength(0);
+  });
+
+  it('fades our song in after a Spotify song ends', async () => {
+    sound({ crossfade: { seconds: 6, keepAlbumsGapless: true } });
+    player.playTracks([sp('s1', 'Y'), tr('b', 'X')]);
+    await flush();
+    ext.events!.ended();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:b');
+    const el = playing()[0];
+    expect(el.volume).toBe(0);
+    step(3000);
+    expect(el.volume).toBeCloseTo(Math.SQRT1_2, 2);
+    step(3100);
+    expect(el.volume).toBe(1);
+  });
+
+  it('starts at full volume when the Spotify song was skipped, not ended', async () => {
+    sound({ crossfade: { seconds: 6, keepAlbumsGapless: true } });
+    player.playTracks([sp('s1', 'Y'), tr('b', 'X')]);
+    await flush();
+    player.next();
+    await flush();
+    expect(playing()[0].volume).toBe(1);
   });
 });
