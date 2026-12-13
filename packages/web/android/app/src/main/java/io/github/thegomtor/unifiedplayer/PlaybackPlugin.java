@@ -148,6 +148,28 @@ public class PlaybackPlugin extends Plugin {
         });
     }
 
+    /**
+     * Show the app on top of the lock screen (no unlock needed) while a YouTube song is current, so the
+     * video can keep playing there and is right there when the phone wakes.
+     */
+    @PluginMethod
+    public void setShowWhenLocked(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        if (getActivity() == null) { call.resolve(); return; }
+        getActivity().runOnUiThread(() -> {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
+                getActivity().setShowWhenLocked(on);
+            } else {
+                Window w = getActivity().getWindow();
+                if (w != null) {
+                    if (on) w.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+                    else w.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+                }
+            }
+            call.resolve();
+        });
+    }
+
     private interface WindowChange { void apply(Window w); }
 
     private void onWindow(PluginCall call, WindowChange change) {

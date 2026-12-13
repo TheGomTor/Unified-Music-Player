@@ -21,6 +21,30 @@ export function setKeepScreenOnEnabled(on: boolean): void {
 function subscribeSetting(cb: () => void) { window.addEventListener(CHANGE, cb); return () => window.removeEventListener(CHANGE, cb); }
 export function useKeepScreenOnSetting(): boolean { return useSyncExternalStore(subscribeSetting, keepScreenOnEnabled); }
 
+/** Show the player over the lock screen while a YouTube song is current (Android). */
+export const LOCK_SCREEN_KEY = 'ump.ytLockScreen.v1';
+export function lockScreenEnabled(): boolean { return localStorage.getItem(LOCK_SCREEN_KEY) !== '0'; }
+export function setLockScreenEnabled(on: boolean): void {
+  localStorage.setItem(LOCK_SCREEN_KEY, on ? '1' : '0');
+  window.dispatchEvent(new Event(CHANGE));
+}
+export function useLockScreenSetting(): boolean { return useSyncExternalStore(subscribeSetting, lockScreenEnabled); }
+
+/**
+ * While a YouTube song is current, the app shows on top of the lock screen: if the phone locks with the screen
+ * on, the video keeps playing there, and after the power button it's right there on wake (the song continues).
+ */
+export function ShowOverLockScreen({ controller: c }: { controller: PlayerController }) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
+  const on = useLockScreenSetting() && s.current !== null && isYouTubeTrack(s.current);
+  useEffect(() => {
+    if (!nativePlayback || !on) return;
+    nativePlayback.setShowWhenLocked({ on: true }).catch(() => {});
+    return () => { nativePlayback!.setShowWhenLocked({ on: false }).catch(() => {}); };
+  }, [on]);
+  return null;
+}
+
 type WakeLockSentinelLike = { release(): Promise<void> };
 
 /** Hold the screen on (native flag, or the Screen Wake Lock API in a browser). */

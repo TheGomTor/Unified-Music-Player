@@ -53,6 +53,8 @@ interface PlaybackNative {
   openYouTube(o: { url: string }): Promise<{ opened: boolean }>;
   setKeepScreenOn(o: { on: boolean }): Promise<void>;
   setDimmed(o: { on: boolean }): Promise<void>;
+  /** Show the app on top of the lock screen (no unlock needed). */
+  setShowWhenLocked(o: { on: boolean }): Promise<void>;
   /** auto: shrink to a floating window when minimised; playing: which button the window shows. */
   setPip(o: { auto: boolean; playing: boolean }): Promise<void>;
   addListener(event: 'pipAction', cb: (d: { action: 'previous' | 'play' | 'pause' | 'next' }) => void): Promise<PluginListenerHandle>;

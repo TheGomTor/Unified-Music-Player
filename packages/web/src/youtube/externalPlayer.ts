@@ -2,21 +2,36 @@ import { isYouTubeTrack, type Track } from '@ump/core';
 import type { ExternalEvents, ExternalPlayer } from '../player/engine';
 import { loadYouTubeApi, playerErrorMessage, YTState, type YTPlayer } from './iframeApi';
 
-/** Whether the app is in the background (page hidden, or Android said the activity stopped). */
-export function createVisibility(onChange: (hidden: boolean) => void): { hidden: () => boolean; dispose: () => void } {
+/**
+ * Whether the app is in the background (page hidden, or Android said the activity stopped), and whether that's
+ * because the screen went off (`umpscreenoff`, sent just before `umphidden`) rather than the user leaving the app.
+ * Going hidden is reported a moment late, so the screen-off event can arrive first whatever order they come in.
+ */
+export function createVisibility(onChange: (hidden: boolean, screenOff: boolean) => void, settleMs = 250): { hidden: () => boolean; dispose: () => void } {
   let nativeHidden = false;
+  let screenOff = false;
   const hidden = () => document.visibilityState === 'hidden' || nativeHidden;
   let last = hidden();
-  const check = () => { const h = hidden(); if (h !== last) { last = h; onChange(h); } };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const report = () => { const h = hidden(); if (h !== last) { last = h; onChange(h, h && screenOff); } };
+  const check = () => {
+    clearTimeout(timer);
+    if (hidden() && !last) timer = setTimeout(report, settleMs); else report();
+  };
+  const onScreenOff = () => { screenOff = true; };
   const onHidden = () => { nativeHidden = true; check(); };
-  const onVisible = () => { nativeHidden = false; check(); };
-  document.addEventListener('visibilitychange', check);
+  const onVisible = () => { nativeHidden = false; screenOff = false; check(); };
+  const onPageVisibility = () => { if (document.visibilityState === 'visible') screenOff = false; check(); };
+  document.addEventListener('visibilitychange', onPageVisibility);
+  document.addEventListener('umpscreenoff', onScreenOff);
   document.addEventListener('umphidden', onHidden);
   document.addEventListener('umpvisible', onVisible);
   return {
     hidden,
     dispose: () => {
-      document.removeEventListener('visibilitychange', check);
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onPageVisibility);
+      document.removeEventListener('umpscreenoff', onScreenOff);
       document.removeEventListener('umphidden', onHidden);
       document.removeEventListener('umpvisible', onVisible);
     },

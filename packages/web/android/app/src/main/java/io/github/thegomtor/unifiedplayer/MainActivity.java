@@ -2,6 +2,7 @@ package io.github.thegomtor.unifiedplayer;
 
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.os.PowerManager;
 import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 
@@ -30,7 +31,13 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onStop() {
-        if (getBridge() != null) getBridge().triggerDocumentJSEvent("umphidden");
+        if (getBridge() != null) {
+            // Screen turned off (power button), as opposed to leaving the app: the page pauses a YouTube song
+            // and continues it on wake instead of skipping it.
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) getBridge().triggerDocumentJSEvent("umpscreenoff");
+            getBridge().triggerDocumentJSEvent("umphidden");
+        }
         super.onStop();
     }
 
