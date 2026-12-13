@@ -205,8 +205,7 @@ export class TidalService implements TidalSource {
     this.emit();
     try {
       await this.token();
-      if (!this.userId) throw new TidalError('Sign in to TIDAL again', 401);
-      const liked = await this.client.likedSongs(this.userId, (n) => { this.sync.progress = `Favourites ${n}`; this.emit(); });
+      const liked = await this.client.likedSongs((n) => { this.sync.progress = `Favourites ${n}`; this.emit(); });
       this.remember(liked);
       await w.saveSongs(liked);
       const st: SyncState = { ...this.syncState };

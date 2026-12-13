@@ -213,11 +213,11 @@ export class TidalClient {
       .filter((s): s is TidalSong => s !== null);
   }
 
-  /** The user's favourite tracks ("My Collection"). */
-  async likedSongs(userId: string, onProgress?: (n: number) => void): Promise<TidalSong[]> {
+  /** The signed-in user's favourite tracks ("My Collection"). The API names the user's collection `me`, not by user id. */
+  async likedSongs(onProgress?: (n: number) => void): Promise<TidalSong[]> {
     const ids: string[] = [];
     for (let cursor: string | null = null, first = true; first || cursor; first = false) {
-      const doc = await this.get(`/userCollectionTracks/${encodeURIComponent(userId)}/relationships/items`, { 'page[cursor]': cursor ?? undefined, sort: '-addedAt' });
+      const doc = await this.get('/userCollectionTracks/me/relationships/items', { 'page[cursor]': cursor ?? undefined, sort: '-addedAt' });
       const page = (doc.data as Ref[]).filter((r) => r.type === 'tracks');
       ids.push(...page.map((r) => r.id));
       onProgress?.(ids.length);

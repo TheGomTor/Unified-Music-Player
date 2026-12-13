@@ -101,8 +101,8 @@ describe('TIDAL client', () => {
 
   it('reads the user\'s favourite tracks', async () => {
     const calls: string[] = [];
-    const c = client({ '/userCollectionTracks/u1/relationships/items': () => ({ data: [{ id: '2', type: 'tracks' }], links: { self: '/x' } }), ...catalog }, calls);
-    expect((await c.likedSongs('u1')).map((s) => s.track.id)).toEqual(['tidal:2']);
+    const c = client({ '/userCollectionTracks/me/relationships/items': () => ({ data: [{ id: '2', type: 'tracks' }], links: { self: '/x' } }), ...catalog }, calls);
+    expect((await c.likedSongs()).map((s) => s.track.id)).toEqual(['tidal:2']);
     expect(decodeURIComponent(calls[0])).toContain('sort=-addedAt');
   });
 

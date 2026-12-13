@@ -113,7 +113,7 @@ describe('TidalService: sign-in, search and favourites import', () => {
   const albumsDoc = { data: [{ id: 'al', type: 'albums', attributes: { title: 'Album' }, relationships: { artists: { data: [{ id: 'a', type: 'artists' }] }, coverArt: { data: [{ id: 'c', type: 'artworks' }] } } }],
     included: [{ id: 'a', type: 'artists', attributes: { name: 'Band' } }, { id: 'c', type: 'artworks', attributes: { files: [{ href: 'https://resources.tidal.com/c.jpg', meta: { width: 320 } }] } }] };
   const api = (u: URL) => {
-    if (u.pathname.endsWith('/userCollectionTracks/u1/relationships/items')) return { data: [{ id: '2', type: 'tracks' }, { id: '1', type: 'tracks' }], links: { self: '/' } };
+    if (u.pathname.endsWith('/userCollectionTracks/me/relationships/items')) return { data: [{ id: '2', type: 'tracks' }, { id: '1', type: 'tracks' }], links: { self: '/' } };
     if (u.pathname.endsWith('/relationships/tracks')) return { data: [{ id: '1', type: 'tracks' }], links: { self: '/' } };
     if (u.pathname.endsWith('/tracks')) return tracksDoc(u.searchParams.get('filter[id]')!.split(','));
     if (u.pathname.endsWith('/albums')) return albumsDoc;
