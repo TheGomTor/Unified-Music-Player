@@ -300,7 +300,12 @@ describe('liked songs and albums', () => {
     expect((await call('GET', '/api/likes')).body.tracks.map((t: any) => t.trackId)).toEqual([local.id]);
     await call('POST', '/api/library/restore', { all: true });
 
+    const saved = (await call('GET', '/api/likes')).body.tracks;
     expect((await call('PUT', '/api/likes/tracks', { trackIds: [local.id], liked: false })).body.tracks).toEqual([]);
+
+    // Undo puts the like back exactly as it was.
+    expect((await call('PUT', '/api/likes/tracks/restore', { tracks: saved })).body.tracks).toEqual(saved);
+    expect((await call('PUT', '/api/likes/tracks/restore', { tracks: 'x' })).status).toBe(400);
   });
 
   it('gives playlists generated cover art from their most common genre', async () => {

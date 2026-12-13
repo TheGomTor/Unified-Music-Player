@@ -1,4 +1,4 @@
-import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState } from '@ump/core';
+import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack } from '@ump/core';
 import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -48,6 +48,7 @@ export class HttpBackend implements Backend {
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
   likes() { return req<LikesState>('GET', `${this.base}/api/likes`); }
   setTracksLiked(trackIds: string[], liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/tracks`, { trackIds, liked }); }
+  restoreLikedTracks(tracks: LikedTrack[]) { return req<LikesState>('PUT', `${this.base}/api/likes/tracks/restore`, { tracks }); }
   setAlbumLiked(album: string, artist: string, liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/albums`, { album, artist, liked }); }
   likedSongs() { return req<{ entries: PlaylistEntry[] }>('GET', `${this.base}/api/likes/songs`); }
   removedTracks() { return req<{ tracks: RemovedTrack[] }>('GET', `${this.base}/api/library/removed`); }

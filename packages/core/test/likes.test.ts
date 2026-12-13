@@ -16,6 +16,19 @@ describe('LikesStore', () => {
     expect(s.toJSON().tracks).toEqual([]);
   });
 
+  it('restores unliked songs exactly, ignoring bad entries and ones still liked', () => {
+    const s = new LikesStore();
+    s.setTracks([t('a:1')], true, '2026-01-01');
+    s.setTracks([t('b:2')], true, '2026-01-03');
+    const before = s.toJSON().tracks;
+    s.setTracks([t('a:1'), t('b:2')], false);
+    s.setTracks([t('c:3')], true, '2026-01-02');
+    expect(s.restoreTracks([...before, { trackId: 'nocolon', title: '', artist: '', album: '', likedAt: '2026-01-01' }, { ...before[0], likedAt: 'never' } as never])).toBe(2);
+    expect(s.toJSON().tracks.map((x) => x.trackId)).toEqual(['b:2', 'c:3', 'a:1']);
+    expect(s.toJSON().tracks[2]).toEqual(before[1]);
+    expect(s.restoreTracks(before)).toBe(0);
+  });
+
   it('keys albums case- and accent-insensitively and round-trips through JSON', () => {
     const s = new LikesStore();
     s.setAlbum('Café', 'Björk', true, '2026-01-01');

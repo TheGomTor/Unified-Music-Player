@@ -105,7 +105,7 @@ function useKeyboardShortcuts(openPlayer: () => void) {
 
 function Shell() {
   const route = useRoute();
-  const { toasts, serverError } = useAppData();
+  const { toasts, dismissToast, serverError } = useAppData();
   const player = usePlayer();
   const { current, notice } = usePlayerState();
   const [npOpen, setNpOpen] = useState(false);
@@ -126,7 +126,12 @@ function Shell() {
       </main>
       <div className="bottom-dock">
         {notice && <div className="player-notice" role="status" onClick={() => player.dismissNotice()}>{notice}</div>}
-        <div className="toasts" aria-live="polite">{toasts.map((t) => <div key={t.id} className="toast">{t.msg}</div>)}</div>
+        <div className="toasts" aria-live="polite">{toasts.map((t) => (
+          <div key={t.id} className={`toast${t.action ? ' has-action' : ''}`}>
+            <span>{t.msg}</span>
+            {t.action && <button className="toast-action" onClick={() => { dismissToast(t.id); t.action!.run(); }}>{t.action.label}</button>}
+          </div>
+        ))}</div>
         <div className="phone-only"><MiniPlayer onOpen={() => setNpOpen(true)} /></div>
         <div className="desktop-only"><PlayerBar onOpen={() => setNpOpen(true)} /></div>
         <TabBar route={route} />

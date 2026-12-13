@@ -27,19 +27,22 @@ export interface TrackListProps {
   empty?: ReactNode;
   /** A tappable heart on every row (otherwise liked songs just show a small heart). */
   showLike?: boolean;
+  /** Selection mode: tapping a row ticks it (by key) instead of playing; swipes and the menu are off. */
+  selected?: ReadonlySet<string>;
+  onToggleSelect?: (key: string) => void;
 }
 
 /** Song list: tap plays, ⋯ / long-press / right-click opens the menu, swipe right queues, swipe left plays next. */
-export function TrackList({ items, onPlay, variant = 'default', activeKey, menuExtra, empty, showLike }: TrackListProps) {
+export function TrackList({ items, onPlay, variant = 'default', activeKey, menuExtra, empty, showLike, selected, onToggleSelect }: TrackListProps) {
   if (items.length === 0) return <div className="empty">{empty ?? 'Nothing here yet.'}</div>;
   return (
     <div className="track-list" role="list">
-      {items.map((it, i) => <TrackRow key={it.key} item={it} index={i} onPlay={onPlay} variant={variant} activeKey={activeKey} menuExtra={menuExtra} showLike={showLike} />)}
+      {items.map((it, i) => <TrackRow key={it.key} item={it} index={i} onPlay={onPlay} variant={variant} activeKey={activeKey} menuExtra={menuExtra} showLike={showLike} selected={selected} onToggleSelect={onToggleSelect} />)}
     </div>
   );
 }
 
-function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra, showLike }: { item: TrackRowItem; index: number } & Pick<TrackListProps, 'onPlay' | 'variant' | 'activeKey' | 'menuExtra' | 'showLike'>) {
+function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra, showLike, selected, onToggleSelect }: { item: TrackRowItem; index: number } & Pick<TrackListProps, 'onPlay' | 'variant' | 'activeKey' | 'menuExtra' | 'showLike' | 'selected' | 'onToggleSelect'>) {
   const t = item.track;
   const { current, engine } = usePlayerState();
   const player = usePlayer();
@@ -49,26 +52,31 @@ function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra, showLike
   const active = activeKey != null ? activeKey === item.key : t != null && current?.id === t.id;
   const playing = active && (engine.status === 'playing' || engine.status === 'loading');
   const menu = () => t && openMenu({ tracks: [t], extra: menuExtra?.(item, index) });
+  const selecting = selected != null;
+  const ticked = selecting && selected.has(item.key);
   const g = useRowGestures({
-    onLongPress: t ? menu : undefined,
-    onSwipeRight: t ? () => { player.enqueue([t]); toast(`Added "${t.title}" to the queue`); } : undefined,
-    onSwipeLeft: t ? () => { player.playNext([t]); toast(`"${t.title}" will play next`); } : undefined,
+    onLongPress: t && !selecting ? menu : undefined,
+    onSwipeRight: t && !selecting ? () => { player.enqueue([t]); toast(`Added "${t.title}" to the queue`); } : undefined,
+    onSwipeLeft: t && !selecting ? () => { player.playNext([t]); toast(`"${t.title}" will play next`); } : undefined,
     onSwipeMove: setDx,
   });
 
   return (
-    <div className={`trow-wrap${dx > 0 ? ' reveal-right' : dx < 0 ? ' reveal-left' : ''}${Math.abs(dx) >= SWIPE_THRESHOLD ? ' armed' : ''}`} role="listitem">
+    <div className={`trow-wrap${selecting ? ' selecting' : ''}${dx > 0 ? ' reveal-right' : dx < 0 ? ' reveal-left' : ''}${Math.abs(dx) >= SWIPE_THRESHOLD ? ' armed' : ''}`} role="listitem">
       <div className="trow-reveal left"><Icon name="queue" /> Add to queue</div>
       <div className="trow-reveal right">Play next <Icon name="playNext" /></div>
       <div
-        className={`trow${active ? ' active' : ''}${!t ? ' unavailable' : ''}`}
+        className={`trow${active ? ' active' : ''}${!t ? ' unavailable' : ''}${ticked ? ' ticked' : ''}`}
         style={dx ? { transform: `translateX(${dx}px)`, transition: 'none' } : undefined}
-        onClick={() => { if (!g.consumedClick() && t) onPlay(index); }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && t) onPlay(index); }}
+        onClick={() => { if (g.consumedClick()) return; if (selecting) onToggleSelect?.(item.key); else if (t) onPlay(index); }}
+        onKeyDown={(e) => { if (e.key !== 'Enter' && e.key !== ' ') return; if (selecting) { e.preventDefault(); onToggleSelect?.(item.key); } else if (e.key === 'Enter' && t) onPlay(index); }}
         tabIndex={0}
-        aria-label={t ? `${t.title} by ${t.artist}` : 'Unavailable song'}
+        role={selecting ? 'checkbox' : undefined}
+        aria-checked={selecting ? ticked : undefined}
+        aria-label={t ? `${t.title} by ${t.artist}` : `${item.placeholder?.title ?? 'Unavailable song'} (unavailable)`}
         {...g.handlers}
       >
+        {selecting && <span className={`trow-check${ticked ? ' on' : ''}`} aria-hidden="true">{ticked && <Icon name="check" size={16} strokeWidth={3} />}</span>}
         {variant === 'album' ? (
           <span className="trow-num">{playing ? <Eq /> : t?.trackNo ?? index + 1}</span>
         ) : (
@@ -83,10 +91,10 @@ function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra, showLike
         </span>
         {t && showLike ? <LikeButton track={t} size={20} /> : t && liked(t.id) && <Icon name="heartFill" size={15} className="trow-heart" />}
         <span className="trow-dur">{formatDuration(t?.durationSec)}</span>
-        <button className="icon-btn trow-more" aria-label="More actions" disabled={!t}
+        {!selecting && <button className="icon-btn trow-more" aria-label="More actions" disabled={!t}
           onClick={(e) => { e.stopPropagation(); menu(); }} onPointerDown={(e) => e.stopPropagation()}>
           <Icon name="more" />
-        </button>
+        </button>}
       </div>
     </div>
   );

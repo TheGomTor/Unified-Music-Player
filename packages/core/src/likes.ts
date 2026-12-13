@@ -30,6 +30,15 @@ export class LikesStore {
     return n;
   }
 
+  /** Undo an unlike: put liked songs back exactly as they were (snapshot and like time kept). */
+  restoreTracks(entries: LikedTrack[]): number {
+    let n = 0;
+    for (const e of cleanLikedTracks(entries)) {
+      if (!this.tracks.has(e.trackId)) { this.tracks.set(e.trackId, e); n++; }
+    }
+    return n;
+  }
+
   setAlbum(album: string, artist: string, liked: boolean, now = new Date().toISOString()): LikedAlbum | null {
     const key = albumKey(artist, album);
     if (!liked) { this.albums.delete(key); return null; }
@@ -52,4 +61,22 @@ export class LikesStore {
     const newest = <T extends { likedAt: string }>(a: T, b: T) => b.likedAt.localeCompare(a.likedAt);
     return { tracks: [...this.tracks.values()].sort(newest), albums: [...this.albums.values()].sort(newest) };
   }
+}
+
+/** Liked-song entries from untrusted input (API body, storage): well-formed ones only, one per id. */
+export function cleanLikedTracks(raw: unknown): LikedTrack[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown, max = 500) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const seen = new Set<string>();
+  const out: LikedTrack[] = [];
+  for (const r of raw.slice(0, 100000)) {
+    if (!r || typeof r !== 'object') continue;
+    const o = r as Record<string, unknown>;
+    const trackId = str(o.trackId, 300);
+    const likedAt = str(o.likedAt, 40);
+    if (!trackId.includes(':') || seen.has(trackId) || Number.isNaN(Date.parse(likedAt))) continue;
+    seen.add(trackId);
+    out.push({ trackId, title: str(o.title), artist: str(o.artist), album: str(o.album), likedAt });
+  }
+  return out;
 }
