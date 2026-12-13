@@ -63,6 +63,24 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--faint); transition: color .15s; }
 .tabbar a.on { color: var(--text); }
 .tabbar a:active { transform: scale(.94); }
+.tabbar > button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--faint); background: none; border: 0; padding: 0; font-family: inherit; transition: color .15s; }
+.tabbar > button.on { color: var(--text); }
+.tabbar > button:active { transform: scale(.94); }
+button.side-link { width: 100%; background: none; border: 0; font: inherit; font-weight: 650; text-align: left; cursor: pointer; }
+/* Streaming lights: green = on and set up, yellow = on but not set up, red = off. */
+.light { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; vertical-align: middle; }
+.light.ready { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.light.setup { background: #facc15; box-shadow: 0 0 6px #facc15; }
+.light.off { background: var(--danger); }
+.stream-icon { position: relative; display: inline-flex; }
+.stream-icon .light { position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border: 2px solid var(--bg); box-sizing: content-box; }
+.sheet-title { margin: 4px 6px 10px; font-size: 18px; }
+.stream-list { display: flex; flex-direction: column; gap: 4px; }
+.stream-row { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 10px; border-radius: 12px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.stream-row:active, .stream-row:hover { background: var(--surface); }
+.stream-row .grow { display: flex; flex-direction: column; gap: 2px; }
+.stream-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 8px 4px; }
+.stream-legend .light { width: 8px; height: 8px; margin-right: 4px; box-shadow: none; }
 
 /* ---------- page header ---------- */
 .page-head-wrap { display: flex; flex-direction: column; gap: 6px; }

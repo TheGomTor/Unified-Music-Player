@@ -262,10 +262,13 @@ packages/
   or a recent search) and kept in module memory. "See all" and album cards open the Spotify/YouTube tab on those
   results via `showSpotify` / `showTidal` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 - **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
-  `YouTubeSource.subscribe`; Spotify, TIDAL = signed in): the YouTube/Spotify/TIDAL menu tabs (`useTabs` in App.tsx) and their Search
-  sections appear only once set up, without a restart. Their pages still open from a link (e.g. Settings). Once set up,
+  `YouTubeSource.subscribe`; Spotify, TIDAL = signed in): their Search sections appear only once set up, without a restart.
+  The menu has one **Streaming** button instead of a tab per service (`components/StreamingMenu.tsx`, `StreamingButton` in
+  App.tsx; hidden on the computer, which has no services). It opens a sheet listing the services with a light each
+  (`lightOf`: red = switched off, yellow = on but not set up, green = on and set up); the button's dot is the best of them
+  (`overallLight`). Green opens the service's page; red/yellow open Settings scrolled to its card (`#service-<id>`). Once set up,
   each Settings card has an on/off switch (`backend/streamingSwitch.ts`, localStorage `ump.streamingOn.v1`, on by default):
-  off hides the tab and Search section and skips Spotify's / TIDAL's automatic library import; the key/sign-in and saved songs stay.
+  off hides the Search section (its light turns red) and skips Spotify's / TIDAL's automatic library import; the key/sign-in and saved songs stay.
   Off also **hides all of that service's songs** (provider id = service name) until it's switched back on, nothing deleted:
   `DeviceBackend.setHiddenProviders` (fed by `streamingOff()` in `backend/index.ts`) → `CatalogStore.setHiddenProviders`
   (library, search, albums/artists, liked albums), `likesView()` (Liked songs) and `PlaylistStore.setHiddenProviders`:
