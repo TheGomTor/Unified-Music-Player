@@ -64,7 +64,7 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
           mkdir -p "$RUNNER_TEMP/apk"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/unified-player-1.0.${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apk/Tunebridge-$UMP_VERSION_NAME.apk"
 
       - name: Signing certificate fingerprint
         run: |
@@ -73,7 +73,7 @@ jobs:
 
       - uses: actions/upload-artifact@v6
         with:
-          name: unified-player-apk
+          name: Tunebridge-apk
           path: ${{ runner.temp }}/apk/*.apk
           if-no-files-found: error
           retention-days: 30
