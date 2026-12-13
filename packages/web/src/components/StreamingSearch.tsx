@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { youtubeToTrack, type SpotifyAlbum, type Track, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
 import { usePlayer } from '../player/PlayerContext';
-import { showSpotify, useSpotifyStatus } from '../spotify/SpotifyView';
+import { showSpotify } from '../spotify/SpotifyView';
+import { useStreamingSetup } from './useStreaming';
 import { showYouTube } from '../youtube/YouTubeView';
 import { href } from '../ui/router';
 import { Shelf } from './Cards';
@@ -25,15 +26,14 @@ const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHi
 export function StreamingSearch({ query }: { query: string }) {
   const sp = backend.spotify;
   const yt = backend.youtube;
-  const spStatus = useSpotifyStatus();
-  const [ytKey, setYtKey] = useState<boolean | null>(null);
+  const on = useStreamingSetup();
   const [spotify, setSpotify] = useState(memory.spotify);
   const [youtube, setYoutube] = useState(memory.youtube);
   const [busy, setBusy] = useState({ spotify: false, youtube: false });
-  useEffect(() => { void yt?.hasKey().then(setYtKey); }, [yt]);
   useEffect(() => { memory.spotify = spotify; memory.youtube = youtube; }, [spotify, youtube]);
 
-  const spReady = Boolean(spStatus?.signedIn);
+  const spReady = on.spotify;
+  const ytKey = on.youtube;
   useEffect(() => {
     if (!query || !sp || !spReady || spotify?.query === query) return;
     let live = true;
@@ -56,14 +56,14 @@ export function StreamingSearch({ query }: { query: string }) {
     return () => { live = false; };
   }, [query, yt, ytKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!sp && !yt) return null;
-  if (!query) {
-    return <p className="muted small pad">Press Search to also search {[sp && 'Spotify', yt && 'YouTube'].filter(Boolean).join(' and ')}.</p>;
-  }
+  // Only services that are set up get a section (and are mentioned at all).
+  const names = [spReady && 'Spotify', ytKey && 'YouTube'].filter(Boolean);
+  if (!names.length) return null;
+  if (!query) return <p className="muted small pad">Press Search to also search {names.join(' and ')}.</p>;
   return (
     <>
-      {sp && <SpotifySection query={query} ready={spReady} known={spStatus !== null} hits={spotify?.query === query ? spotify : null} busy={busy.spotify} />}
-      {yt && <YouTubeSection query={query} ready={ytKey === true} known={ytKey !== null} hits={youtube?.query === query ? youtube : null} busy={busy.youtube} />}
+      {spReady && <SpotifySection query={query} hits={spotify?.query === query ? spotify : null} busy={busy.spotify} />}
+      {ytKey && <YouTubeSection query={query} hits={youtube?.query === query ? youtube : null} busy={busy.youtube} />}
     </>
   );
 }
@@ -72,7 +72,7 @@ function Head({ title, onAll }: { title: string; onAll?: () => void }) {
   return <div className="shelf-head"><h2>{title}</h2>{onAll && <button className="see-all" onClick={onAll}>See all</button>}</div>;
 }
 
-function SpotifySection({ query, ready, known, hits, busy }: { query: string; ready: boolean; known: boolean; hits: SpotifyHits | null; busy: boolean }) {
+function SpotifySection({ query, hits, busy }: { query: string; hits: SpotifyHits | null; busy: boolean }) {
   const player = usePlayer();
   const open = (album?: SpotifyAlbum) => {
     if (hits) showSpotify({ query, songs: { items: hits.songs, next: hits.next }, album });
@@ -82,7 +82,6 @@ function SpotifySection({ query, ready, known, hits, busy }: { query: string; re
   return (
     <section className="stream-results" aria-label="Spotify results">
       <Head title="Spotify" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
-      {known && !ready && <p className="muted small">Connect Spotify in <a href="#/settings">⚙ Settings</a> to search it here.</p>}
       {busy && <p className="muted small">Searching Spotify…</p>}
       {hits?.error && <div className="notice error">{hits.error}</div>}
       {hits && !hits.error && !hits.songs.length && !hits.albums.length && <p className="muted small">No Spotify results for “{query}”.</p>}
@@ -102,7 +101,7 @@ function SpotifySection({ query, ready, known, hits, busy }: { query: string; re
   );
 }
 
-function YouTubeSection({ query, ready, known, hits, busy }: { query: string; ready: boolean; known: boolean; hits: YouTubeHits | null; busy: boolean }) {
+function YouTubeSection({ query, hits, busy }: { query: string; hits: YouTubeHits | null; busy: boolean }) {
   const player = usePlayer();
   const tracks = useMemo(() => hits?.songs.map((v) => youtubeToTrack(v)) ?? [], [hits]);
   const open = () => {
@@ -113,7 +112,6 @@ function YouTubeSection({ query, ready, known, hits, busy }: { query: string; re
   return (
     <section className="stream-results" aria-label="YouTube results">
       <Head title="YouTube" onAll={hits && tracks.length ? () => open() : undefined} />
-      {known && !ready && <p className="muted small">Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search it here.</p>}
       {busy && <p className="muted small">Searching YouTube…</p>}
       {hits?.error && <div className="notice error">{hits.error}</div>}
       {hits && !hits.error && !tracks.length && <p className="muted small">No YouTube results for “{query}”.</p>}

@@ -9,6 +9,7 @@ import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
 import { PageHead, useLoad } from './shared';
 import { StreamingSearch } from '../components/StreamingSearch';
+import { useStreamingSetup } from '../components/useStreaming';
 
 const RECENT_KEY = 'ump.recentSearches';
 const readRecent = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); } catch { return []; } };
@@ -18,6 +19,7 @@ let lastSubmitted = '';
 export function Search() {
   const player = usePlayer();
   const { libraryVersion } = useAppData();
+  const streaming = useStreamingSetup();
   const [query, setQuery] = useState(lastQuery);
   const [recent, setRecent] = useState<string[]>(readRecent);
   // Spotify and YouTube are searched only for what was submitted (Search key or a recent search), not while typing.
@@ -61,7 +63,7 @@ export function Search() {
         </section>
       ) : <div className="empty">Find songs, artists and albums from all your sources.</div>)}
 
-      {nothing && (backend.spotify || backend.youtube
+      {nothing && (streaming.youtube || streaming.spotify
         ? <p className="muted small">Nothing in your library for “{q}”.</p>
         : <div className="empty">No results for “{q}”.</div>)}
 
