@@ -266,14 +266,15 @@ class TidalPlugin : Plugin() {
         return p
     }
 
+    /** Plain words plus TIDAL's own error code, so a screenshot says exactly what went wrong. */
     private fun errorText(e: Event.Error): String = when (e) {
         is Event.Error.ContentNotAvailableInLocation -> "This TIDAL song isn't available in your country"
         is Event.Error.ContentNotAvailableForSubscription -> "Your TIDAL subscription can't play this song"
         is Event.Error.MonthlyStreamQuotaExceeded -> "TIDAL's monthly streaming limit for this app is used up"
         is Event.Error.NotAllowed -> "TIDAL doesn't allow playing this song here"
         is Event.Error.Network -> "Couldn't reach TIDAL. Check your connection."
-        else -> "TIDAL couldn't play this song (${e.errorCode})"
-    }
+        else -> "TIDAL couldn't play this song"
+    } + " (${e.errorCode})"
 
     /** Current state for the page; also ticks every 500 ms while playing. */
     private fun report() {

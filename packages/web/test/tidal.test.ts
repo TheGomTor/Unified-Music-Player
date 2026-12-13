@@ -102,6 +102,17 @@ describe('TIDAL songs in the player', () => {
     player.playTracks([td('T1'), loc('L1')]);
     await flush(); await flush();
     expect(player.getSnapshot().current?.id).toBe('local:L1');
+    // A song the user started reports why it was skipped, even before anything has played since start-up.
+    expect(player.getSnapshot().notice).toMatch(/Sign in to TIDAL/);
+  });
+
+  it('treats TIDAL ending a song before any of it played as a failure, not the end of the song', async () => {
+    player.playTracks([td('T1'), loc('L1')]);
+    await flush();
+    native.emit('ended', { id: 'T1' });
+    await flush();
+    expect(player.getSnapshot().current?.id).toBe('local:L1');
+    expect(player.getSnapshot().notice).toMatch(/TIDAL stopped the song before it played/);
   });
 });
 

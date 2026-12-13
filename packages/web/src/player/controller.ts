@@ -214,8 +214,10 @@ export class PlayerController {
   showNotice(msg: string) { this.flash(msg); this.publish(); }
 
   // ---------- public API ----------
+  /** The user started playback: from now on a failing song is reported (quiet skipping is only for the restored song). */
+  private userStarted() { this.quietErrors = false; this.consecutiveErrors = 0; }
   playTracks(tracks: Track[], startIndex = 0) {
-    this.consecutiveErrors = 0;
+    this.userStarted();
     this.apply({ type: 'set', tracks, startIndex }, { forceReload: true });
   }
   enqueue(tracks: Track[]) { if (tracks.length) this.apply({ type: 'enqueue', tracks }, { autoplay: this.queue.order.length === 0 }); }
@@ -251,11 +253,12 @@ export class PlayerController {
     this.publish();
   }
   move(from: number, to: number) { this.apply({ type: 'move', from, to }); }
-  jump(uid: string) { this.consecutiveErrors = 0; this.apply({ type: 'jump', uid }, { forceReload: true }); }
+  jump(uid: string) { this.userStarted(); this.apply({ type: 'jump', uid }, { forceReload: true }); }
   clear() { this.apply({ type: 'clear' }); }
 
-  next() { this.consecutiveErrors = 0; this.apply({ type: 'next' }); }
+  next() { this.userStarted(); this.apply({ type: 'next' }); }
   previous() {
+    this.quietErrors = false;
     if (this.engine.state.currentTime > RESTART_THRESHOLD_SEC || !hasPrevious(this.queue)) {
       this.engine.seek(0);
       if (this.engine.state.status === 'paused') this.engine.play();
@@ -269,9 +272,10 @@ export class PlayerController {
     if (!this.snapshot.current) return;
     if (this.queue.ended) { this.queue = { ...this.queue, ended: false }; this.wantPlay = true; this.engine.play(); this.publish(); return; }
     this.wantPlay = this.engine.state.status !== 'playing' && this.engine.state.status !== 'loading';
+    if (this.wantPlay) this.quietErrors = false;
     this.engine.toggle();
   }
-  play() { this.resumeOnWake = null; this.wantPlay = true; this.engine.play(); }
+  play() { this.resumeOnWake = null; this.wantPlay = true; this.quietErrors = false; this.engine.play(); }
   pause() { this.resumeOnWake = null; this.wantPlay = false; this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
   // ---------- sleep timer ----------

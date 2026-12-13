@@ -16,6 +16,8 @@ export class TidalExternalPlayer implements ExternalPlayer {
   private startAt = 0;
   private endedSent = false;
   private previewNoted = false;
+  /** Whether TIDAL has played any of the current song: an end before that is a failure, not the song finishing. */
+  private heard = false;
 
   constructor(private native: TidalNative, private onNotice?: (msg: string) => void) {
     void native.addListener('playerState', (s) => this.onState(s));
@@ -34,6 +36,7 @@ export class TidalExternalPlayer implements ExternalPlayer {
     this.started = false;
     this.endedSent = false;
     this.previewNoted = false;
+    this.heard = false;
     this.startAt = opts.startAt ?? 0;
     if (opts.autoplay) this.play();
     else events.state({ status: 'paused', currentTime: this.startAt, duration: track.durationSec ?? undefined });
@@ -80,6 +83,7 @@ export class TidalExternalPlayer implements ExternalPlayer {
         ? 'TIDAL is playing a 30-second preview: full songs need a TIDAL subscription.'
         : 'TIDAL is playing a 30-second preview of this song.');
     }
+    if (s.state === 'PLAYING' && s.positionMs > 0) this.heard = true;
     const status = s.state === 'PLAYING' ? 'playing' : s.state === 'STALLED' ? 'loading' : 'paused';
     ev.state({ status, currentTime: s.positionMs / 1000, duration: s.durationMs ? s.durationMs / 1000 : undefined });
   }
@@ -87,6 +91,7 @@ export class TidalExternalPlayer implements ExternalPlayer {
   private finish() {
     if (this.endedSent) return;
     this.endedSent = true;
+    if (!this.heard) { this.events?.error('TIDAL stopped the song before it played'); return; }
     this.events?.ended();
   }
 }

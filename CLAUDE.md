@@ -156,7 +156,7 @@ packages/
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
   track in the queue has failed. From start-up until a song actually plays (`quietErrors`), failures (e.g. the song saved
   from before the app was closed) are skipped without a notice, and the skip only starts playback if it was asked for
-  (`wantPlay`), since restoring never autoplays. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
+  (`wantPlay`), since restoring never autoplays. Quiet mode ends as soon as the user starts a song (play, tap a song, next/previous), so a song they picked that fails always says why. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
   never wipes the local index.
 
 ### Adding a provider
@@ -255,7 +255,7 @@ packages/
   then `/tracks?filter[id]&include=artists,albums` and `/albums?filter[id]&include=artists,coverArt` (batches of 20).
   **Playback**: TIDAL's player (ExoPlayer) inside the app, so TIDAL songs mix in the one queue and keep playing with the
   screen off; `tidal/externalPlayer.ts` mirrors `playerState` (polled every 500 ms while playing), `ended` and
-  `playerError`. Without a subscription TIDAL plays 30-second previews; `preview` in the state triggers a notice
+  `playerError` (TIDAL's error code is shown in the notice). An `ended` before any position was heard counts as a failure, not the end of the song. Without a subscription TIDAL plays 30-second previews; `preview` in the state triggers a notice
   (`controller.showNotice`). Its sound bypasses our EQ and it has no volume control (`controlsVolume = false`).
 - **Unified search** (`pages/Search.tsx` + `components/StreamingSearch.tsx`): the library results update as you type; Spotify
   and TIDAL (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
