@@ -1,14 +1,14 @@
 # Publishing Tunebridge on Google Play
 
-A step-by-step plan for releasing Tunebridge to everyone, for free, worldwide, from a **personal** Google Play
-developer account.
+A step-by-step plan for releasing Tunebridge to everyone, worldwide, from a **personal** Google Play developer
+account: for free (Parts 1–7) or as a paid app (Part 8 adds what's different).
 
 > **Before you start:** this guide was written in December 2026 from what was known about Google Play,
 > Spotify and YouTube rules at the time, without access to the live Play Console or the developer
 > dashboards. Their rules and button names change often. Where a step says **check**, look up the current
 > rule before relying on it.
 
-The work comes in seven parts. Parts 1–3 are changes to the app and decisions about Spotify and YouTube.
+The work comes in seven parts, plus Part 8 for a paid app. Parts 1–3 are changes to the app and decisions about Spotify and YouTube.
 Parts 4–7 happen in Google Play.
 
 ---
@@ -125,7 +125,7 @@ allows only the test users you add (up to 100), and shows a warning screen. To l
    **Personal**, and pay the one-time fee (25 US dollars when this was written).
 2. Verify your identity when asked (an ID document; Google may also check your address and phone).
    Your name and country are shown on the store page.
-3. Create the app: **Create app** › name "Tunebridge", **App**, **Free**, accept the declarations.
+3. Create the app: **Create app** › name "Tunebridge", **App**, **Free** (or **Paid**, see Part 8), accept the declarations.
 4. **Closed test first (required for new personal accounts):** at least **12 testers** must be opted in for
    **14 days in a row** before you can apply for production (**check** the numbers; they were changed before).
    - **Testing › Closed testing › Create track**, upload the .aab, add testers by e-mail list or Google Group.
@@ -195,6 +195,61 @@ Under **Grow users › Store presence › Main store listing**:
 
 ---
 
+## Part 8: Publishing as a paid app instead
+
+Everything above still applies. A paid app adds the steps below, and a few decisions that are hard to undo.
+
+**Decide this first**
+1. **Free and paid can't be swapped both ways.** A paid app can later become free, but a free app can never
+   become paid. Publishing free first and charging later would need a second app with a new package name, and
+   people would have to move to it (losing their data on the phone). Choose before the first release.
+2. **Two ways to charge:**
+   - **Paid app:** people pay once before they can install it. No code changes; set the price in the Play Console.
+   - **Free app with a one-time "unlock"** (in-app purchase): anyone can try it first. Needs Google Play Billing
+     added to the app (a few days of work and testing). Better for an app people want to try first.
+3. **Spotify and YouTube when you charge money** (**check** both before you decide):
+   - Spotify's developer rules don't allow commercial use of its platform without Spotify's written approval.
+     Selling an app that plays Spotify could break that even when each person uses their own client ID. The
+     safe choice is to leave Spotify out of a paid version, or ask Spotify first.
+   - YouTube's developer rules don't allow charging for access to YouTube content. Charging for the app as a whole
+     is allowed only if the YouTube part isn't what people pay for. Safest: keep the YouTube features clearly
+     optional, or available without paying.
+4. **The free APK on GitHub.** While the repository is private nobody else can download it, but if the GitHub APK
+   is ever shared, people get for free what others pay for. Stop sharing the APK once the paid version is out.
+
+**Set up payments (once)**
+1. In the Play Console, go to **Setup › Payments profile** (from the account's settings) and create a
+   **payments profile**: legal name, address and a contact. A personal account can sell apps.
+2. Add a **bank account** for payouts. Google sends a small test deposit to check it; enter the amount when asked.
+3. Fill in the **tax information** (the US tax form Google asks for, even outside the US, and your own country's
+   tax details if asked). Google collects and pays VAT/GST for you in most countries; income tax on your
+   earnings is yours to sort out.
+4. **Check** that your country can have a payments profile for selling apps (Google lists the countries
+   where developers can sell).
+
+**Set the price**
+1. Create the app as **Paid** (or, for an app already created as Free that hasn't been published yet, change
+   **Monetize › Products › App pricing** before the first release).
+2. **Monetize › Products › App pricing › Set price:** enter one price; Google converts it for each country.
+   You can adjust single countries. In most countries the price shown includes tax.
+3. Google keeps a **service fee**: 15 % of the first 1 million US dollars of earnings each year, 30 % above that
+   (**check** the current rate).
+4. Countries: choose them in **Production › Countries/regions**. Paid apps can only be sold where Google supports
+   paid apps.
+
+**Testing a paid app**
+1. Testers in a closed test may have to buy the app (and can ask for a refund); **check** the current rule.
+   Add your testers as **license testers** (**Setup › License testing**) so they can install it without paying.
+2. The 12-tester, 14-day closed test from Part 4 is still required.
+
+**After release**
+1. People can get a refund within 48 hours through Google Play, and you can refund anyone from **Order management**.
+2. Earnings arrive monthly, once they pass the minimum payout for your country.
+3. Optional: **Google Play's license check** (Play Integrity) makes it harder to share the paid APK. It needs code
+   in the app; ask for it if piracy becomes a problem.
+
+---
+
 ## Checklist
 
 - [ ] App: no direct battery-optimisation prompt (Part 1.1)
@@ -210,3 +265,9 @@ Under **Grow users › Store presence › Main store listing**:
 - [ ] App content forms filled in, incl. the foreground service video (Part 5)
 - [ ] Store listing: texts, icon, feature graphic, screenshots (Part 6)
 - [ ] Production release with staged rollout (Part 7)
+
+If paid (Part 8):
+- [ ] Paid app or free with an unlock decided (free can't become paid later)
+- [ ] Spotify and YouTube rules for paid apps checked; their features adjusted
+- [ ] Payments profile, bank account and tax information done
+- [ ] Price set; countries chosen; license testers added

@@ -359,7 +359,7 @@ put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note fro
 (sign-in, favourites import, search, full-length playback). Users sign out and in again after the update.
 
 ## Planned: phase 5: Google Play release (not started; the user decides when, after testing this version)
-Follow `docs/release/play-store.md` (personal developer account, free, worldwide). App changes to make then:
+Follow `docs/release/play-store.md` (personal developer account, worldwide; free, or paid per its Part 8). App changes to make then:
 - Remove `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and the direct prompt (`PlaybackPlugin.requestUnrestrictedBattery`,
   `ump.batteryAsked.v1`); keep the App settings shortcut in Settings › Background playback.
 - CI: also run `bundleRelease` and upload `Tunebridge-<version>.aab` (Play only takes App Bundles).
@@ -369,6 +369,8 @@ Follow `docs/release/play-store.md` (personal developer account, free, worldwide
 - YouTube Terms of Service link in Settings › YouTube; privacy policy and guides on a public page.
 - Spotify: the user decides between its own queue (safe), mixing at their own risk, or no Spotify in the public build.
 - Sign in with Google: Google's OAuth verification for `youtube.readonly`, or leave it out of the public build.
+- If paid (guide Part 8): decide paid vs free with an unlock (Google Play Billing) before the first release, since a free
+  app can't become paid; check Spotify's ban on commercial use and YouTube's on charging for its content first.
 
 ## Environment variables
 See `.env.example`. Summary:
