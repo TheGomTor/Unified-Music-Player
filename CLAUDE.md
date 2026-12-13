@@ -248,7 +248,10 @@ packages/
   results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 - **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
   `YouTubeSource.subscribe`; Spotify = signed in): the YouTube/Spotify menu tabs (`useTabs` in App.tsx) and their Search
-  sections appear only once set up, without a restart. Their pages still open from a link (e.g. Settings).
+  sections appear only once set up, without a restart. Their pages still open from a link (e.g. Settings). Once set up,
+  each Settings card has an on/off switch (`backend/streamingSwitch.ts`, localStorage `ump.streamingOn.v1`, on by default):
+  off hides the tab and Search section and skips Spotify's automatic library import; the key/sign-in and saved songs stay.
+  `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
 ## Planned: phase 3 (not started; the user decides when to build it)
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
