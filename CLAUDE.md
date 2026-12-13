@@ -231,8 +231,8 @@ packages/
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
 - **Unified search** (`pages/Search.tsx` + `components/StreamingSearch.tsx`): the library results update as you type; Spotify
-  (songs + albums) and YouTube (songs only, to spend one search of quota) are searched only for a submitted query (Search key
-  or a recent search) and kept in module memory. "See all" and Spotify album cards open the Spotify/YouTube tab on those
+  (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
+  or a recent search) and kept in module memory. "See all" and album cards open the Spotify/YouTube tab on those
   results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 - **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
   `YouTubeSource.subscribe`; Spotify = signed in): the YouTube/Spotify menu tabs (`useTabs` in App.tsx) and their Search

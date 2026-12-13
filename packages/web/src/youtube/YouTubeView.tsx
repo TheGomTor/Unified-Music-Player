@@ -21,10 +21,16 @@ const memory = {
 };
 
 /** Open this tab on results found elsewhere (the Search page), or on one album, without searching again. */
-export function showYouTube(o: { query: string; songs?: { items: YouTubeVideo[]; next: string | null }; album?: YouTubeAlbum }) {
+export function showYouTube(o: {
+  query: string; kind?: Kind;
+  songs?: { items: YouTubeVideo[]; next: string | null };
+  albums?: { items: YouTubeAlbum[]; next: string | null };
+  album?: YouTubeAlbum;
+}) {
   memory.query = o.query;
-  memory.kind = 'songs';
+  memory.kind = o.kind ?? 'songs';
   if (o.songs) memory.songs = { query: o.query, ...o.songs };
+  if (o.albums) memory.albums = { query: o.query, ...o.albums };
   memory.album = o.album ?? null;
 }
 
