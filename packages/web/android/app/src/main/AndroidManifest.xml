@@ -34,6 +34,14 @@
                 <data android:scheme="unifiedplayer" android:host="spotify-callback" />
             </intent-filter>
 
+            <!-- TIDAL sign-in comes back here (TidalPlugin). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="unifiedplayer" android:host="tidal-callback" />
+            </intent-filter>
+
         </activity>
 
         <!-- Shows Android's per-file "allow modifying" prompt when editing song info. -->
