@@ -50,7 +50,7 @@ because YouTube's terms require that player to be visible, YouTube songs are ski
 
 **Install:**
 1. Open the repo's **Actions › Android APK** workflow on the phone, pick the latest green run and download
-   the `unified-player-apk` artifact (a zip containing the APK). Unzip it.
+   the `Tunebridge-apk` artifact (a zip containing the APK). Unzip it.
 2. Tap the APK. Android will ask you to allow installing apps from your browser/file manager: allow it once.
 3. Open *Tunebridge*, allow **Music and audio** access, and optionally add your Subsonic server in ⚙ Settings.
 

@@ -194,7 +194,7 @@ packages/
   the way to hear them with the screen off. Subsonic password: `capacitor-secure-storage-plugin` (Keystore), never in IndexedDB.
 - Capacitor CLI needs **Node ≥ 24**. Building locally needs JDK 21 + Android SDK:
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
-- **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:
+- **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
   Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number, versionName `1.2.NN` with NN = run number − 106 as two digits (1.2.00 = run #106; was 1.1.<run> for #102–105, 1.0.x up to #101).
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
