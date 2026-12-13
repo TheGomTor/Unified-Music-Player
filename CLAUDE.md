@@ -50,7 +50,7 @@ packages/
            library/service     serializes/coalesces refreshes, exposes progress
            providers/types     MusicProvider interface + StreamSource union (file | remote | buffer)
            providers/local     LocalFileProvider (scanner-backed; refuses paths outside MUSIC_DIR)
-           providers/mock      MockStreamingProvider: fixed catalog, synthesized WAV, SVG covers, outage toggle
+           providers/mock      MockStreamingProvider (tests/dev only, MOCK_STREAMING=true): fixed catalog, synthesized WAV, outage toggle
            providers/subsonic  SubsonicProvider: salted-token auth, search3 sync (+album-walk fallback), stream/cover proxy
            routes/stream       sends any StreamSource with HTTP Range (206/416/HEAD); proxies remote Range
            playlists.ts        playlists reference tracks by global id (no FK) + title/artist snapshot
@@ -173,7 +173,7 @@ packages/
 - **No server on the phone.** `web/src/backend/index.ts` picks `DeviceBackend` (`backend/device.ts`) when running
   natively (or with `?device` in a browser for previewing) and `HttpBackend` otherwise. All UI code talks to the
   `Backend` interface only. DeviceBackend uses core's `CatalogStore` (parity-tested against the SQLite repo in
-  `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer, persisting to IndexedDB.
+  `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer (only with `?device&demo` in a browser or `demo: true` in tests), persisting to IndexedDB.
 - **Native code** (`android/app/src/main/java/io/github/thegomtor/unifiedplayer/`):
   `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
   READ_EXTERNAL_STORAGE; `MediaWebViewClient` serves `/_ump_media_/{id}` with real HTTP Range (Capacitor's
@@ -196,7 +196,7 @@ packages/
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact. Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
-  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number, versionName `1.1.<run number>` (was 1.0.x up to run #101).
+  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number, versionName `1.2.NN` with NN = run number − 106 as two digits (1.2.00 = run #106; was 1.1.<run> for #102–105, 1.0.x up to #101).
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list) via the YouTube Data API v3 with the
   user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`, never in IndexedDB or the repo).
@@ -231,8 +231,7 @@ packages/
   are cached per kind/query/page (30 entries) for the session. Requests carry
   `X-Android-Package`/`X-Android-Cert` so a key restricted to this app (package + signing SHA-1) works.
 - **Spotify** (`#/spotify`, `web/src/spotify/`, `core/src/spotify.ts`, `backend/spotify.ts`; Android only): song and album
-  search, likes, playlists and an import of the user's Liked Songs and playlists (`syncLibrary`, on launch every 6 h and
-  from Settings; un-likes and playlists deleted in the app stay that way) through the Spotify Web API. Sign-in is PKCE
+  search, likes, playlists and a **picked import** (see "Picked import" below) through the Spotify Web API. Sign-in is PKCE
   with the user's own client ID (Settings, `settings.spotify.v1`), scopes `SPOTIFY_SCOPES` (`user-read-private` is needed by `market=from_token`; a saved sign-in missing a scope is signed out with a "sign in again" message); only the refresh token is kept, in the Keystore
   (`spotify.refreshToken`). Redirect `unifiedplayer://spotify-callback` (intent-filter, `SpotifyPlugin` `authRedirect`).
   Apps in development mode get smaller page sizes (search: 10, `SPOTIFY_SEARCH_LIMIT`); a refused `limit` drops the
@@ -264,6 +263,25 @@ packages/
   screen off; `tidal/externalPlayer.ts` mirrors `playerState` (polled every 500 ms while playing), `ended` and
   `playerError` (TIDAL's error code is shown in the notice). The player is set to stereo AAC 320 (`immersiveAudio = false`, quality HIGH; the SDK defaults to Dolby Atmos + LOW). On a server error (code `0:<status>:…`) the plugin requests `/trackManifests/{id}` itself and adds TIDAL's own reason, which the SDK drops. An `ended` before any position was heard counts as a failure, not the end of the song. Without a subscription, or on TIDAL's basic client access tier (THIRD_PARTY; previewReason HIGHER_ACCESS_TIER, the user's case with a paid plan), TIDAL plays 30-second previews; the plugin also reports a preview without a reason; `preview` in the state triggers a notice
   (`controller.showNotice`). Its sound bypasses our EQ and it has no volume control (`controlsVolume = false`).
+- **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
+  older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
+  Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
+- **Picked import** (`backend/playlistImport.ts` `PlaylistImport`, used by Spotify and by YouTube's Sign in with Google):
+  nothing is imported automatically. Settings › Spotify / YouTube playlists › **Choose what to import** (`components/ImportPicker.tsx`)
+  lists liked songs (id `liked`) and the user's playlists with tick boxes (none ticked). Liked songs become likes (only new
+  ones, `importedLikes`, so un-likes stay); each picked playlist becomes an app playlist with `source: {service, remoteId}`
+  (core `PlaylistSource`, stored by `PlaylistStore.setSource`, shown as a green Spotify / red YouTube mark on the cover,
+  "Spotify playlist" in Library and on its page). Importing it again or **Update from Spotify/YouTube** on its page refreshes
+  the same playlist (`playlistMap` remote id → app id, kv `spotify.sync.v1` / `youtube.account.v1`); a deleted one is
+  only re-created if picked again. Playlists imported by older versions (automatic sync) get their mark on start-up
+  (`markExisting`). `PlaylistStore.has` finds playlists hidden because their service is off, so no copy is made.
+  AppData reloads playlists whenever the library changes, so imports show without a restart.
+- **Sign in with Google for YouTube** (brought back from the `phase-3` branch; `GooglePlugin.java` with
+  `play-services-auth` `AuthorizationClient`, scope `youtube.readonly`; consent shown through `WriteConsentActivity`,
+  which forwards the result data; `backend/youtubeAccount.ts`; Settings card "YouTube playlists"). Google Play services
+  keeps the token; only signed-in/name is stored. It needs the one-time Google Cloud setup in the YouTube guide's Part 4
+  (Android OAuth client with package + signing SHA-1 in the same project, the user's Gmail as a test user). Search still
+  uses the API key. Used only for the picked import of YouTube playlists and liked music (videos in the Music category).
 - **Unified search** (`pages/Search.tsx` + `components/StreamingSearch.tsx`): the library results update as you type; Spotify
   and TIDAL (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
   or a recent search) and kept in module memory. "See all" and album cards open the Spotify/YouTube tab on those
@@ -275,7 +293,7 @@ packages/
   (`lightOf`: red = switched off, yellow = on but not set up, green = on and set up); the button's dot is the best of them
   (`overallLight`). Green opens the service's page; red/yellow open Settings scrolled to its card (`#service-<id>`). Once set up,
   each Settings card has an on/off switch (`backend/streamingSwitch.ts`, localStorage `ump.streamingOn.v1`, on by default):
-  off hides the Search section (its light turns red) and skips Spotify's / TIDAL's automatic library import; the key/sign-in and saved songs stay.
+  off hides the Search section (its light turns red) and skips TIDAL's automatic favourites import; the key/sign-in and saved songs stay.
   Off also **hides all of that service's songs** (provider id = service name) until it's switched back on, nothing deleted:
   `DeviceBackend.setHiddenProviders` (fed by `streamingOff()` in `backend/index.ts`) → `CatalogStore.setHiddenProviders`
   (library, search, albums/artists, liked albums), `likesView()` (Liked songs) and `PlaylistStore.setHiddenProviders`:
@@ -305,7 +323,7 @@ Google/YouTube project (so no shared limits or keys inside the APK), and every s
 - **Spotify:** keep the existing official sign-in (PKCE); the client ID step becomes a guided screen: open the dashboard
   button → guide → paste field that checks the ID's format and says plainly what's wrong. Spell out that development mode
   only works for accounts added in the dashboard's User Management (max 25), and how to add someone.
-- **YouTube:** offer **Sign in with Google** (OAuth through the system browser with PKCE; Google blocks WebView sign-in)
+- **YouTube (Sign in with Google is now in main, for picked import; the rest is on the `phase-3` branch):** offer **Sign in with Google** (OAuth through the system browser with PKCE; Google blocks WebView sign-in)
   using the person's own Google Cloud OAuth client, plus import of their YouTube playlists and liked videos (`LL`). Keep the
   API key as the simpler fallback for search only. The guide covers creating the project, enabling the YouTube Data API,
   the consent screen (adding themselves as a test user) and the Android OAuth client (package + signing SHA-1, shown in the
@@ -330,7 +348,7 @@ See `.env.example`. Summary:
 | `MUSIC_DIR` | `~/Music` | scanned recursively; hidden dirs skipped |
 | `DB_PATH` | `data/library.db` | `:memory:` allowed |
 | `SCAN_ON_START` | `true` | refresh all providers at boot |
-| `MOCK_STREAMING` | `true` | demo streaming provider |
+| `MOCK_STREAMING` | `false` | made-up demo songs, for tests/development only; when off, demo songs left from older versions are deleted at start-up (`purgeDemo` in app.ts) |
 | `SUBSONIC_URL`, `SUBSONIC_USER`, `SUBSONIC_PASSWORD` | unset | all three required to enable |
 | `SUBSONIC_TRANSCODE`, `SUBSONIC_MAX_BITRATE`, `SUBSONIC_MAX_TRACKS` | unset | optional |
 | `FETCH_ARTWORK` | `true` | download covers for songs without art (MusicBrainz + Cover Art Archive) |

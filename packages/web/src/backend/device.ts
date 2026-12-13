@@ -8,7 +8,9 @@ import type { KeyValueStore } from './kv';
 import { YouTubeService } from './youtube';
 import { SpotifyService } from './spotify';
 import { TidalService } from './tidal';
-import type { SpotifyNative, TidalNative } from './native';
+import type { GoogleNative, SpotifyNative, TidalNative } from './native';
+import { YouTubeAccountService } from './youtubeAccount';
+import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
@@ -66,6 +68,8 @@ export interface DeviceDeps {
   youtubeHeaders?: Record<string, string>;
   /** The Spotify plugin (Android app only). */
   spotifyNative?: SpotifyNative | null;
+  /** Sign in with Google for YouTube (GooglePlugin); null outside the app. */
+  googleNative?: GoogleNative | null;
   /** The TIDAL plugin (Android app only). */
   tidalNative?: TidalNative | null;
   /** False while TIDAL is paused (features.ts): no TIDAL service at all. Default true. */
@@ -153,6 +157,7 @@ export class DeviceBackend implements Backend {
 
   readonly youtube: YouTubeService;
   readonly spotify: SpotifyService;
+  readonly youtubeAccount: YouTubeAccountService;
   readonly tidal: TidalService | undefined;
   private readonly art: DeviceArt;
 
@@ -165,13 +170,30 @@ export class DeviceBackend implements Backend {
     this.ready = this.load();
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
     this.spotify = new SpotifyService({ kv: deps.kv, secrets: deps.secrets, native: deps.spotifyNative ?? null, fetch: deps.fetch, now: deps.now });
-    this.spotify.attach({
-      saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
+    const importWriter: ImportWriter = {
+      saveTracks: (tracks) => this.saveTracks(tracks, false),
       like: async (ids) => { await this.setTracksLiked(ids, true); },
-      playlistExists: async (id) => { await this.ready; return this.playlistStore.get(id) !== null; },
-      createPlaylist: async (name, ids) => (await this.createPlaylist(name, ids)).id,
+      playlistExists: async (id) => { await this.ready; return this.playlistStore.has(id); },
+      createPlaylist: async (name, ids, source) => {
+        const p = await this.createPlaylist(name, ids);
+        this.playlistStore.setSource(p.id, source);
+        await this.persistPlaylists();
+        this.emit();
+        return p.id;
+      },
       setPlaylist: async (id, ids) => { await this.setPlaylistEntries(id, ids); this.emit(); },
-    });
+      markSource: async (id, source) => {
+        await this.ready;
+        const cur = this.playlistStore.toJSON().playlists.find((p) => p.id === id)?.source;
+        if (cur?.service === source.service && cur.remoteId === source.remoteId) return;
+        this.playlistStore.setSource(id, source);
+        await this.persistPlaylists();
+        this.emit();
+      },
+    };
+    this.spotify.attach(importWriter);
+    this.youtubeAccount = new YouTubeAccountService({ kv: deps.kv, native: deps.googleNative ?? null, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl, now: deps.now });
+    this.youtubeAccount.attach(importWriter);
     this.tidal = deps.tidal === false ? undefined : new TidalService({ kv: deps.kv, native: deps.tidalNative ?? null, fetch: deps.fetch, now: deps.now });
     this.tidal?.attach({
       saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),

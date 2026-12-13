@@ -1,4 +1,4 @@
-import type { Playlist, PlaylistSummary } from './playlist';
+import type { Playlist, PlaylistSource, PlaylistSummary } from './playlist';
 import { playlistArt } from './playlist-art';
 import type { Track } from './track';
 
@@ -8,7 +8,7 @@ import type { Track } from './track';
  * snapshot, and survive the source disappearing (shown as unavailable).
  */
 interface StoredEntry { trackId: string; title: string | null; artist: string | null }
-interface StoredPlaylist { id: number; name: string; createdAt: string; updatedAt: string; entries: StoredEntry[] }
+interface StoredPlaylist { id: number; name: string; createdAt: string; updatedAt: string; entries: StoredEntry[]; source?: PlaylistSource }
 export interface PlaylistStoreData { nextId: number; playlists: StoredPlaylist[] }
 
 export class PlaylistError extends Error {
@@ -64,7 +64,7 @@ export class PlaylistStore {
         const local = entries.filter((e) => e.trackId.startsWith('local:')).length;
         const found = this.lookup(entries.map((e) => e.trackId));
         const art = playlistArt(entries.map((e) => found.get(e.trackId)));
-        return { id: p.id, name: p.name, updatedAt: p.updatedAt, trackCount: entries.length, localCount: local, streamingCount: entries.length - local, art };
+        return { id: p.id, name: p.name, updatedAt: p.updatedAt, trackCount: entries.length, localCount: local, streamingCount: entries.length - local, art, ...(p.source ? { source: { ...p.source } } : {}) };
       })
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   }
@@ -78,7 +78,7 @@ export class PlaylistStore {
   private view(p: StoredPlaylist): Playlist {
     const tracks = this.lookup(p.entries.map((e) => e.trackId));
     return {
-      id: p.id, name: p.name, updatedAt: p.updatedAt,
+      id: p.id, name: p.name, updatedAt: p.updatedAt, ...(p.source ? { source: { ...p.source } } : {}),
       // position stays the stored index (hidden entries keep theirs), so removeAt still finds the right one.
       entries: p.entries.flatMap((e, position) => {
         if (this.hiddenEntry(e)) return [];
@@ -155,6 +155,18 @@ export class PlaylistStore {
       if (kept.length !== p.entries.length) { n += p.entries.length - kept.length; p.entries = kept; p.updatedAt = this.now(); }
     }
     return n;
+  }
+
+  /** The playlist exists, even if hidden because its service is switched off. */
+  has(id: number): boolean { return Boolean(this.find(id)); }
+
+  /** Marks (or unmarks, with null) a playlist as imported from Spotify/YouTube. */
+  setSource(id: number, source: PlaylistSource | null): boolean {
+    const p = this.find(id);
+    if (!p) return false;
+    if (source) p.source = { service: source.service, remoteId: source.remoteId };
+    else delete p.source;
+    return true;
   }
 
   delete(id: number): boolean {

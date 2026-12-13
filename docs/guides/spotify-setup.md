@@ -43,8 +43,10 @@ automatically).
 4. Tap **Sign in to Spotify**. Spotify's own login page opens: log in and tap **Agree**.
 5. You're taken back to Tunebridge. If asked, tap **Connect the Spotify app** and allow it.
 
-> **Done!** The Streaming button shows a 🟢 green light for Spotify. Your Liked Songs and playlists are imported
-> automatically; **Update from Spotify** imports new ones any time.
+> **Done!** The Streaming button shows a 🟢 green light for Spotify. To bring in your music, tap **Choose what to import**
+> in the Spotify card, tick the playlists you want (and **Liked Songs** if you like) and tap **Import**. Nothing is
+> added until you pick it. The playlists appear under Library › Playlists with a small green Spotify mark; to get later
+> changes, open one and tap **Update from Spotify**.
 
 ## If something goes wrong
 

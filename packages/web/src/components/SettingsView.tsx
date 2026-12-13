@@ -11,6 +11,8 @@ import { useTidalStatus } from '../tidal/TidalView';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn } from './useStreaming';
+import { ImportSection } from './ImportPicker';
+import type { YouTubeAccountStatus } from '../backend';
 import { useScrollToPendingService } from './StreamingMenu';
 import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
@@ -45,6 +47,7 @@ export function SettingsView() {
       <ArtCard />
 
       {backend.youtube && <YouTubeKeyForm />}
+      {backend.youtubeAccount && <YouTubeAccountCard />}
       {backend.spotify && <SpotifyCard />}
       {backend.tidal && <TidalCard />}
 
@@ -252,6 +255,53 @@ function YouTubeKeyForm() {
   );
 }
 
+export function useYouTubeAccountStatus(): YouTubeAccountStatus | null {
+  const ya = backend.youtubeAccount;
+  const [st, setSt] = useState<YouTubeAccountStatus | null>(null);
+  useEffect(() => {
+    if (!ya) return;
+    let live = true;
+    const load = () => { void ya.status().then((s) => { if (live) setSt(s); }); };
+    load();
+    const off = ya.subscribe(load);
+    return () => { live = false; off(); };
+  }, [ya]);
+  return st;
+}
+
+/** Sign in with Google: pick YouTube playlists and liked music to import (search keeps using the API key). */
+function YouTubeAccountCard() {
+  const { toast } = useAppData();
+  const ya = backend.youtubeAccount!;
+  const st = useYouTubeAccountStatus();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const signIn = async () => {
+    setBusy(true); setResult(null);
+    try { setResult(await ya.signIn()); } finally { setBusy(false); }
+  };
+  const signOut = async () => {
+    if (!window.confirm('Sign out of Google on this phone? Playlists and songs you imported stay.')) return;
+    await ya.signOut(); setResult(null); toast('Signed out of Google');
+  };
+  if (!st) return null;
+  return (
+    <div className="card">
+      <h2>YouTube playlists</h2>
+      <p className="muted small">Sign in with Google to import your own YouTube playlists and liked music. You choose which ones; nothing is imported automatically. The guide's Part 4 shows the one-time Google Cloud setup this needs.</p>
+      <p className="small">{st.signedIn ? <>Signed in{st.name ? <> as <b>{st.name}</b></> : null}</> : 'Not signed in'}</p>
+      <div className="actions-row">
+        {!st.signedIn && <button className="pill accent" disabled={busy || !st.available} onClick={() => void signIn()}>{busy ? 'Signing in…' : 'Sign in with Google'}</button>}
+        {st.signedIn && <button className="pill danger" onClick={() => void signOut()}>Sign out</button>}
+      </div>
+      {!st.available && <p className="muted small">Sign in with Google works in the Android app on phones with Google Play services.</p>}
+      {st.signedIn && <ImportSection source={ya} service="YouTube" sync={st.sync} />}
+      {st.sync.error && <div className="notice error">{st.sync.error}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+    </div>
+  );
+}
+
 /** Opens a bundled step-by-step setup guide (docs/guides). */
 function GuideLink({ id }: { id: GuideId }) {
   return <a className="pill guide-link" href={href.guide(id)}><Icon name="help" size={16} /> Show me how (step by step)</a>;
@@ -312,16 +362,7 @@ function SpotifyCard() {
           </div>
         </>
       )}
-      {st?.signedIn && sync && (
-        <>
-          <p className="muted small">
-            {sync.running ? `Importing your library… ${sync.progress ?? ''}`
-              : sync.at ? `Imported ${plural(sync.songs, 'liked song')} and ${plural(sync.playlists, 'playlist')} · ${new Date(sync.at).toLocaleString()}`
-              : 'Your Liked Songs and playlists haven\'t been imported yet.'}
-          </p>
-          <div className="actions-row"><button className="pill" disabled={sync.running} onClick={() => void sp.syncLibrary()}><Icon name="refresh" size={16} /> {sync.at ? 'Update from Spotify' : 'Import my library'}</button></div>
-        </>
-      )}
+      {st?.signedIn && sync && <ImportSection source={sp} service="Spotify" sync={sync} />}
       {sync?.error && <div className="notice error">{sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
     </div>

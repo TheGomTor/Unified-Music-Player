@@ -115,3 +115,14 @@ export interface TidalNative {
 const TidalPluginJs = registerPlugin<TidalNative>('Tidal');
 /** Only in the Android app (null in a browser). */
 export const nativeTidal: TidalNative | null = Capacitor.isNativePlatform() ? TidalPluginJs : null;
+
+/** Sign in with Google for YouTube (GooglePlugin.java). Tokens stay with Google Play services. */
+export interface GoogleNative {
+  available(): Promise<{ available: boolean }>;
+  /** A current access token; interactive=false never shows a screen (rejects with code NEEDS_SIGN_IN). */
+  authorize(o: { interactive: boolean }): Promise<{ token: string }>;
+}
+
+const GooglePluginJs = registerPlugin<GoogleNative>('Google');
+/** Present only inside the Android app. */
+export const nativeGoogle: GoogleNative | null = Capacitor.isNativePlatform() ? GooglePluginJs : null;

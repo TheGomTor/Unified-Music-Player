@@ -3,7 +3,7 @@ import type { Track } from '@ump/core';
 import { backend, type SourceFilter } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
-import { AlbumCard, LinkRow, PlaylistTile } from '../components/Cards';
+import { AlbumCard, LinkRow, PlaylistTile, SOURCE_NAME } from '../components/Cards';
 import { TrackList } from '../components/TrackList';
 import { RemovedList } from '../components/RemovedList';
 import { Artwork, useDebounced } from '../components/common';
@@ -81,7 +81,7 @@ function Playlists() {
         <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="plus" size={26} /></span>
         <span className="trow-text"><span className="trow-title">New playlist</span><span className="trow-sub">Mix songs from any source</span></span>
       </button>
-      {playlists.map((p) => <LinkRow key={p.id} to={href.playlist(p.id)} art={<PlaylistTile name={p.name} size={56} art={p.art} />} title={p.name} sub={`Playlist · ${plural(p.trackCount, 'song')}`} />)}
+      {playlists.map((p) => <LinkRow key={p.id} to={href.playlist(p.id)} art={<PlaylistTile name={p.name} size={56} art={p.art} source={p.source} />} title={p.name} sub={`${p.source ? `${SOURCE_NAME[p.source.service]} playlist` : 'Playlist'} · ${plural(p.trackCount, 'song')}`} />)}
     </div>
   );
 }

@@ -10,7 +10,10 @@ import type { Track } from './track';
  * so roughly 100 searches a day. Callers should cache results.
  */
 export interface YouTubeClientConfig {
-  apiKey: string;
+  /** The user's API key (search). Either this or `token`. */
+  apiKey?: string;
+  /** A Google sign-in access token, fetched fresh per request (the user's own playlists and likes). */
+  token?: () => Promise<string>;
   /** Extra headers on every request, e.g. X-Android-Package / X-Android-Cert for Android-restricted keys. */
   headers?: Record<string, string>;
   baseUrl?: string;
@@ -29,6 +32,9 @@ export interface YouTubeVideo {
   thumbnailUrl: string | null;
   publishedAt: string | null;
 }
+
+/** One of the signed-in user's own playlists; `etag` changes when the playlist does. */
+export interface YouTubeMyPlaylist { id: string; title: string; count: number; etag: string }
 
 export interface YouTubeSearchPage { items: YouTubeVideo[]; nextPageToken: string | null }
 
@@ -98,6 +104,10 @@ function friendlyError(status: number, reason: string | undefined, apiMessage: s
       break;
     case 'accessNotConfigured': case 'SERVICE_DISABLED':
       return 'The YouTube Data API v3 is not enabled for this key\'s Google Cloud project. Enable it in the Google Cloud console.';
+    case 'authError': case 'UNAUTHENTICATED': case 'insufficientPermissions': case 'ACCESS_TOKEN_SCOPE_INSUFFICIENT':
+      return 'Google sign-in has expired or was turned off. Sign in with Google again in Settings.';
+    case 'youtubeSignupRequired': case 'channelNotFound':
+      return 'This Google account has no YouTube channel yet. Open YouTube once with this account, then try again.';
     case 'ipRefererBlocked': case 'forbidden': case 'API_KEY_ANDROID_APP_BLOCKED': case 'API_KEY_SERVICE_BLOCKED':
       return 'This API key is restricted and does not allow this app. Check the key\'s application and API restrictions.';
   }
@@ -112,7 +122,7 @@ export class YouTubeClient {
   private base: string;
 
   constructor(private cfg: YouTubeClientConfig, fetchImpl?: typeof fetch) {
-    if (!cfg.apiKey.trim()) throw new YouTubeError('YouTube API key is required', 400);
+    if (!cfg.token && !cfg.apiKey?.trim()) throw new YouTubeError('YouTube API key is required', 400);
     this.fetchImpl = fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.base = (cfg.baseUrl ?? 'https://www.googleapis.com/youtube/v3').replace(/\/+$/, '');
   }
@@ -120,12 +130,14 @@ export class YouTubeClient {
   private async get<T>(path: string, params: Record<string, string | number | undefined>): Promise<T> {
     const u = new URL(`${this.base}/${path}`);
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') u.searchParams.set(k, String(v));
-    u.searchParams.set('key', this.cfg.apiKey.trim());
+    const auth: Record<string, string> = {};
+    if (this.cfg.token) auth.Authorization = `Bearer ${await this.cfg.token()}`;
+    else u.searchParams.set('key', this.cfg.apiKey!.trim());
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.cfg.timeoutMs ?? 15_000);
     let res: Response;
     try {
-      res = await this.fetchImpl(u.toString(), { headers: { Accept: 'application/json', ...this.cfg.headers }, signal: ctl.signal });
+      res = await this.fetchImpl(u.toString(), { headers: { Accept: 'application/json', ...this.cfg.headers, ...auth }, signal: ctl.signal });
     } catch (e) {
       throw new YouTubeError(ctl.signal.aborted ? 'YouTube did not respond in time' : `Could not reach YouTube: ${(e as Error).message}`, 502);
     } finally { clearTimeout(timer); }
@@ -231,6 +243,53 @@ export class YouTubeClient {
         durationSec: d.durationSec, thumbnailUrl: th.medium?.url ?? th.high?.url ?? th.default?.url ?? null, publishedAt: sn.publishedAt ?? null,
       }];
     });
+  }
+
+  /** The signed-in user's channel name (sign-in only), or null if they have no channel. */
+  async myChannel(): Promise<string | null> {
+    const r = await this.get<{ items?: { snippet?: { title?: string } }[] }>('channels', { part: 'snippet', mine: 'true' });
+    return r.items?.[0]?.snippet?.title ? decodeHtmlEntities(r.items[0].snippet.title) : null;
+  }
+
+  /** The signed-in user's playlists (1 unit per 50), newest YouTube order. */
+  async myPlaylists(max = 200): Promise<YouTubeMyPlaylist[]> {
+    type P = { id?: string; etag?: string; snippet?: { title?: string }; contentDetails?: { itemCount?: number } };
+    const out: YouTubeMyPlaylist[] = [];
+    let token: string | undefined;
+    do {
+      const r = await this.get<{ nextPageToken?: string; items?: P[] }>('playlists', { part: 'snippet,contentDetails', mine: 'true', maxResults: 50, pageToken: token });
+      for (const p of r.items ?? []) if (p.id) out.push({ id: p.id, title: decodeHtmlEntities(p.snippet?.title ?? 'Playlist'), count: p.contentDetails?.itemCount ?? 0, etag: p.etag ?? '' });
+      token = r.nextPageToken;
+    } while (token && out.length < max);
+    return out.slice(0, max);
+  }
+
+  /**
+   * Music videos the signed-in user liked (videos.list myRating=like, 1 unit per 50), newest first. Only the
+   * Music category, embeddable videos (the only ones the app can play): likes of other videos are left out.
+   */
+  async likedMusic(max = 1000, onProgress?: (n: number) => void): Promise<YouTubeVideo[]> {
+    type V = { id: string; snippet?: { title?: string; channelTitle?: string; categoryId?: string; publishedAt?: string; thumbnails?: Record<string, { url?: string }> }; contentDetails?: { duration?: string }; status?: { embeddable?: boolean } };
+    const out: YouTubeVideo[] = [];
+    let token: string | undefined;
+    let seen = 0;
+    do {
+      const r = await this.get<{ nextPageToken?: string; items?: V[] }>('videos', { part: 'snippet,contentDetails,status', myRating: 'like', maxResults: 50, pageToken: token });
+      for (const v of r.items ?? []) {
+        seen++;
+        if (v.snippet?.categoryId !== '10' || v.status?.embeddable === false) continue;
+        const channelTitle = decodeHtmlEntities(v.snippet.channelTitle ?? '');
+        const th = v.snippet.thumbnails ?? {};
+        out.push({
+          videoId: v.id, title: decodeHtmlEntities(v.snippet.title ?? 'Untitled'), artist: stripTopic(channelTitle) || 'YouTube', channelTitle,
+          durationSec: parseIsoDuration(v.contentDetails?.duration), thumbnailUrl: th.medium?.url ?? th.high?.url ?? th.default?.url ?? null,
+          publishedAt: v.snippet.publishedAt ?? null,
+        });
+      }
+      onProgress?.(out.length);
+      token = r.nextPageToken;
+    } while (token && seen < max);
+    return out;
   }
 
   /** Cheapest call that proves the key works (videos.list, 1 quota unit). */
