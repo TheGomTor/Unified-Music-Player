@@ -1,4 +1,4 @@
-import type { SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary };
@@ -93,6 +93,8 @@ export interface Backend {
   likes(): Promise<LikesState>;
   /** Like/unlike songs. Songs must be in the library (see saveTracks for YouTube songs). */
   setTracksLiked(trackIds: string[], liked: boolean): Promise<LikesState>;
+  /** Undo an unlike: put liked songs back with their snapshot and like time. */
+  restoreLikedTracks(tracks: LikedTrack[]): Promise<LikesState>;
   setAlbumLiked(album: string, artist: string, liked: boolean): Promise<LikesState>;
   /** Liked songs resolved like playlist entries (null track = source unavailable). */
   likedSongs(): Promise<{ entries: PlaylistEntry[] }>;

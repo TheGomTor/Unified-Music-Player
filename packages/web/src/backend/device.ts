@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type LikedTrack, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack,
 } from '@ump/core';
 import type { Backend, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -325,6 +325,13 @@ export class DeviceBackend implements Backend {
   private persistLikes() { return this.deps.kv.set(K.likes, this.likesStore.toJSON()); }
 
   async likes() { await this.ready; return this.likesStore.toJSON(); }
+
+  async restoreLikedTracks(tracks: LikedTrack[]) {
+    await this.ready;
+    // Songs removed from the library since stay unliked.
+    if (this.likesStore.restoreTracks(tracks.filter((t) => !this.removed.has(t.trackId)))) { await this.persistLikes(); this.emit(); }
+    return this.likesStore.toJSON();
+  }
 
   async setTracksLiked(trackIds: string[], liked: boolean) {
     await this.ready;

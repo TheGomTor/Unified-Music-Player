@@ -15,8 +15,10 @@ interface AppData {
   /** Re-read library counts/lists and playlists after a change (e.g. songs removed or restored). */
   reloadLibrary: () => Promise<void>;
   startRefresh: () => Promise<void>;
-  toast: (msg: string) => void;
-  toasts: { id: number; msg: string }[];
+  /** Show a short message; `action` adds a button (e.g. Undo) and keeps it up a little longer. */
+  toast: (msg: string, action?: ToastAction) => void;
+  toasts: Toast[];
+  dismissToast: (id: number) => void;
   serverError: string | null;
   likes: LikesState;
   isLiked: (trackId: string) => boolean;
@@ -27,7 +29,12 @@ interface AppData {
   setAlbumLiked: (album: string, artist: string, liked: boolean, tracks?: Track[]) => Promise<void>;
   /** Make sure songs from outside the synced sources (YouTube) are in the library. */
   saveTracks: (tracks: Track[]) => Promise<void>;
+  /** Unlike songs by id (works for unavailable ones too); `undo` offers putting them back exactly. */
+  unlikeSongs: (trackIds: string[], opts?: { undo?: boolean }) => Promise<void>;
 }
+
+export interface ToastAction { label: string; run: () => void }
+export interface Toast { id: number; msg: string; action?: ToastAction }
 
 const Ctx = createContext<AppData | null>(null);
 export const useAppData = () => { const c = useContext(Ctx); if (!c) throw new Error('no AppData'); return c; };
@@ -39,17 +46,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [refresh, setRefresh] = useState<RefreshStatus | null>(null);
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [playlistVersion, setPlaylistVersion] = useState(0);
-  const [toasts, setToasts] = useState<{ id: number; msg: string }[]>([]);
+  const [toasts, setToasts] = useState<Toast[]>([]);
   const [serverError, setServerError] = useState<string | null>(null);
   const [likes, setLikes] = useState<LikesState>({ tracks: [], albums: [] });
   const toastId = useRef(0);
   const lastTotal = useRef<number | null>(null);
 
-  const toast = useCallback((msg: string) => {
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback((msg: string, action?: ToastAction) => {
     const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-3), { id, msg }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3500);
-  }, []);
+    setToasts((t) => [...t.slice(-3), { id, msg, action }]);
+    setTimeout(() => dismissToast(id), action ? 7000 : 3500);
+  }, [dismissToast]);
 
   const reloadPlaylists = useCallback(async () => {
     const r = await backend.playlists();
@@ -115,6 +123,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       toast(liked ? `Added "${album}" to Liked albums` : `Removed "${album}" from Liked albums`);
     } catch (e) { toast(`Couldn't update Liked albums: ${(e as Error).message}`); }
   }, [saveTracks, toast]);
+  const likesRef = useRef(likes);
+  likesRef.current = likes;
+  const unlikeSongs = useCallback(async (trackIds: string[], opts: { undo?: boolean } = {}) => {
+    const ids = new Set(trackIds);
+    const before = likesRef.current.tracks.filter((t) => ids.has(t.trackId));
+    try {
+      setLikes(await backend.setTracksLiked([...ids], false));
+      setPlaylistVersion((v) => v + 1);
+    } catch (e) { toast(`Couldn't update Liked songs: ${(e as Error).message}`); return; }
+    const what = before.length === 1 ? `"${before[0].title || 'song'}"` : `${before.length} songs`;
+    toast(`Removed ${what} from Liked songs`, opts.undo && before.length ? {
+      label: 'Undo',
+      run: () => {
+        backend.restoreLikedTracks(before).then((l) => { setLikes(l); setPlaylistVersion((v) => v + 1); },
+          (e) => toast(`Couldn't undo: ${(e as Error).message}`));
+      },
+    } : undefined);
+  }, [toast]);
   useEffect(() => { backend.likes().then(setLikes, () => {}); }, [libraryVersion]);
 
   // The on-device backend refreshes by itself (on launch); follow its changes.
@@ -127,8 +153,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [poll, reloadPlaylists]);
 
   return (
-    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, serverError,
-      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks }}>
+    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, dismissToast, serverError,
+      likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks, unlikeSongs }}>
       {children}
     </Ctx.Provider>
   );

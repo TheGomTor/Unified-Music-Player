@@ -515,6 +515,9 @@ describe('DeviceBackend likes and saved YouTube songs', () => {
     expect((await b2.tracks({ q: 'Video abc' })).tracks).toHaveLength(1);
     expect((await b2.removedTracks()).tracks).toEqual([]);
 
+    const saved = (await b2.likes()).tracks;
+    await b2.setTracksLiked(['local:2'], false);
+    expect((await b2.restoreLikedTracks(saved)).tracks).toEqual(saved);
     await b2.setTracksLiked(['local:2'], false);
     await b2.setAlbumLiked('tube album', 'TUBER', false);
     expect(await b2.likes()).toEqual({ tracks: [], albums: [] });

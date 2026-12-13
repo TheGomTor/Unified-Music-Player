@@ -106,7 +106,10 @@ packages/
 - **Liked songs and albums** (all sources, one list): core `LikesStore`; server tables `liked_tracks` + `liked_albums`
   (schema v5) via `likes.ts`, device `likes.v1` in IndexedDB. Songs keep a title/artist snapshot; albums are keyed like
   browse albums. Removing a song drops its like. UI: hearts in Now Playing, song menus, album pages and YouTube results;
-  Library › Liked and `#/liked`.
+  Library › Liked and `#/liked`. The Liked songs page has **Select** (TrackList `selected`/`onToggleSelect`: tap ticks a
+  row, swipes and menus are off; Android back leaves it) to unlike several songs, with an Undo toast that puts them back
+  exactly (`restoreLikedTracks`: `LikesStore.restoreTracks` / `PUT /api/likes/tracks/restore`, snapshot and like time
+  kept, songs removed since stay out), and **Unlike all** (confirm, no undo). Albums aren't affected.
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -236,7 +239,7 @@ See `.env.example`. Summary:
 `POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
-`GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/albums` (`{album, artist, liked}`). Track ids contain `:`, so URL-encode them.
+`GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`). Track ids contain `:`, so URL-encode them.
 
 ## Tests
 - `core/test/queue.test.ts`: every queue state transition (repeat modes, shuffle invariants, remove/move edge cases).

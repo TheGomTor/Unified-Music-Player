@@ -110,6 +110,11 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   app.get('/api/likes', async () => likes.list());
   app.get('/api/likes/songs', async () => likes.songs());
   app.put('/api/likes/tracks', async (req) => likes.setTracks(idsBody(req.body), (req.body as { liked?: unknown }).liked !== false));
+  app.put('/api/likes/tracks/restore', async (req, reply) => {
+    const tracks = (req.body as { tracks?: unknown } | null)?.tracks;
+    if (!Array.isArray(tracks)) return reply.code(400).send({ error: 'tracks must be an array' });
+    return likes.restore(tracks);
+  });
   app.put('/api/likes/albums', async (req, reply) => {
     const b = (req.body ?? {}) as { album?: unknown; artist?: unknown; liked?: unknown };
     if (typeof b.album !== 'string' || typeof b.artist !== 'string') return reply.code(400).send({ error: 'album and artist are required' });
