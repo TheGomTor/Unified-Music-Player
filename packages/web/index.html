@@ -3,11 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#111318" />
+    <meta name="theme-color" content="#09090c" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <title>Tunebridge</title>
+    <!-- Start-up screen: plain CSS so it shows before the app's code loads; main.tsx fades it out. -->
+    <style>
+      html, body { background: #09090c; }
+      #splash { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 14px; background: radial-gradient(120% 70% at 50% 40%, #2a1420 0%, #09090c 60%); color: #f4f4f6;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; transition: opacity .4s ease; }
+      #splash.hide { opacity: 0; pointer-events: none; }
+      #splash .splash-icon { width: 112px; height: 112px; filter: drop-shadow(0 12px 32px rgb(255 61 127 / .35)); animation: splash-in .6s ease-out both; }
+      #splash .splash-name { margin: 6px 0 0; font-size: 34px; font-weight: 800; letter-spacing: -.02em; animation: splash-in .6s .12s ease-out both; }
+      #splash .splash-tag { margin: 0; font-size: 16px; color: #a3a3ad; animation: splash-in .6s .24s ease-out both; }
+      @keyframes splash-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) { #splash * { animation: none !important; } }
+    </style>
   </head>
   <body>
+    <div id="splash" role="status" aria-label="Tunebridge is starting">
+      <svg class="splash-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432"><defs><linearGradient id="splash-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF3D7F"/><stop offset="1" stop-color="#FF9A3C"/></linearGradient></defs><rect width="432" height="432" rx="96" fill="url(#splash-bg)"/><g><path d="M 223.65,94.50 A 13.50,13.50 0 0 1 237.15,108.00 L 237.15,244.80 A 13.50,13.50 0 0 1 210.15,244.80 L 210.15,108.00 A 13.50,13.50 0 0 1 223.65,94.50Z" fill="#fff"/><path d="M 223.65,99.90 C 264.15,121.50 318.15,130.50 296.55,220.50 C 307.35,166.50 273.15,150.30 235.35,148.50Z" fill="#fff"/><path d="M 217.62,262.89 Q 240.75,276.30 217.62,289.71 L 158.58,323.73 Q 135.45,337.05 135.45,310.32 L 135.45,242.28 Q 135.45,215.55 158.58,228.87Z" fill="#fff"/></g></svg>
+      <p class="splash-name">Tunebridge</p>
+      <p class="splash-tag">Bridging all your music</p>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

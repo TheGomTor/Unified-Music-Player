@@ -48,7 +48,7 @@ export function Search() {
 
   return (
     <div className="page search-page">
-      <PageHead title="Search" />
+      <PageHead brand title="Search" />
       <form className="search-box" onSubmit={(e) => { e.preventDefault(); remember(); setSubmitted(query.trim()); input.current?.blur(); }} role="search">
         <Icon name="search" size={20} />
         <input ref={input} type="search" placeholder="Songs, artists, albums" value={query} onChange={(e) => setQuery(e.target.value)}

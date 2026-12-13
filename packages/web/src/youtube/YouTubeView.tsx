@@ -87,7 +87,7 @@ export function YouTubeView() {
   const current = kind === 'songs' ? songs : albums;
   return (
     <div className="page youtube">
-      <PageHead title="YouTube Music" />
+      <PageHead brand title="YouTube Music" />
       {hasKey === false && <div className="notice"><span>Add your YouTube API key in <a href="#/settings">⚙ Settings</a> to search YouTube Music.</span></div>}
       <form className="search-box" onSubmit={submit} role="search">
         <Icon name="search" size={20} />

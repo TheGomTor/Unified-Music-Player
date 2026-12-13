@@ -28,7 +28,7 @@ export function Home() {
 
   return (
     <div className="page home">
-      <PageHead title={greeting()} actions={<a className="icon-btn" href={href.settings()} aria-label="Settings"><Icon name="settings" /></a>} />
+      <PageHead brand title={greeting()} actions={<a className="icon-btn" href={href.settings()} aria-label="Settings"><Icon name="settings" /></a>} />
       {empty ? (
         <div className="hero-empty">
           <Icon name="note" size={44} />

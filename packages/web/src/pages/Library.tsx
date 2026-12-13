@@ -32,7 +32,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
 
   return (
     <div className="page library">
-      <PageHead title="Library" actions={<>
+      <PageHead brand title="Library" actions={<>
         <button className="icon-btn" onClick={startRefresh} disabled={refresh?.running} aria-label="Rescan library" title="Rescan library"><Icon name="refresh" className={refresh?.running ? 'spin' : ''} /></button>
         <a className="icon-btn" href={href.settings()} aria-label="Settings"><Icon name="settings" /></a>
       </>} />

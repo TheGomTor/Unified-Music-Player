@@ -146,6 +146,11 @@ packages/
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
   errored or stopped reports "paused", and "loading" reports nothing.
+- **Start-up screen and name:** `index.html` holds a plain-CSS splash (icon, "Tunebridge", "Bridging all your music") that
+  shows before the code loads; `main.tsx` fades it out after ~1.2 s. Android 12+ shows its own icon launch screen first
+  (`windowSplashScreenBackground` #09090c in `styles.xml`). The main tabs pass `brand` to `PageHead` for a small icon +
+  name line above the title (phone only; the sidebar shows it on wide screens). `.statusbar-scrim` sits behind the status
+  bar so pages scrolled under it stay readable.
 - **Crash screen (Android):** `App.java` catches uncaught exceptions and opens `CrashActivity` (process `:crash`) with the
   stack trace, Android version and phone model, plus Copy/Share/Restart.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
