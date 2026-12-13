@@ -152,38 +152,38 @@ describe('TidalService: sign-in, search and favourites import', () => {
 
   it('checks the client ID, sets up TIDAL\'s SDK and opens its sign-in', async () => {
     const { b, native } = setup();
-    expect((await b.tidal.setClientId('has space')).ok).toBe(false);
-    expect((await b.tidal.setClientId('AbCdEf123456')).ok).toBe(true);
+    expect((await b.tidal!.setClientId('has space')).ok).toBe(false);
+    expect((await b.tidal!.setClientId('AbCdEf123456')).ok).toBe(true);
     expect(native.log).toContain('configure AbCdEf123456 search.read,collection.read,playlists.read,playback,user.read,entitlements.read');
-    await b.tidal.signIn();
+    await b.tidal!.signIn();
     expect(native.log).toContain('login');
-    expect((await b.tidal.status()).signedIn).toBe(false);
+    expect((await b.tidal!.status()).signedIn).toBe(false);
     native.emit('authResult', { ok: false, error: 'TIDAL sign-in was cancelled' });
-    await vi.waitFor(async () => expect((await b.tidal.status()).sync.error).toBe('TIDAL sign-in was cancelled'));
+    await vi.waitFor(async () => expect((await b.tidal!.status()).sync.error).toBe('TIDAL sign-in was cancelled'));
   });
 
   it('searches through the plugin, and imports favourites as likes once', async () => {
     const { b, native } = setup();
-    await b.tidal.setClientId('AbCdEf123456');
+    await b.tidal!.setClientId('AbCdEf123456');
     native.signedIn = true;
     native.emit('authResult', { ok: true, error: null });
-    await vi.waitFor(async () => expect((await b.tidal.status()).sync.at).not.toBeNull());
+    await vi.waitFor(async () => expect((await b.tidal!.status()).sync.at).not.toBeNull());
     expect((await b.likes()).tracks.map((l) => l.trackId).sort()).toEqual(['tidal:1', 'tidal:2']);
     const saved = (await b.tracks({ provider: 'tidal' })).tracks;
     expect(saved.map((t) => t.title).sort()).toEqual(['Song 1', 'Song 2']);
     expect(b.artworkUrl(saved[0])).toBe('https://resources.tidal.com/c.jpg');
     expect(b.streamUrl(saved[0])).toMatch(/^about:invalid/);
 
-    const page = await b.tidal.searchSongs('song');
+    const page = await b.tidal!.searchSongs('song');
     expect(page.items.map((t) => [t.id, t.artist, t.album])).toEqual([['tidal:1', 'Band', 'Album']]);
 
     // Un-liking one here sticks through the next import.
     await b.setTracksLiked(['tidal:1'], false);
-    await b.tidal.syncLibrary();
+    await b.tidal!.syncLibrary();
     expect((await b.likes()).tracks.map((l) => l.trackId)).toEqual(['tidal:2']);
 
-    await b.tidal.signOut();
+    await b.tidal!.signOut();
     expect(native.log).toContain('logout');
-    expect((await b.tidal.status()).signedIn).toBe(false);
+    expect((await b.tidal!.status()).signedIn).toBe(false);
   });
 });

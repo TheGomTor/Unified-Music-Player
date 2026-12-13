@@ -1,5 +1,8 @@
 # Set up TIDAL
 
+> **TIDAL is paused in Tunebridge for now.** TIDAL only allows 30-second previews in apps like Tunebridge until it
+> grants full-length access. This guide is kept for when TIDAL comes back.
+
 **Time:** about 5 minutes, once. **Cost:** free to set up; full songs need a **TIDAL subscription** (without one,
 TIDAL plays 30-second previews). **You need:** a TIDAL account and a browser.
 

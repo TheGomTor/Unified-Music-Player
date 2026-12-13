@@ -242,6 +242,11 @@ packages/
   connects early; `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
+- **TIDAL is paused** (`web/src/backend/features.ts` `TIDAL_ENABLED = false`, until phase 4): TIDAL only serves 30-second
+  previews to our developer app (basic THIRD_PARTY access tier, even with a paid plan). While paused: `DeviceBackend` gets
+  `tidal: false` (no `backend.tidal`, so no Streaming row, Settings card or Search section), `isStreamingOn('tidal')` is false so
+  saved TIDAL songs are hidden like a switched-off service, `#/tidal` and `#/guide/tidal` show Home, and the guide index omits it.
+  All the code below is kept and tested; set the flag to true to bring it back.
 - **TIDAL** (`#/tidal`, `web/src/tidal/`, `core/src/tidal.ts`, `backend/tidal.ts`, `TidalPlugin.kt`; Android only): song and
   album search, likes, playlists and an import of the user's TIDAL favourites (`syncLibrary`, on launch every 6 h and from
   Settings; un-likes stay). Uses TIDAL's official Android SDK from Maven Central (`com.tidal.sdk:player` 0.0.80 with the
@@ -308,6 +313,11 @@ Google/YouTube project (so no shared limits or keys inside the APK), and every s
   plain-language errors that say what to do next.
 - **Not doing:** logging in to the Spotify/YouTube websites and reusing their session (against both services' terms,
   blocked by Google in WebViews, Spotify's web player needs DRM that WebViews lack, and it breaks with every site change).
+
+## Planned: phase 4 (only if TIDAL grants full access)
+Bring TIDAL back once TIDAL raises the developer app's access tier for full-length playback: set `TIDAL_ENABLED` to true,
+put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note from `tidal-setup.md`, and test on the phone
+(sign-in, favourites import, search, full-length playback). Users sign out and in again after the update.
 
 ## Environment variables
 See `.env.example`. Summary:
