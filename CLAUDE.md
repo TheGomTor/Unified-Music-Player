@@ -154,7 +154,9 @@ packages/
 - **Crash screen (Android):** `App.java` catches uncaught exceptions and opens `CrashActivity` (process `:crash`) with the
   stack trace, Android version and phone model, plus Copy/Share/Restart.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
-  track in the queue has failed. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
+  track in the queue has failed. From start-up until a song actually plays (`quietErrors`), failures (e.g. the song saved
+  from before the app was closed) are skipped without a notice, and the skip only starts playback if it was asked for
+  (`wantPlay`), since restoring never autoplays. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
   never wipes the local index.
 
 ### Adding a provider

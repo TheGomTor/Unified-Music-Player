@@ -242,6 +242,50 @@ describe('PlayerController', () => {
     expect(e2.preloadedTrackId).toBe('local:L3');
   });
 
+  it('after start-up, skips a saved song that fails without a notice (and without starting playback)', async () => {
+    const mem = new Map<string, string>();
+    const storage: StorageLike = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
+    const p1 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    p1.playTracks(mixed(), 1);
+    await flush();
+
+    FakeAudio.reset();
+    FakeAudio.failing.add('/s/mock:S2');
+    const p2 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    await flush();
+    const s = p2.getSnapshot();
+    expect(s.current!.id).toBe('local:L3');
+    expect(s.notice).toBeNull();
+    expect(s.engine.status).toBe('paused');
+    expect(FakeAudio.all.every((a) => a.paused)).toBe(true);
+  });
+
+  it('after start-up, play continues from the song it skipped to; once a song has played, failures show a notice again', async () => {
+    const mem = new Map<string, string>();
+    const storage: StorageLike = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
+    const p1 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    p1.playTracks(mixed(), 1);
+    await flush();
+
+    FakeAudio.reset();
+    FakeAudio.failing.add('/s/mock:S2');
+    const p2 = new PlayerController(new PlaybackEngine(() => new FakeAudio(), url), storage, 1);
+    await flush();
+    p2.toggle();
+    await flush();
+    let s = p2.getSnapshot();
+    expect(s.notice).toBeNull();
+    expect(s.current!.id).toBe('local:L3');
+    expect(s.engine.status).toBe('playing');
+
+    // Once a song has played, a failing song is reported as before.
+    FakeAudio.failing.add('/s/local:L1');
+    p2.jump(s.queue.items.find((i) => i.track.id === 'local:L1')!.uid);
+    await flush();
+    s = p2.getSnapshot();
+    expect(s.notice).toMatch(/Skipped|Can.t play/);
+  });
+
   it('records recently played songs (deduped, newest first, persisted, pruned on removal)', async () => {
     const mem = new Map<string, string>();
     const storage: StorageLike = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
