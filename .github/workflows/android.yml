@@ -57,7 +57,7 @@ jobs:
           UMP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           UMP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           UMP_VERSION_CODE: ${{ github.run_number }}
-          UMP_VERSION_NAME: 1.0.${{ github.run_number }}
+          UMP_VERSION_NAME: 1.1.${{ github.run_number }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease

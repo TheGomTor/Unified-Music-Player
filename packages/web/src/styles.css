@@ -524,3 +524,9 @@ input[role="switch"]:checked::after { transform: translateX(18px); background: #
 .md-code { display: inline; font: 600 0.92em ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--surface-2); border: 1px solid rgba(255,255,255,.08); border-radius: 6px; padding: 1px 6px; word-break: break-all; cursor: copy; }
 .md-code.static { cursor: default; font-family: inherit; }
 .guide { padding-bottom: 40px; }
+.shelf-actions { display: inline-flex; gap: 16px; align-items: baseline; }
+button.see-all { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; font-weight: 650; color: var(--muted); cursor: pointer; }
+.clear-recent { display: flex; flex-direction: column; gap: 8px; padding-bottom: 6px; }
+.clear-recent .pill { justify-content: center; }
+.clear-recent p { margin: 0 6px 8px; }
+.pill.big { height: 50px; padding: 0 26px; font-size: 16px; }
