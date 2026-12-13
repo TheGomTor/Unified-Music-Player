@@ -6,7 +6,7 @@ import type { SpotifyNative, SpotifyPlayerState } from '../backend/native';
 const END_SLACK_MS = 1500;
 
 /**
- * Plays Spotify songs from our queue in the Spotify app (App Remote SDK; Spotify Premium). The engine
+ * Plays Spotify songs from our queue (mixed with any other source) in the Spotify app (App Remote SDK; Spotify Premium). The engine
  * hands Spotify tracks here and mirrors the state we report, so controls, the scrubber and
  * auto-advance work like for any other song. Spotify keeps playing with the screen off.
  *
@@ -102,6 +102,9 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
     // Another source takes over (or the queue ended): Spotify mustn't keep playing on its own.
     if (wasPlaying) void this.native.pause().catch(() => {});
   }
+
+  /** A Spotify song is next: connect now, so Spotify is awake (and back behind us) before it has to play. */
+  prepare() { void this.ensureConnected().catch(() => {}); }
 
   /** The Spotify app has its own volume (the phone's media volume). */
   setVolume() {}

@@ -36,8 +36,7 @@ export function useSpotifyStatus(): SpotifyStatus | null {
 
 /**
  * Spotify search. Songs and albums can be played, liked and added to playlists like any other song.
- * They play in the Spotify app (Premium), in a queue of their own: playing a Spotify song plays only
- * the Spotify songs of that list.
+ * They play in the Spotify app (Premium), mixed with every other source in one queue.
  */
 export function SpotifyView() {
   const sp = backend.spotify;
@@ -100,7 +99,7 @@ export function SpotifyView() {
       {current.items.length === 0 && !busy && ready && (
         <div className="empty">
           Search Spotify, then play songs, add them to playlists or tap <Icon name="heart" size={16} /> to keep them.<br />
-          <span className="muted small">Spotify songs play in the Spotify app (Premium), with the screen off too. They play in a queue of their own: playing a Spotify song plays only the Spotify songs of that list.</span>
+          <span className="muted small">Spotify songs play in the Spotify app (Premium), with the screen off too. They mix with all your other songs in one queue and one player.</span>
         </div>
       )}
       {kind === 'songs' && songs.items.length > 0 && (

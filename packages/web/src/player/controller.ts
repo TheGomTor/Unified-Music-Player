@@ -172,37 +172,12 @@ export class PlayerController {
   dismissNotice() { this.notice = null; this.publish(); }
 
   // ---------- public API ----------
-  /**
-   * Spotify songs play in the Spotify app, so they get a queue of their own: playing a Spotify song
-   * plays only the Spotify songs of that list, and playing any other song leaves Spotify songs out.
-   */
   playTracks(tracks: Track[], startIndex = 0) {
     this.consecutiveErrors = 0;
-    const start = tracks[startIndex];
-    if (start) {
-      const spotify = isSpotifyTrack(start);
-      const kept = tracks.filter((t) => isSpotifyTrack(t) === spotify);
-      if (kept.length !== tracks.length) { startIndex = kept.indexOf(start); tracks = kept; }
-    }
     this.apply({ type: 'set', tracks, startIndex }, { forceReload: true });
   }
-  enqueue(tracks: Track[]) { const t = this.sameQueue(tracks); if (t.length) this.apply({ type: 'enqueue', tracks: t }, { autoplay: this.queue.order.length === 0 }); }
-  playNext(tracks: Track[]) { const t = this.sameQueue(tracks); if (t.length) this.apply({ type: 'playNext', tracks: t }, { autoplay: this.queue.order.length === 0 }); }
-
-  /** Only songs that can share the current queue (Spotify songs vs. everything else). */
-  private sameQueue(tracks: Track[]): Track[] {
-    const first = this.queue.items[0]?.track ?? tracks[0];
-    if (!first) return tracks;
-    const spotify = isSpotifyTrack(first);
-    const kept = tracks.filter((t) => isSpotifyTrack(t) === spotify);
-    if (kept.length < tracks.length) {
-      this.flash(spotify
-        ? 'Spotify songs play in their own queue, so other songs weren\'t added. Play one of them to start a new queue.'
-        : 'Spotify songs play in their own queue, so they weren\'t added. Play a Spotify song to start a Spotify queue.');
-      if (!kept.length) this.publish();
-    }
-    return kept;
-  }
+  enqueue(tracks: Track[]) { if (tracks.length) this.apply({ type: 'enqueue', tracks }, { autoplay: this.queue.order.length === 0 }); }
+  playNext(tracks: Track[]) { if (tracks.length) this.apply({ type: 'playNext', tracks }, { autoplay: this.queue.order.length === 0 }); }
   remove(uid: string) { this.apply({ type: 'remove', uid }, { autoplay: this.engine.state.status === 'playing' || this.engine.state.status === 'loading' }); }
   /** Take every queue entry of these tracks out (songs removed from the library). */
   removeTracks(trackIds: Iterable<string>) {

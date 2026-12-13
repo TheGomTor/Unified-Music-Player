@@ -8,7 +8,6 @@ import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
-import { openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
 import { QueueList } from './QueueList';
 import { usePip } from '../ui/pip';
 
@@ -132,7 +131,8 @@ function YouTubeStage({ small }: { small: boolean }) {
   const yt = useYouTubePlayer();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { const el = ref.current; yt.attach(el); return () => yt.release(el); }, [yt]);
-  return <div className={`np-video${small ? ' small' : ''}`} ref={ref} />;
+  // Shown where the cover goes, at the cover's size, so a YouTube song looks like any other song.
+  return <div className={small ? 'np-video small' : 'np-art np-art-video'} ref={ref} />;
 }
 
 export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -161,15 +161,10 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <button className="icon-btn" onClick={() => openMenu({ tracks: [t] })} aria-label="More actions"><Icon name="more" /></button>
       </header>
 
-      {isYouTubeTrack(t) && <YouTubeStage small={showQueue} />}
-      {isYouTubeTrack(t) && !showQueue && (
-        <button className="pill small yt-handoff" onClick={() => { player.pause(); void openInYouTubeMusic(youtubeMusicSongUrl(t.sourceId)); }}>
-          <Icon name="youtube" size={16} /> Open in YouTube Music <span className="muted">· plays with the screen off</span>
-        </button>
-      )}
+      {isYouTubeTrack(t) && showQueue && <YouTubeStage small />}
       {showQueue ? (
         <div className="np-queue"><h2>Up next</h2><QueueList compact /></div>
-      ) : isYouTubeTrack(t) ? null : (
+      ) : (
         <div className="np-cover" {...drag}
           onPointerDown={(e) => { drag.onPointerDown(e); swipe.current = { x: e.clientX, y: e.clientY }; }}
           onPointerUp={(e) => {
@@ -179,7 +174,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
             const dx = e.clientX - st.x, dyy = e.clientY - st.y;
             if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dyy) * 1.5) { if (dx < 0) player.next(); else player.previous(); }
           }}>
-          <Artwork key={t.id} track={t} size="fill" className="np-art" />
+          {isYouTubeTrack(t) ? <YouTubeStage small={false} /> : <Artwork key={t.id} track={t} size="fill" className="np-art" />}
         </div>
       )}
 
