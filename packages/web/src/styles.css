@@ -382,6 +382,8 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .settings label.toggle input { width: 20px; height: 20px; accent-color: var(--accent); padding: 0; }
 
 /* YouTube songs in the queue: YouTube's player floats over this stage in Now Playing. */
+.np-art-video { aspect-ratio: 1 / 1; background: #000; overflow: hidden; min-width: 200px; min-height: 200px; }
+.np-art-video iframe { width: 100%; height: 100%; border: 0; }
 .np-video { width: 100%; max-width: 760px; margin: 0 auto; aspect-ratio: 16 / 9; border-radius: 14px; background: #000; flex: 0 0 auto; }
 .np-video.small { max-width: 360px; }
 .yt-host { position: fixed; z-index: 45; border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 18px 50px rgb(0 0 0 / .5); }
@@ -398,7 +400,6 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .pl-tile.pl-art.mosaic { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
 .pl-tile.pl-art .art-fill { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; margin: 0; }
 .pl-tile.pl-art .art-fill img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.yt-handoff { align-self: center; margin-top: -6px; }
 
 /* Dimmed screen while a YouTube song keeps the screen on: the first tap only brightens it. */
 .dim-shield { position: fixed; inset: 0; z-index: 9999; background: transparent; }
@@ -406,11 +407,11 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 
 /* Picture-in-picture window (Android): only the video or cover, and the title. */
 html.pip .np { padding: 6px; gap: 4px; justify-content: center; }
-html.pip .np-head, html.pip .yt-handoff, html.pip .scrubber, html.pip .transport, html.pip .np-foot,
+html.pip .np-head, html.pip .scrubber, html.pip .transport, html.pip .np-foot,
 html.pip .np-error, html.pip .np-queue, html.pip .np-info .badge, html.pip .np-info .heart, html.pip .np-artist,
 html.pip .toasts, html.pip .dim-shield { display: none !important; }
 /* The player fills the square (YouTube letterboxes the video), so it stays near YouTube's 200×200 minimum. */
-html.pip .np-video, html.pip .np-video.small { max-width: none; aspect-ratio: auto; flex: 1 1 auto; min-height: 0; border-radius: 6px; }
+html.pip .np-video, html.pip .np-video.small, html.pip .np-art-video { max-width: none; aspect-ratio: auto; flex: 1 1 auto; min-height: 0; border-radius: 6px; }
 html.pip .yt-host { border-radius: 6px; box-shadow: none; }
 html.pip .np-art { width: min(100%, 70vh); border-radius: 6px; animation: none; }
 html.pip .np-info { justify-content: center; }

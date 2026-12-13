@@ -54,6 +54,8 @@ export interface ExternalPlayer {
   seek(sec: number): void;
   stop(): void;
   setVolume(volume: number, muted: boolean): void;
+  /** The track will play next: get ready (e.g. connect to the app that plays it) so the change is quick. */
+  prepare?(track: Track): void;
 }
 
 type Listener = {
@@ -204,7 +206,7 @@ export class PlaybackEngine {
 
   /** Preload the next track on the standby element (null clears it). External tracks aren't preloaded. */
   preload(track: Track | null): void {
-    if (this.isExternal(track)) track = null;
+    if (track && this.isExternal(track)) { this.externalFor(track)?.prepare?.(track); track = null; }
     if (!track) { this.clearSlot(this.standby); this.standbyTrackId = null; return; }
     if (this.standbyTrackId === track.id) return;
     this.standbyTrackId = track.id;

@@ -50,21 +50,28 @@ beforeEach(() => {
 });
 
 describe('Spotify songs in the player', () => {
-  it('plays only the Spotify songs of a list when a Spotify song is picked, and none otherwise', async () => {
-    player.playTracks([loc('L1'), sp('S1'), loc('L2'), sp('S2')], 1);
+  it('plays Spotify songs in one queue with every other source', async () => {
+    player.playTracks([loc('L1'), sp('S1'), loc('L2')]);
     await flush();
-    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['spotify:S1', 'spotify:S2']);
-    expect(native.log).toEqual(['connect cid', 'play spotify:track:S1']);
-    player.playTracks([loc('L1'), sp('S1'), loc('L2')], 2);
-    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'local:L2']);
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'spotify:S1', 'local:L2']);
+    // A Spotify song is next: Spotify is woken up already, so it starts quickly.
+    expect(native.log).toEqual(['connect cid']);
+    FakeAudio.all.find((a) => a.src === '/s/local:L1')!.end();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('spotify:S1');
+    expect(native.log.at(-1)).toBe('play spotify:track:S1');
+    native.emit({ uri: 'spotify:track:S1', paused: false, positionMs: 1000, durationMs: 100000 });
+    native.emit({ uri: 'spotify:track:S1', paused: true, positionMs: 99_500, durationMs: 100000 });
+    await flush();
     expect(player.getSnapshot().current!.id).toBe('local:L2');
   });
 
-  it("won't mix Spotify songs into another queue (with a notice)", () => {
+  it('adds Spotify songs to any queue', () => {
     player.playTracks([loc('L1')]);
     player.enqueue([sp('S1'), loc('L2')]);
-    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'local:L2']);
-    expect(player.getSnapshot().notice).toMatch(/own queue/);
+    player.playNext([sp('S0')]);
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'spotify:S0', 'spotify:S1', 'local:L2']);
+    expect(player.getSnapshot().notice).toBeNull();
   });
 
   it('mirrors Spotify state and moves on when Spotify finishes the song or moves to another', async () => {

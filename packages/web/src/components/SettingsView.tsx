@@ -258,7 +258,7 @@ function SpotifyCard() {
       <h2>Spotify</h2>
       <p className="muted small">
         Search Spotify on the <a href="#/spotify">Spotify</a> page and import your Liked Songs and playlists. Spotify songs play in the
-        Spotify app (Spotify Premium), with the screen off too, in a queue of their own.
+        Spotify app (Spotify Premium) in the background, with the screen off too, and mix with all your other songs.
       </p>
       {st && !st.clientId && (
         <details className="muted small">

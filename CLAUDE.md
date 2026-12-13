@@ -161,8 +161,9 @@ packages/
   (`Backend.saveTracks`, device only, catalog provider `youtube`; it then shows in Songs/Albums/Artists and search).
   **Playback:** YouTube's terms forbid extracting audio and require visible playback that stops in the background, so the
   engine hands these tracks to an `ExternalPlayer` (`youtube/externalPlayer.ts`, the official IFrame player) instead of
-  `<audio>`. The iframe lives in one fixed `.yt-host` that follows the `.np-video` stage in Now Playing (moving an iframe
-  reloads it); with Now Playing closed it plays in a 200×200 box floating above the mini player
+  `<audio>`. The iframe lives in one fixed `.yt-host` that follows the stage in Now Playing (moving an iframe reloads it):
+  the `.np-art-video` square in the cover's place, so a YouTube song looks like any other, or `.np-video.small` above the
+  queue; with Now Playing closed it plays in a 200×200 box floating above the mini player
   (`components/YouTubeFloat.tsx`: drag the bar to switch corners, tap to open Now Playing, ✕ pauses; the box shows
   while a YouTube song plays or loads). Stages hand over with `attach(el)` / `release(el)` (release only detaches its
   own stage, and a detach only pauses if no stage attached in the same tick). In the background
@@ -188,8 +189,11 @@ packages/
   client's page size to 10 and retries, and paging follows the items received. Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
   (Premium) with the vendored App Remote SDK (`android/app/libs/spotify-app-remote-release-0.8.0.aar` + Gson):
   `SpotifyPlugin.java` ↔ `spotify/externalPlayer.ts`, which detects the end of a song from the player state.
-  **Own queue:** Spotify's rules don't allow mixing its content with other sources, so `PlayerController.playTracks`
-  keeps a queue either all-Spotify or Spotify-free (with a notice). Spotify keeps playing with the screen off.
+  **One queue:** Spotify songs mix with every other source (the user chose this knowing Spotify's developer rules
+  forbid mixing, which can get the client ID revoked). The engine calls `prepare()` when a Spotify song is next, which
+  connects early; `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
+  playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
+  with the screen off.
 
 ## Environment variables
 See `.env.example`. Summary:
