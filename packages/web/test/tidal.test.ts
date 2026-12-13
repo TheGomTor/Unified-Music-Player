@@ -84,6 +84,13 @@ describe('TIDAL songs in the player', () => {
     expect(native.log).toEqual(['play T1 0', 'pause', 'resume', 'seek 42000']);
   });
 
+  it('explains previews caused by the developer app\'s access level, also when TIDAL gives no reason', async () => {
+    player.playTracks([td('T1')]);
+    await flush();
+    native.emit('playerState', state('T1', 'PLAYING', 1000, 'PREVIEW'));
+    expect(player.getSnapshot().notice).toMatch(/only lets this app play 30-second previews/);
+  });
+
   it('ignores events of other songs, and reports TIDAL errors and previews', async () => {
     player.playTracks([td('T1'), td('T2')]);
     await flush();

@@ -313,7 +313,9 @@ class TidalPlugin : Plugin() {
         val eng = p.playbackEngine
         val ctx = eng.playbackContext
         val state = eng.playbackState
+        // TIDAL may serve a preview without saying why (its reason names changed): still report it.
         val preview = (ctx as? PlaybackContext.Track)?.previewReason?.name
+            ?: if (ctx?.assetPresentation?.name == "PREVIEW") "PREVIEW" else null
         notifyListeners(
             "playerState",
             JSObject()

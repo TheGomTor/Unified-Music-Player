@@ -81,7 +81,9 @@ export class TidalExternalPlayer implements ExternalPlayer {
       this.previewNoted = true;
       this.onNotice?.(s.preview === 'SUBSCRIPTION'
         ? 'TIDAL is playing a 30-second preview: full songs need a TIDAL subscription.'
-        : 'TIDAL is playing a 30-second preview of this song.');
+        : s.preview === 'PURCHASE'
+          ? 'TIDAL is playing a 30-second preview: this song has to be bought on TIDAL.'
+          : 'TIDAL only lets this app play 30-second previews. Full songs need TIDAL to raise your developer app\'s access level (see the TIDAL guide).');
     }
     if (s.state === 'PLAYING' && s.positionMs > 0) this.heard = true;
     const status = s.state === 'PLAYING' ? 'playing' : s.state === 'STALLED' ? 'loading' : 'paused';
