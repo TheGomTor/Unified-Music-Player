@@ -66,6 +66,21 @@ describe('Spotify songs in the player', () => {
     expect(player.getSnapshot().current!.id).toBe('local:L2');
   });
 
+  it('plays when the song is picked while the early connect is still running (one connection, not two)', async () => {
+    let finish!: () => void;
+    let calls = 0;
+    native.connect = async () => { calls++; await new Promise<void>((r) => { finish = r; }); native.log.push('connect cid'); };
+    player.playTracks([loc('L1'), sp('S1')]); // S1 is next: connects early
+    await flush();
+    player.next(); // the user skips to it before Spotify answered
+    await flush();
+    expect(calls).toBe(1);
+    finish();
+    await flush();
+    expect(native.log).toEqual(['connect cid', 'play spotify:track:S1']);
+    expect(player.getSnapshot().current!.id).toBe('spotify:S1');
+  });
+
   it('adds Spotify songs to any queue', () => {
     player.playTracks([loc('L1')]);
     player.enqueue([sp('S1'), loc('L2')]);

@@ -240,7 +240,8 @@ packages/
   `SpotifyPlugin.java` ↔ `spotify/externalPlayer.ts`, which detects the end of a song from the player state.
   **One queue:** Spotify songs mix with every other source (the user chose this knowing Spotify's developer rules
   forbid mixing, which can get the client ID revoked). The engine calls `prepare()` when a Spotify song is next, which
-  connects early; `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
+  connects early (one connection at a time: `ensureConnected` shares a pending connect, and `SpotifyPlugin.connect` makes later
+  calls wait for the running one instead of refusing with "Already connecting"; it gives up after 30 s with a plain message); `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
 - **TIDAL is paused** (`web/src/backend/features.ts` `TIDAL_ENABLED = false`, until phase 4): TIDAL only serves 30-second

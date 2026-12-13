@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.os.Handler;
 import android.os.Looper;
+import java.util.ArrayList;
+import java.util.List;
 import androidx.lifecycle.Lifecycle;
 import androidx.appcompat.app.AppCompatActivity;
 import android.content.Intent;
@@ -44,6 +46,12 @@ public class SpotifyPlugin extends Plugin {
     private SpotifyAppRemote remote;
     private Subscription<PlayerState> stateSub;
     private boolean connecting = false;
+    /** Calls that asked to connect while a connection was already being made: answered together with it. */
+    private final List<PluginCall> waiting = new ArrayList<>();
+    /** Counts connection attempts, so a time-out only ends the attempt it was set for. */
+    private int attempt = 0;
+    /** How long to wait for the Spotify app before giving up (it may need a moment to start, or show its consent screen). */
+    private static final long CONNECT_TIMEOUT_MS = 30_000;
 
     /** The live plugin, so closing the app can pause Spotify (AppClose). */
     private static volatile SpotifyPlugin instance;
@@ -108,34 +116,54 @@ public class SpotifyPlugin extends Plugin {
         if (clientId == null || clientId.isEmpty()) { call.reject("Add your Spotify client ID in Settings first"); return; }
         if (remote != null && remote.isConnected()) { call.resolve(); return; }
         if (!SpotifyAppRemote.isSpotifyInstalled(getContext())) { call.reject("Install the Spotify app to play Spotify songs", "NOT_INSTALLED"); return; }
-        if (connecting) { call.reject("Already connecting to Spotify"); return; }
-        connecting = true;
+        // A second request (e.g. "play" while the early connect for the next song is still running) waits for the same one.
+        final int mine;
+        synchronized (this) {
+            waiting.add(call);
+            if (connecting) return;
+            connecting = true;
+            mine = ++attempt;
+        }
         final boolean wasInFront = inFront();
         ConnectionParams params = new ConnectionParams.Builder(clientId)
             .setRedirectUri(REDIRECT_SCHEME + "://" + REDIRECT_HOST)
             .showAuthView(true)
             .build();
+        // If Spotify never answers (it can stay asleep on phones that stop background apps), don't stay stuck "connecting".
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            finish(mine, false, "The Spotify app didn't answer. Open Spotify once, check you're logged in, then try again.", "CONNECT_TIMEOUT");
+        }, CONNECT_TIMEOUT_MS);
         SpotifyAppRemote.connect(getActivity() != null ? getActivity() : getContext(), params, new Connector.ConnectionListener() {
             private boolean answered = false;
 
             @Override
             public void onConnected(SpotifyAppRemote r) {
-                connecting = false;
                 remote = r;
                 subscribe();
                 // Waking Spotify can bring its screen up: the app is one player, so come back in front.
                 if (wasInFront) bringBack();
-                if (!answered) { answered = true; call.resolve(); }
+                if (!answered) { answered = true; finish(mine, true, null, null); }
             }
 
             @Override
             public void onFailure(Throwable error) {
-                connecting = false;
-                dropRemote();
-                if (!answered) { answered = true; call.reject(describe(error), code(error)); return; }
+                if (attempt == mine) dropRemote(); // an old attempt failing late mustn't drop a newer connection
+                if (!answered) { answered = true; finish(mine, false, describe(error), code(error)); return; }
                 notifyListeners("disconnected", new JSObject()); // the connection was lost later
             }
         });
+    }
+
+    /** Ends connection attempt `mine` (if it's still the current one) and answers every call waiting for it. */
+    private void finish(int mine, boolean ok, String message, String code) {
+        List<PluginCall> calls;
+        synchronized (this) {
+            if (!connecting || attempt != mine) return; // already timed out, or a newer attempt owns the waiting calls
+            connecting = false;
+            calls = new ArrayList<>(waiting);
+            waiting.clear();
+        }
+        for (PluginCall c : calls) { if (ok) c.resolve(); else c.reject(message, code); }
     }
 
     /** Our screen is showing (not in the background, not in picture-in-picture behind another app). */
