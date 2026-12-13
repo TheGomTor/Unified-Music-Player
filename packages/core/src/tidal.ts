@@ -13,7 +13,7 @@ export const TIDAL_PAGE = 20;
 /** Where TIDAL's sign-in comes back to (must be added to the app in the TIDAL developer dashboard). */
 export const TIDAL_REDIRECT_URI = 'unifiedplayer://tidal-callback';
 /** Permissions asked at sign-in: search, reading favourites and playlists, and playing full songs. */
-export const TIDAL_SCOPES = ['search.read', 'collection.read', 'playlists.read', 'playback'];
+export const TIDAL_SCOPES = ['search.read', 'collection.read', 'playlists.read', 'playback', 'user.read', 'entitlements.read'];
 
 export class TidalError extends Error {
   constructor(message: string, readonly status: number) { super(message); }

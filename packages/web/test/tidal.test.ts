@@ -147,7 +147,7 @@ describe('TidalService: sign-in, search and favourites import', () => {
     const { b, native } = setup();
     expect((await b.tidal.setClientId('has space')).ok).toBe(false);
     expect((await b.tidal.setClientId('AbCdEf123456')).ok).toBe(true);
-    expect(native.log).toContain('configure AbCdEf123456 search.read,collection.read,playlists.read,playback');
+    expect(native.log).toContain('configure AbCdEf123456 search.read,collection.read,playlists.read,playback,user.read,entitlements.read');
     await b.tidal.signIn();
     expect(native.log).toContain('login');
     expect((await b.tidal.status()).signedIn).toBe(false);

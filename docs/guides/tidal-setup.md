@@ -12,7 +12,7 @@ TIDAL asks every app that connects to it to be registered once, which gives it a
 1. In a browser, go to **developer.tidal.com**, log in with your TIDAL account and open the **Dashboard**.
 2. Create a new app. Name it `Tunebridge`.
 3. In the app's settings, add this **Redirect URI**: `unifiedplayer://tidal-callback`
-4. Under **Scopes**, turn on all four of these: `search.read`, `collection.read`, `playlists.read`, `playback`.
+4. Under **Scopes**, turn on all six of these: `search.read`, `collection.read`, `playlists.read`, `playback`, `user.read`, `entitlements.read`.
 5. Tap **Save**.
 6. Copy the app's **Client ID**. Don't copy the **Client Secret**: Tunebridge doesn't need it, and it should stay
    private.

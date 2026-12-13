@@ -247,7 +247,7 @@ packages/
   Settings; un-likes stay). Uses TIDAL's official Android SDK from Maven Central (`com.tidal.sdk:player` 0.0.80 with the
   `auth` 0.10.1 / `eventproducer` 0.3.2 it was built against; TrueTime comes from JitPack, limited to `com.github.*`). The
   plugin is the app's only Kotlin file (AGP 9 built-in Kotlin). **Sign-in**: the user's own client ID (Settings,
-  `settings.tidal.v1`, no secret); the auth module's login (Authorization Code + PKCE, scopes `TIDAL_SCOPES`) opens in the
+  `settings.tidal.v1`, no secret); the auth module's login (Authorization Code + PKCE, scopes `TIDAL_SCOPES`; `user.read` + `entitlements.read` were added while track manifests answered 500, in case the stream needs them) opens in the
   browser and comes back to `unifiedplayer://tidal-callback` (intent-filter; `authResult` event). The SDK stores the tokens
   encrypted and refreshes them; JS only asks `token()` for a current one (plus the user id). `TidalAuth` is one instance per
   process, so a changed client ID needs an app restart (`restartNeeded`). **API**: `openapi.tidal.com/v2` (JSON:API,
