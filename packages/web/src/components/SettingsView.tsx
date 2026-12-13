@@ -8,6 +8,8 @@ import { Icon } from '../ui/icons';
 import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
+import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
+import { useStreamingOn } from './useStreaming';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -231,7 +233,7 @@ function YouTubeKeyForm() {
 
   return (
     <form className="card" onSubmit={submit}>
-      <h2>YouTube Music</h2>
+      <ServiceHead title="YouTube Music" service="youtube" configured={Boolean(hasKey)} />
       <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
       <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
@@ -240,6 +242,20 @@ function YouTubeKeyForm() {
         {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
       </div>
     </form>
+  );
+}
+
+/** A streaming service's heading, with its on/off switch once it's set up. */
+function ServiceHead({ title, service, configured }: { title: string; service: StreamingService; configured: boolean }) {
+  const on = useStreamingOn(service);
+  return (
+    <>
+      <div className="service-head">
+        <h2>{title}</h2>
+        {configured && <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />}
+      </div>
+      {configured && !on && <div className="notice">Off: {title} is hidden from the menu and Search{service === 'spotify' ? ' and your library isn\'t imported' : ''}. Your {service === 'spotify' ? 'sign-in' : 'key'} and saved songs stay; switch it on to use it again.</div>}
+    </>
   );
 }
 
@@ -263,7 +279,7 @@ function SpotifyCard() {
   const sync = st?.sync;
   return (
     <div className="card">
-      <h2>Spotify</h2>
+      <ServiceHead title="Spotify" service="spotify" configured={Boolean(st?.signedIn)} />
       <p className="muted small">
         Search Spotify on the <a href="#/spotify">Spotify</a> page and import your Liked Songs and playlists. Spotify songs play in the
         Spotify app (Spotify Premium) in the background, with the screen off too, and mix with all your other songs.
