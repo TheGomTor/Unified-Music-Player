@@ -81,6 +81,21 @@ describe('Spotify songs in the player', () => {
     expect(player.getSnapshot().current!.id).toBe('spotify:S1');
   });
 
+  it('shows playing when Spotify reports it before its play command has answered', async () => {
+    let answer!: () => void;
+    native.play = async ({ uri }) => {
+      native.emit({ uri, paused: false, positionMs: 0, durationMs: 100000 }); // Spotify is already playing
+      await new Promise<void>((r) => { answer = r; });
+      native.log.push(`play ${uri}`);
+    };
+    player.playTracks([sp('S1')]);
+    await flush();
+    expect(player.getSnapshot().engine.status).toBe('loading');
+    answer();
+    await flush();
+    expect(player.getSnapshot().engine.status).toBe('playing'); // no further report needed
+  });
+
   it('adds Spotify songs to any queue', () => {
     player.playTracks([loc('L1')]);
     player.enqueue([sp('S1'), loc('L2')]);
