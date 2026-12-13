@@ -10,8 +10,13 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.tidal.sdk.auth.TidalAuth
 import com.tidal.sdk.auth.model.AuthConfig
 import com.tidal.sdk.auth.model.AuthResult
+import com.tidal.sdk.auth.model.AuthorizationError
 import com.tidal.sdk.auth.model.LoginConfig
 import com.tidal.sdk.auth.model.QueryParameter
+import com.tidal.sdk.common.NetworkError
+import com.tidal.sdk.common.TidalError
+import com.tidal.sdk.common.TidalMessage
+import com.tidal.sdk.common.UnexpectedError
 import com.tidal.sdk.eventproducer.EventProducer
 import com.tidal.sdk.eventproducer.model.ConsentCategory
 import com.tidal.sdk.eventproducer.model.EventsConfig
@@ -88,21 +93,39 @@ class TidalPlugin : Plugin() {
             return
         }
         val query = data.query
+        // auth 0.10.1 wants the whole return address (it reads the redirect URI before the "?" and the code after it);
+        // newer SDKs take only the query. Passing the query here made TIDAL refuse the token swap (redirect mismatch).
+        val returned = data.toString()
         if (query.isNullOrEmpty() || data.getQueryParameter("error") != null) {
             val why = data.getQueryParameter("error_description") ?: data.getQueryParameter("error") ?: "no answer"
             notifyListeners("authResult", JSObject().put("ok", false).put("error", if (why == "access_denied") "TIDAL sign-in was cancelled" else "TIDAL sign-in failed: $why"))
             return
         }
         scope.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { a.auth.finalizeLogin(query) } }
+            val r = withContext(Dispatchers.IO) { runCatching { a.auth.finalizeLogin(returned) } }
             val res = r.getOrNull()
             val ok = res is AuthResult.Success
             val err = when {
                 r.isFailure -> r.exceptionOrNull()?.message ?: "unknown error"
-                res is AuthResult.Failure -> res.message?.toString() ?: "unknown error"
+                res is AuthResult.Failure -> describeError(res.message)
                 else -> null
             }
             notifyListeners("authResult", JSObject().put("ok", ok).put("error", if (ok) null else "TIDAL sign-in failed: $err"))
+        }
+    }
+
+    /** A readable reason for a failed sign-in: the SDK's errors have no useful toString(). */
+    private fun describeError(m: TidalMessage?): String {
+        val e = m as? TidalError ?: return m?.javaClass?.simpleName ?: "unknown error"
+        val http = e.code.toIntOrNull()
+        val sub = (e as? UnexpectedError)?.subStatus?.let { " / $it" } ?: ""
+        return when {
+            e is AuthorizationError -> "the sign-in didn't match the one started in this app. Tap Sign in to TIDAL again."
+            e is NetworkError -> "no connection to TIDAL. Check the internet and try again."
+            http == 400 -> "TIDAL refused the request (400$sub). Check the Redirect URI and the four scopes in your TIDAL app."
+            http == 401 || http == 403 -> "TIDAL didn't accept the client ID ($http$sub). Check it in your TIDAL app."
+            http != null -> "TIDAL answered $http$sub. Try again."
+            else -> e.javaClass.simpleName + (if (e.code.isNotEmpty()) " (${e.code})" else "")
         }
     }
 

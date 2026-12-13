@@ -356,5 +356,8 @@ See `.env.example`. Summary:
 - Keep `core` free of I/O and DOM so it stays trivially testable.
 - `node:sqlite` on Node 22 cuts TEXT read back at the first NUL (writes and `WHERE x = ?` keep the whole string). Keys
   with a NUL separator (core `albumKey`) must be rebuilt from their parts after a read, never taken from a row (`likes.ts`).
+- TIDAL `auth` 0.10.1: `finalizeLogin` takes the **whole** return URI (it sends the part before `?` as `redirect_uri`);
+  newer SDK versions take only the query. Passing only the query made TIDAL refuse the token swap ("UnexpectedError").
+  Check the SDK version's sources (Maven Central `-sources.jar`) before changing auth calls, not the GitHub main branch.
 - Android plugins: read numbers from JS with `call.getData().optLong/optDouble`, not `call.getLong`, which returns the
   default for any number JSON parsed as an Integer (that once made every Spotify seek restart the song).
