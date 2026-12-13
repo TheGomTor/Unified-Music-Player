@@ -232,6 +232,29 @@ packages/
   or a recent search) and kept in module memory. "See all" and Spotify album cards open the Spotify/YouTube tab on those
   results via `showSpotify` / `showYouTube` (they set the tab's memory), so nothing is searched again.
 
+## Planned: phase 3 (not started; the user decides when to build it)
+Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
+Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a
+**step-by-step guide** written for non-technical people (short numbered steps, exact button names, a screenshot per step,
+"what you should see now", common mistakes).
+- **Guides:** Markdown in `docs/guides/` (spotify-setup, youtube-setup, background-playback for Xiaomi/Samsung battery
+  settings), also **bundled in the app** and opened from Settings and the setup screens ("Show me how"). The repo is
+  private, so a GitHub link alone wouldn't open for other people; publish the guides too (GitHub Pages or making the repo
+  public) only if the user wants shareable links.
+- **Spotify:** keep the existing official sign-in (PKCE); the client ID step becomes a guided screen: open the dashboard
+  button → guide → paste field that checks the ID's format and says plainly what's wrong. Spell out that development mode
+  only works for accounts added in the dashboard's User Management (max 25), and how to add someone.
+- **YouTube:** offer **Sign in with Google** (OAuth through the system browser with PKCE; Google blocks WebView sign-in)
+  using the person's own Google Cloud OAuth client, plus import of their YouTube playlists and liked videos (`LL`). Keep the
+  API key as the simpler fallback for search only. The guide covers creating the project, enabling the YouTube Data API,
+  the consent screen (adding themselves as a test user) and the Android OAuth client (package + signing SHA-1, shown in the
+  app with a Copy button). Expect Google's "hasn't verified this app" screen; the guide shows what to tap.
+- **Also (assumed, confirm before building):** a first-run setup assistant (music access → background playback → optional
+  Spotify/YouTube, each skippable), technical settings (Subsonic, keys, IDs, battery details) under **Advanced**, and
+  plain-language errors that say what to do next.
+- **Not doing:** logging in to the Spotify/YouTube websites and reusing their session (against both services' terms,
+  blocked by Google in WebViews, Spotify's web player needs DRM that WebViews lack, and it breaks with every site change).
+
 ## Environment variables
 See `.env.example`. Summary:
 
