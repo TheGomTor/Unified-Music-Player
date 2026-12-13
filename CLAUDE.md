@@ -172,6 +172,12 @@ packages/
   past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
   FLAG_KEEP_SCREEN_ON; Screen Wake Lock in a browser) and dims it after 30 s without a touch (`setDimmed`, window
   brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default).
+  While a YouTube song is current, `ShowOverLockScreen` (keepScreen.tsx, `ump.ytLockScreen.v1`, on by default) calls
+  `PlaybackPlugin.setShowWhenLocked` so the player shows over the lock screen. The power button can't be stopped:
+  `MainActivity.onStop` sends `umpscreenoff` before `umphidden` when the screen is off, `createVisibility` reports
+  `(hidden, screenOff)` (hidden is reported 250 ms late so the order doesn't matter), and `controller.setHidden(…,
+  {screenOff})` pauses the YouTube song and continues it on wake (`resumeOnWake`, cleared by a manual play/pause)
+  instead of skipping it.
   Minimising while a YouTube song plays enters **picture-in-picture** instead (square window so the player stays near
   YouTube's 200×200 minimum): `usePictureInPicture` calls `PlaybackPlugin.setPip({auto, playing})` (auto-enter on 12+,
   `MainActivity.onUserLeaveHint` on every version, since MIUI ignores auto-enter; previous/play-pause/next RemoteActions come back as `pipAction`). PiP only

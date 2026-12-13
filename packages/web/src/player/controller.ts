@@ -39,6 +39,8 @@ export class PlayerController {
   private history: Track[] = [];
   /** App in the background / screen off: YouTube songs can't play then, so they're skipped. */
   private hidden = false;
+  /** The YouTube song paused because the screen went off: it continues when the screen comes back. */
+  private resumeOnWake: string | null = null;
   /** Songs that can only play while visible (YouTube); skipped in the background. */
   private visibleOnly = (t: Track | null | undefined) => Boolean(t && isYouTubeTrack(t) && this.engine.isExternal(t));
 
@@ -100,16 +102,23 @@ export class PlayerController {
 
   /**
    * Tell the player whether the app is visible. Going to the background while a YouTube song plays
-   * pauses it (YouTube only plays visibly) and moves on to the next song our engine can play.
+   * pauses it (YouTube only plays visibly) and moves on to the next song our engine can play. When the
+   * screen merely went off (power button), the song is paused instead and continues when the phone wakes.
    */
-  setHidden(hidden: boolean) {
+  setHidden(hidden: boolean, opts: { screenOff?: boolean } = {}) {
     if (this.hidden === hidden) return;
     this.hidden = hidden;
     const cur = currentItem(this.queue);
+    if (!hidden) {
+      const resume = this.resumeOnWake;
+      this.resumeOnWake = null;
+      if (cur && resume === cur.uid && this.engine.state.status === 'paused') this.engine.play();
+    }
     if (!hidden || !cur || !this.visibleOnly(cur.track)) { if (cur) this.engine.preload(this.nextPlayable()); return; }
     const wasPlaying = this.engine.state.status === 'playing' || this.engine.state.status === 'loading';
     this.engine.pause();
     if (!wasPlaying) return;
+    if (opts.screenOff) { this.resumeOnWake = cur.uid; return; }
     const uid = cur.uid;
     this.flash('YouTube songs can\'t play with the screen off, so they were skipped. Use “Open in YouTube Music” to keep listening to them.');
     this.apply({ type: 'next' });
@@ -213,12 +222,13 @@ export class PlayerController {
   }
 
   toggle() {
+    this.resumeOnWake = null;
     if (!this.snapshot.current) return;
     if (this.queue.ended) { this.queue = { ...this.queue, ended: false }; this.engine.play(); this.publish(); return; }
     this.engine.toggle();
   }
-  play() { this.engine.play(); }
-  pause() { this.engine.pause(); }
+  play() { this.resumeOnWake = null; this.engine.play(); }
+  pause() { this.resumeOnWake = null; this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
   setVolume(v: number) { this.engine.setVolume(v); this.persist(); }
   setMuted(m: boolean) { this.engine.setMuted(m); this.persist(); }

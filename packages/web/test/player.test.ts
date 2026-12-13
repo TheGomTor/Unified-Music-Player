@@ -348,6 +348,25 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
   });
 
+  it('when the screen goes off, pauses the YouTube song and continues it on wake instead of skipping', async () => {
+    player.playTracks([yt('Y1'), tr('L1')]);
+    ext.hidden = true;
+    player.setHidden(true, { screenOff: true });
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('youtube:Y1');
+    expect(ext.log.at(-1)).toBe('pause');
+    expect(player.getSnapshot().notice).toBeNull();
+    ext.hidden = false;
+    player.setHidden(false);
+    expect(ext.log.at(-1)).toBe('play');
+    // Paused by hand while the screen was off: waking doesn't start it again.
+    player.setHidden(true, { screenOff: true });
+    player.pause();
+    const n = ext.log.length;
+    player.setHidden(false);
+    expect(ext.log.length).toBe(n);
+  });
+
   it('a paused YouTube song stays put in the background; nothing left to play stops there', async () => {
     player.playTracks([yt('Y1'), tr('L1')]);
     player.pause();
@@ -361,5 +380,28 @@ describe('YouTube songs in the queue (external player)', () => {
     p2.setHidden(true);
     expect(p2.getSnapshot().current!.id).toBe('youtube:Y2');
     expect(p2.getSnapshot().engine.status).toBe('paused');
+  });
+});
+
+describe('createVisibility', () => {
+  it('tells a screen-off apart from leaving the app, whichever event comes first', async () => {
+    const { createVisibility } = await import('../src/youtube/externalPlayer');
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    const g = globalThis as { document?: unknown };
+    const before = g.document;
+    g.document = doc;
+    const document = doc;
+    const seen: [boolean, boolean][] = [];
+    const v = createVisibility((h, off) => seen.push([h, off]), 0);
+    document.dispatchEvent(new Event('umpscreenoff'));
+    document.dispatchEvent(new Event('umphidden'));
+    await flush();
+    document.dispatchEvent(new Event('umpvisible'));
+    document.dispatchEvent(new Event('umphidden'));
+    await flush();
+    document.dispatchEvent(new Event('umpvisible'));
+    v.dispose();
+    g.document = before;
+    expect(seen).toEqual([[true, true], [false, false], [true, false], [false, false]]);
   });
 });

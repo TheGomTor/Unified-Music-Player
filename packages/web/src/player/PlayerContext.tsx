@@ -7,7 +7,7 @@ import { backend } from '../backend';
 import { nativePlayback, nativeSpotify } from '../backend/native';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { isYouTubeTrack } from '@ump/core';
-import { KeepScreenOn } from './keepScreen';
+import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -27,14 +27,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const sp = backend.spotify;
       engine.addExternalPlayer(new SpotifyExternalPlayer(nativeSpotify, () => sp.getClientId()));
     }
-    vis = createVisibility((hidden) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden); });
+    vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
     return { controller, youtube };
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
   usePictureInPicture(controller);
-  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /></YtCtx.Provider></Ctx.Provider>;
+  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></YtCtx.Provider></Ctx.Provider>;
 }
 
 /** The YouTube player: Now Playing gives it a place to show the video (attach). */
