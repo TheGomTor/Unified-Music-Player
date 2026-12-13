@@ -25,7 +25,7 @@ npm install && cp .env.example .env    # set MUSIC_DIR
 npm run dev                            # open http://localhost:5173
 ```
 
-See **[CLAUDE.md](CLAUDE.md)** for architecture, configuration, API and testing.
+See **[tunebridge.md](tunebridge.md)** for architecture, configuration, API and testing.
 
 Keyboard: `Space` play/pause · `←/→` seek ±5s · `Shift+←/→` previous/next · `S` shuffle · `R` repeat · `M` mute · `/` search.
 
@@ -55,7 +55,7 @@ because YouTube's terms require that player to be visible, YouTube songs are ski
 3. Open *Tunebridge*, allow **Music and audio** access, and optionally add your Subsonic server in ⚙ Settings.
 
 Later builds install as updates over the previous one, provided the release signing key secrets are set
-(see [CLAUDE.md](CLAUDE.md#android-app)).
+(see [tunebridge.md](tunebridge.md#android-app)).
 
 ## DRM & commercial services
 
