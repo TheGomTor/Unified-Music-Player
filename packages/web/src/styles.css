@@ -313,6 +313,8 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .toast { background: #f4f4f6; color: #111; padding: 11px 16px; border-radius: 12px; font-size: 14px; font-weight: 550; box-shadow: 0 10px 30px rgb(0 0 0 / .4); max-width: 520px; animation: toast-in .25s ease; }
 @keyframes toast-in { from { transform: translateY(10px); opacity: 0; } }
 .player-notice { margin: 0 8px 8px; padding: 10px 14px; border-radius: 12px; background: #3b1520; color: #fda4af; font-size: 13px; cursor: pointer; }
+/* Now Playing covers the dock: show the notice on top of it, under the header. */
+.player-notice.over-np { position: fixed; z-index: 45; left: 12px; right: 12px; top: calc(var(--safe-t) + 64px); bottom: auto; margin: 0; transform: none; max-width: none; box-shadow: 0 8px 24px rgb(0 0 0 / .5); }
 
 /* ---------- settings ---------- */
 .settings .card { background: var(--surface); border-radius: var(--radius-lg); padding: 18px; display: flex; flex-direction: column; gap: 12px; max-width: 680px; }
