@@ -189,7 +189,10 @@ public class SpotifyPlugin extends Plugin {
     @PluginMethod
     public void seekTo(PluginCall call) {
         if (!connected(call)) return;
-        long ms = call.getLong("ms", 0L);
+        // Not call.getLong: it only accepts values JSON parsed as Long, and a position like 95000 arrives as an
+        // Integer, so it fell back to 0 and every seek restarted the song. optLong takes any number.
+        long ms = call.getData().optLong("ms", -1L);
+        if (ms < 0) { call.reject("No position to seek to"); return; }
         answer(call, remote.getPlayerApi().seekTo(Math.max(0L, ms)));
     }
 
