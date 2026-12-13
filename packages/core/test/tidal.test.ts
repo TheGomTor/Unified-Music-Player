@@ -65,6 +65,7 @@ describe('TIDAL client', () => {
   it('searches songs with artists, album and cover', async () => {
     const calls: string[] = [];
     const c = client({
+      '/searchResults': (u) => ({ data: [{ id: `sr-${u.searchParams.get('filter[query]')}`, type: 'searchResults' }] }),
       '/relationships/tracks': () => ({ data: [{ id: '1', type: 'tracks' }, { id: '2', type: 'tracks' }], links: { self: '/x', next: '/x?page[cursor]=p2' } }),
       ...catalog,
     }, calls);
@@ -75,11 +76,15 @@ describe('TIDAL client', () => {
       { id: 'tidal:2', title: 'Song Two (Live)', artist: 'Ana' },
     ]);
     expect(page.items[0].artworkUrl).toBe('https://img/art1/320.jpg');
-    expect(calls[0]).toContain('/searchResults/ana%20song/relationships/tracks');
+    expect(calls[0]).toBe('/v2/searchResults?filter%5Bquery%5D=ana+song');
+    expect(calls[1]).toContain('/searchResults/sr-ana%20song/relationships/tracks');
+    // The next page reuses the search's id.
+    await c.searchSongs('ana song', 'p2');
+    expect(calls.filter((x) => x.startsWith('/v2/searchResults?')).length).toBe(1);
   });
 
   it('searches albums', async () => {
-    const c = client({ '/relationships/albums': () => ({ data: [{ id: 'al1', type: 'albums' }, { id: 'al2', type: 'albums' }], links: { self: '/x' } }), ...catalog });
+    const c = client({ '/searchResults': () => ({ data: [{ id: 'sr', type: 'searchResults' }] }), '/relationships/albums': () => ({ data: [{ id: 'al1', type: 'albums' }, { id: 'al2', type: 'albums' }], links: { self: '/x' } }), ...catalog });
     const page = await c.searchAlbums('record');
     expect(page.next).toBeNull();
     expect(page.items).toEqual([
