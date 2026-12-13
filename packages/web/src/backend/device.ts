@@ -278,7 +278,7 @@ export class DeviceBackend implements Backend {
     if (!lib) return null;
     const perm = await lib.permission(true);
     if (perm !== 'granted') {
-      this.status.local = { available: false, message: 'Music access not allowed — allow it in Android Settings › Apps › Unified Player › Permissions' };
+      this.status.local = { available: false, message: 'Music access not allowed — allow it in Android Settings › Apps › Tunebridge › Permissions' };
       throw new Error('permission to read music was denied');
     }
     const rows = await lib.list();

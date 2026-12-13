@@ -6,7 +6,7 @@ import android.content.IntentSender;
 import android.os.Bundle;
 
 /**
- * Invisible screen that shows Android's "Allow Unified Player to modify this audio file?" prompt
+ * Invisible screen that shows Android's "Allow Tunebridge to modify this audio file?" prompt
  * (an IntentSender from MediaStore) and hands the answer back to MediaLibraryPlugin.
  * It exists so the plugin can use Capacitor's own startActivityForResult instead of registering an
  * activity-result launcher while the app starts up.

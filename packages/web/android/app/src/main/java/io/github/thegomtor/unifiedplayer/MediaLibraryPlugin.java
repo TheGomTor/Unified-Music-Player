@@ -177,7 +177,7 @@ public class MediaLibraryPlugin extends Plugin {
         else call.reject("You didn't allow the app to change music files", "PERMISSION_DENIED");
     }
 
-    /** Show Android's "Allow Unified Player to modify this audio file?" prompt (Android 10+). */
+    /** Show Android's "Allow Tunebridge to modify this audio file?" prompt (Android 10+). */
     private void askConsent(PluginCall call, IntentSender sender) {
         Intent intent = new Intent(getContext(), WriteConsentActivity.class).putExtra(WriteConsentActivity.EXTRA_SENDER, sender);
         startActivityForResult(call, intent, "onWriteConsent");

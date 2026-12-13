@@ -1,4 +1,4 @@
-# CLAUDE.md — Unified Music Player
+# CLAUDE.md — Tunebridge (repo: Unified-Music-Player)
 
 A local web app that plays **local files and streaming tracks from one queue and one library**.
 Node/Fastify server (library index, providers, streaming proxy) + React/Vite UI (playback).

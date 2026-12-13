@@ -33,7 +33,7 @@ public class CrashActivity extends Activity {
         root.setBackgroundColor(Color.rgb(16, 16, 20));
 
         TextView title = new TextView(this);
-        title.setText("Unified Player crashed");
+        title.setText("Tunebridge crashed");
         title.setTextColor(Color.WHITE);
         title.setTextSize(22);
         title.setTypeface(Typeface.DEFAULT_BOLD);

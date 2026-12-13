@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'io.github.thegomtor.unifiedplayer',
-  appName: 'Unified Player',
+  appName: 'Tunebridge',
   webDir: 'dist',
   android: {
     // Many self-hosted Navidrome/Subsonic servers are plain http:// on the home network;
