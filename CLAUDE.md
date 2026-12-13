@@ -278,15 +278,23 @@ packages/
   Recently played. The switch stays visible while off, even if no longer set up, so it can be switched back on.
   `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
+- **Setup guides** (`docs/guides/`: README index, youtube-setup, spotify-setup, tidal-setup): written for non-technical
+  people (numbered steps, exact button names, "What you should see now", "If something goes wrong"). Bundled with Vite
+  `?raw` (`web/src/guides/guides.ts`) and shown by `pages/Guide.tsx` at `#/guide/<id>` with a tiny React Markdown reader
+  (`ui/Markdown.tsx`: headings, lists with one sub-level, quotes, bold, code, links; no HTML strings). Code spans copy on
+  tap; bold web addresses open in the browser. Opened from each Settings card ("Show me how") and the Streaming sheet.
+  `web/test/guides.test.ts` checks the guides quote the app's package, signing SHA-1, redirect URIs and TIDAL scopes, so
+  edit both together. The dashboard steps were written without access to the live sites; fix them if a user reports a
+  different button name.
+
 ## Planned: phase 3 (not started; the user decides when to build it)
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
 Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a
 **step-by-step guide** written for non-technical people (short numbered steps, exact button names, a screenshot per step,
 "what you should see now", common mistakes).
-- **Guides:** Markdown in `docs/guides/` (spotify-setup, youtube-setup, background-playback for Xiaomi/Samsung battery
-  settings), also **bundled in the app** and opened from Settings and the setup screens ("Show me how"). The repo is
-  private, so a GitHub link alone wouldn't open for other people; publish the guides too (GitHub Pages or making the repo
-  public) only if the user wants shareable links.
+- **Guides:** done for YouTube, Spotify and TIDAL (see "Setup guides" above). Still open: background-playback for
+  Xiaomi/Samsung battery settings, screenshots per step, and shareable links (GitHub Pages or a public repo) only if the
+  user wants them, since the repo is private.
 - **Spotify:** keep the existing official sign-in (PKCE); the client ID step becomes a guided screen: open the dashboard
   button → guide → paste field that checks the ID's format and says plainly what's wrong. Spell out that development mode
   only works for accounts added in the dashboard's User Management (max 25), and how to add someone.

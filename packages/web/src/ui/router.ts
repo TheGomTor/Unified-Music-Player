@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isGuideId, type GuideId } from '../guides/guides';
 
 export type LibraryTab = 'playlists' | 'liked' | 'albums' | 'artists' | 'songs' | 'removed';
 
@@ -14,7 +15,8 @@ export type Route =
   | { kind: 'settings' }
   | { kind: 'youtube' }
   | { kind: 'spotify' }
-  | { kind: 'tidal' };
+  | { kind: 'tidal' }
+  | { kind: 'guide'; id: GuideId };
 
 const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'songs', 'removed'];
 const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -33,6 +35,7 @@ export function parseHash(hash: string): Route {
     case 'youtube': return { kind: 'youtube' };
     case 'spotify': return { kind: 'spotify' };
     case 'tidal': return { kind: 'tidal' };
+    case 'guide': if (isGuideId(parts[1] ?? '')) return { kind: 'guide', id: parts[1] as GuideId }; break;
   }
   return { kind: 'home' };
 }
@@ -50,6 +53,7 @@ export const href = {
   youtube: () => '#/youtube',
   spotify: () => '#/spotify',
   tidal: () => '#/tidal',
+  guide: (id: GuideId) => `#/guide/${id}`,
 };
 
 export function go(h: string) { if (location.hash !== h) location.hash = h; }

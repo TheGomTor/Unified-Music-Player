@@ -21,6 +21,7 @@ import { SettingsView } from './components/SettingsView';
 import { YouTubeView } from './youtube/YouTubeView';
 import { SpotifyView } from './spotify/SpotifyView';
 import { TidalView } from './tidal/TidalView';
+import { GuidePage } from './pages/Guide';
 import { overallLight, StreamingSheet, useStreamingStatus } from './components/StreamingMenu';
 
 type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: Route) => boolean };
@@ -67,6 +68,7 @@ function Page({ route }: { route: Route }) {
     case 'youtube': return <YouTubeView />;
     case 'spotify': return <SpotifyView />;
     case 'tidal': return <TidalView />;
+    case 'guide': return <GuidePage key={route.id} id={route.id} />;
   }
 }
 
