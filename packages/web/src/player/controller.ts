@@ -4,6 +4,7 @@ import {
   type QueueAction, type QueueState, type RepeatMode, type Track,
 } from '@ump/core';
 import { PlaybackEngine, type EngineState } from './engine';
+import { logError, logWarn } from '../log/errorLog';
 
 export interface PlayerSnapshot {
   queue: QueueState;
@@ -170,7 +171,9 @@ export class PlayerController {
   }
 
   private onError(_trackId: string, message: string) {
-    const title = this.snapshot.current?.title ?? 'track';
+    const cur = this.snapshot.current;
+    const title = cur?.title ?? 'track';
+    logError('playback', `${title}${cur ? ` – ${cur.artist} (${cur.providerId})` : ''}: ${message}${this.quietErrors ? ' (skipped quietly at start-up)' : ''}`, _trackId);
     this.consecutiveErrors++;
     const canSkip = this.consecutiveErrors < Math.max(1, this.queue.order.length) && hasNext(this.queue);
     if (this.quietErrors) {
@@ -211,7 +214,7 @@ export class PlayerController {
 
   dismissNotice() { this.notice = null; this.publish(); }
   /** Shows a short message (e.g. from a player of another service). */
-  showNotice(msg: string) { this.flash(msg); this.publish(); }
+  showNotice(msg: string) { logWarn('player', msg); this.flash(msg); this.publish(); }
 
   // ---------- public API ----------
   /** The user started playback: from now on a failing song is reported (quiet skipping is only for the restored song). */

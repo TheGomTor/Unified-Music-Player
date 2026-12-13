@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LikesStore, type LikesState, type PlaylistSummary, type ProviderInfo, type Track } from '@ump/core';
 import { backend, type LibraryStats, type RefreshStatus } from './backend';
+import { logError } from './log/errorLog';
 
 interface AppData {
   playlists: PlaylistSummary[];
@@ -58,6 +59,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
   const toast = useCallback((msg: string, action?: ToastAction) => {
+    if (/^(Couldn't|Can't|Something went wrong)/.test(msg)) logError('app', msg);
     const id = ++toastId.current;
     setToasts((t) => [...t.slice(-3), { id, msg, action }]);
     setTimeout(() => dismissToast(id), action ? 7000 : 3500);
@@ -80,6 +82,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       lastTotal.current = r.stats.total;
       return r.refresh;
     } catch (e) {
+      logError('library', e);
       setServerError(backend.kind === 'server' ? `Can't reach the music server (${(e as Error).message}). Is it running on port 4000?` : `Library error: ${(e as Error).message}`);
       return null;
     }

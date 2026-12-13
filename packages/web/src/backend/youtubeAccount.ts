@@ -3,6 +3,7 @@ import type { YouTubeAccountSource, YouTubeAccountStatus } from './types';
 import type { KeyValueStore } from './kv';
 import type { GoogleNative } from './native';
 import { EMPTY_IMPORT, PlaylistImport, type ImportState, type ImportWriter } from './playlistImport';
+import { logError, logWarn } from '../log/errorLog';
 
 const K = 'youtube.account.v1';
 
@@ -78,6 +79,7 @@ export class YouTubeAccountService implements YouTubeAccountSource {
       return (await this.deps.native.authorize({ interactive })).token;
     } catch (e) {
       const err = e as Error & { code?: string };
+      (interactive ? logError : logWarn)('google', `Google sign-in: ${err.message}${err.code ? ` (${err.code})` : ''}`);
       if (!interactive && err.code === 'NEEDS_SIGN_IN' && this.state.signedIn) {
         // Access was removed in the Google account (or expired for good): show the user as signed out.
         this.state = { ...this.state, signedIn: false };

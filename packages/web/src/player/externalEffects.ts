@@ -1,6 +1,7 @@
 import type { SoundSettings } from '@ump/core';
 import type { AudioEffectsNative } from '../backend/native';
 import type { ExternalEffects } from './engine';
+import { logWarn } from '../log/errorLog';
 
 /**
  * The engine's hook to the phone's equalizer (Android audio effects) for Spotify and YouTube songs, whose
@@ -24,7 +25,7 @@ export class NativeExternalEffects implements ExternalEffects {
   setTarget(target: string | null): void {
     if (target === this.target) return;
     this.target = target;
-    this.native.setTarget({ target }).catch(() => {});
+    this.native.setTarget({ target }).then((r) => this.check(r), () => {});
   }
 
   setEq(s: SoundSettings): void {
@@ -32,6 +33,12 @@ export class NativeExternalEffects implements ExternalEffects {
     const key = JSON.stringify(o);
     if (key === this.eqKey) return; // other sound settings changed
     this.eqKey = key;
-    this.native.setEq(o).catch(() => {});
+    this.native.setEq(o).then((r) => this.check(r), () => {});
+  }
+
+  /** The phone refused the equalizer for what's playing: note it in the error log. */
+  private check(r: unknown) {
+    const st = r as { target?: string | null; attached?: boolean; error?: string | null } | null;
+    if (st?.target && !st.attached && st.error) logWarn('eq', `The phone's equalizer couldn't reach ${st.target}: ${st.error}`);
   }
 }

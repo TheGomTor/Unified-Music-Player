@@ -9,6 +9,7 @@ import { showYouTube } from '../youtube/YouTubeView';
 import { href } from '../ui/router';
 import { Shelf } from './Cards';
 import { TrackList } from './TrackList';
+import { logError } from '../log/errorLog';
 
 const SONGS = 5;
 
@@ -43,7 +44,7 @@ export function StreamingSearch({ query }: { query: string }) {
     setTdBusy(true);
     Promise.all([td.searchSongs(query), td.searchAlbums(query)]).then(
       ([s, a]) => { if (live) setTidal({ query, songs: s.items, next: s.next, albums: a.items, error: null }); },
-      (e) => { if (live) setTidal({ query, songs: [], next: null, albums: [], error: (e as Error).message }); },
+      (e) => { logError('tidal', `Search failed: ${(e as Error).message}`); if (live) setTidal({ query, songs: [], next: null, albums: [], error: (e as Error).message }); },
     ).finally(() => { if (live) setTdBusy(false); });
     return () => { live = false; };
   }, [query, td, tdReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,7 +62,7 @@ export function StreamingSearch({ query }: { query: string }) {
     setBusy((b) => ({ ...b, spotify: true }));
     Promise.all([sp.searchSongs(query, 0), sp.searchAlbums(query, 0)]).then(
       ([s, a]) => { if (live) setSpotify({ query, songs: s.items, next: s.next, albums: a.items, error: null }); },
-      (e) => { if (live) setSpotify({ query, songs: [], next: null, albums: [], error: (e as Error).message }); },
+      (e) => { logError('spotify', `Search failed: ${(e as Error).message}`); if (live) setSpotify({ query, songs: [], next: null, albums: [], error: (e as Error).message }); },
     ).finally(() => { if (live) setBusy((b) => ({ ...b, spotify: false })); });
     return () => { live = false; };
   }, [query, sp, spReady]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -73,7 +74,7 @@ export function StreamingSearch({ query }: { query: string }) {
     // Albums failing (e.g. quota) still shows the songs.
     Promise.all([yt.search(query), yt.searchAlbums(query).catch(() => null)]).then(
       ([s, a]) => { if (live) setYoutube({ query, songs: s.items, next: s.nextPageToken, albums: a?.items ?? [], albumsNext: a?.nextPageToken ?? null, error: null }); },
-      (e) => { if (live) setYoutube({ query, songs: [], next: null, albums: [], albumsNext: null, error: (e as Error).message }); },
+      (e) => { logError('youtube', `Search failed: ${(e as Error).message}`); if (live) setYoutube({ query, songs: [], next: null, albums: [], albumsNext: null, error: (e as Error).message }); },
     ).finally(() => { if (live) setBusy((b) => ({ ...b, youtube: false })); });
     return () => { live = false; };
   }, [query, yt, ytKey]); // eslint-disable-line react-hooks/exhaustive-deps

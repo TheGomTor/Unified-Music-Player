@@ -30,7 +30,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     });
     engine.setSound(getSound());
     subscribeSound(() => engine.setSound(getSound()));
-    const controller = new PlayerController(engine, window.localStorage);
     let vis: ReturnType<typeof createVisibility> | null = null;
     const youtube = new YouTubeExternalPlayer(() => vis?.hidden() ?? document.visibilityState === 'hidden');
     engine.addExternalPlayer(youtube);
@@ -41,6 +40,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     // TIDAL songs play through TIDAL's player SDK inside the app (Android app only).
     if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
+    // Created after the external players, so a saved YouTube/Spotify song is restored into the right player.
+    const controller = new PlayerController(engine, window.localStorage);
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
     controller.setHiddenProviders(streamingOff());

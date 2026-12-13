@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ErrorLogCard } from './ErrorLogCard';
 import { backend, type SubsonicSettings } from '../backend';
 import { nativePlayback } from '../backend/native';
 import { useAppData } from '../AppData';
@@ -16,6 +17,7 @@ import type { YouTubeAccountStatus } from '../backend';
 import { useScrollToPendingService } from './StreamingMenu';
 import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
+import { logError } from '../log/errorLog';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -65,6 +67,8 @@ export function SettingsView() {
         <p className="muted small">Recently played songs shown on Home ({history.length}). Kept only on this device.</p>
         <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
       </div>
+
+      <ErrorLogCard />
     </div>
   );
 }
@@ -331,7 +335,7 @@ function SpotifyCard() {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const act = async (fn: () => Promise<{ ok: boolean; message: string } | void>) => {
     setBusy(true); setResult(null);
-    try { const r = await fn(); if (r) setResult(r); } catch (e) { setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
+    try { const r = await fn(); if (r) { setResult(r); if (!r.ok) logError('settings', r.message); } } catch (e) { logError('settings', e); setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
   };
   const saveId = (e: FormEvent) => { e.preventDefault(); void act(async () => { const r = await sp.setClientId(id); if (r.ok) setId(''); return r; }); };
   const signOut = () => {
@@ -378,7 +382,7 @@ function TidalCard() {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const act = async (fn: () => Promise<{ ok: boolean; message: string } | void>) => {
     setBusy(true); setResult(null);
-    try { const r = await fn(); if (r) setResult(r); } catch (e) { setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
+    try { const r = await fn(); if (r) { setResult(r); if (!r.ok) logError('settings', r.message); } } catch (e) { logError('settings', e); setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
   };
   const saveId = (e: FormEvent) => { e.preventDefault(); void act(async () => { const r = await td.setClientId(id); if (r.ok) setId(''); return r; }); };
   const signOut = () => {

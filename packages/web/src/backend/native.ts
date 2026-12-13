@@ -137,3 +137,14 @@ export interface AudioEffectsNative {
 const AudioEffectsJs = registerPlugin<AudioEffectsNative>('AudioEffects');
 /** Present only inside the Android app. */
 export const nativeAudioEffects: AudioEffectsNative | null = Capacitor.isNativePlatform() ? AudioEffectsJs : null;
+
+/** Settings › Error log (DiagnosticsPlugin.java). */
+export interface DiagnosticsNative {
+  info(): Promise<{ app: string; android: string; device: string }>;
+  /** The report of a crash since the last start (then forgotten). */
+  takeCrash(): Promise<{ report?: string; at?: number }>;
+  shareText(o: { text: string; fileName: string; title?: string }): Promise<void>;
+}
+const DiagnosticsJs = registerPlugin<DiagnosticsNative>('Diagnostics');
+/** Present only inside the Android app. */
+export const nativeDiagnostics: DiagnosticsNative | null = Capacitor.isNativePlatform() ? DiagnosticsJs : null;
