@@ -174,6 +174,71 @@ public class MediaLibraryPlugin extends Plugin {
         resolveGranted(call, result.getResultCode() == Activity.RESULT_OK);
     }
 
+    /**
+     * Delete phone songs' files for good (Library › Removed › Delete). Android 11+ asks the user once for the whole
+     * batch (createDeleteRequest); older versions delete directly (Android 10 refuses files the app didn't make).
+     * Resolves with the ids that are gone now (incl. ones already missing); a refusal resolves with only the missing ones.
+     */
+    @PluginMethod
+    public void deleteFiles(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        if (ids == null) { call.reject("ids is required", "BAD_REQUEST"); return; }
+        ContentResolver resolver = getContext().getContentResolver();
+        JSArray gone = new JSArray();
+        List<String> present = new ArrayList<>();
+        List<Uri> uris = new ArrayList<>();
+        try {
+            for (int i = 0; i < ids.length(); i++) {
+                String id = ids.getString(i);
+                Uri uri = uriFor(id);
+                boolean exists;
+                try (android.database.Cursor c = resolver.query(uri, new String[]{MediaStore.Audio.Media._ID}, null, null, null)) {
+                    exists = c != null && c.moveToFirst();
+                }
+                if (exists) { present.add(id); uris.add(uri); } else gone.put(id);
+            }
+        } catch (Exception e) {
+            call.reject("Bad song id: " + e.getMessage(), "BAD_REQUEST");
+            return;
+        }
+        if (uris.isEmpty()) { resolveDeleted(call, gone); return; }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            JSArray presentIds = new JSArray();
+            for (String id : present) presentIds.put(id);
+            call.getData().put("present", presentIds);
+            call.getData().put("gone", gone);
+            PendingIntent pi = MediaStore.createDeleteRequest(resolver, uris);
+            Intent intent = new Intent(getContext(), WriteConsentActivity.class).putExtra(WriteConsentActivity.EXTRA_SENDER, pi.getIntentSender());
+            startActivityForResult(call, intent, "onDeleteConsent");
+            return;
+        }
+        for (int i = 0; i < uris.size(); i++) {
+            try { if (resolver.delete(uris.get(i), null, null) > 0) gone.put(present.get(i)); } catch (Exception ignored) { /* refused: keep it */ }
+        }
+        resolveDeleted(call, gone);
+    }
+
+    @ActivityCallback
+    private void onDeleteConsent(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSArray gone = new JSArray();
+        try {
+            JSArray before = call.getArray("gone");
+            if (before != null) for (int i = 0; i < before.length(); i++) gone.put(before.getString(i));
+            if (result.getResultCode() == Activity.RESULT_OK) {
+                JSArray present = call.getArray("present");
+                if (present != null) for (int i = 0; i < present.length(); i++) gone.put(present.getString(i));
+            }
+        } catch (Exception ignored) { /* keep what we have */ }
+        resolveDeleted(call, gone);
+    }
+
+    private void resolveDeleted(PluginCall call, JSArray gone) {
+        JSObject out = new JSObject();
+        out.put("deleted", gone);
+        call.resolve(out);
+    }
+
     private void resolveGranted(PluginCall call, boolean granted) {
         JSObject out = new JSObject();
         out.put("granted", granted);

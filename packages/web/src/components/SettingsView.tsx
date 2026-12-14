@@ -27,6 +27,7 @@ import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
 import { logError } from '../log/errorLog';
 import { YT_BACKGROUND } from '../backend/features';
+import { AUTO_DELETE_DAYS, autoDeleteOn, setAutoDelete } from './removedAutoDelete';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -53,6 +54,7 @@ export function SettingsView() {
       <MusicFoldersCard />
       <ArtCard />
       <LyricsCard />
+      <RemovedSongsCard />
 
       <h3 className="settings-group">Playback &amp; sound</h3>
       <Fold id="sound" title="Sound">
@@ -200,6 +202,17 @@ function ArtCard() {
       <div className="actions-row">
         <button className="pill" onClick={now} disabled={st.running || st.missing === 0}><Icon name="refresh" size={16} className={st.running ? 'spin' : ''} /> Look now</button>
       </div>
+    </Fold>
+  );
+}
+
+/** Library › Removed: delete removed songs for good after a week. */
+function RemovedSongsCard() {
+  const [on, setOn] = useState(autoDeleteOn);
+  return (
+    <Fold id="removed-songs" title="Removed songs" status={on ? `Deleted after ${AUTO_DELETE_DAYS} days` : 'Kept until restored or deleted'} defaultOpen={false}>
+      <p className="muted small">Songs you remove go to Library › Removed. With this on, songs removed more than {AUTO_DELETE_DAYS} days ago are deleted for good when the app starts: your own music files are deleted from the phone (Android asks you to allow it first), saved Spotify and YouTube songs leave the app, and server songs stay hidden. Their play counts go too.</p>
+      <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => { setAutoDelete(e.target.checked); setOn(e.target.checked); }} /> Delete removed songs after {AUTO_DELETE_DAYS} days</label>
     </Fold>
   );
 }

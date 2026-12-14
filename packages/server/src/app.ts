@@ -263,6 +263,13 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     const all = (req.body as { all?: unknown } | undefined)?.all === true;
     return { restored: library.restoreTracks(all ? null : idsBody(req.body)) };
   });
+  // Delete removed songs for good: hidden forever, out of the Removed list, play counts gone (files aren't touched).
+  app.post('/api/library/removed/delete', async (req) => {
+    const all = (req.body as { all?: unknown } | undefined)?.all === true;
+    const done = library.deleteRemoved(all ? null : idsBody(req.body));
+    stats.forget(done);
+    return { deleted: done.length, kept: 0 };
+  });
 
   // ---------- tracks ----------
   const sourceOf = (s?: string) => (['all', 'local', 'streaming'].includes(s ?? '') ? s : 'all') as SourceFilter;

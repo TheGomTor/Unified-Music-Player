@@ -172,6 +172,12 @@ export interface Backend {
   /** Put removed songs back in the library ('all' restores everything). Playlists are not refilled. */
   restoreTracks(trackIds: string[] | 'all'): Promise<{ restored: number }>;
   /**
+   * Delete removed songs for good ('all' = all of Removed): phone files are deleted from the phone (Android asks once;
+   * refused ones are kept, counted in kept), saved streaming songs leave the library, server songs stay hidden forever.
+   * Play counts go and the songs leave the Removed list (no restore).
+   */
+  deleteRemoved(trackIds: string[] | 'all'): Promise<{ deleted: number; kept: number }>;
+  /**
    * Whether a song's title/artist/album can be edited (local songs whose file type supports it) and,
    * if it was edited before, the tags its file had originally.
    */

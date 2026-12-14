@@ -383,6 +383,43 @@ describe('DeviceBackend change notifications', () => {
 });
 
 describe('DeviceBackend removed songs', () => {
+  it('deletes removed songs for good: phone files after consent, refused ones kept, never back', async () => {
+    const asked: string[][] = [];
+    let allow = false;
+    const { deps, state } = makeDeps();
+    deps.mediaLibrary = { ...deps.mediaLibrary!, deleteFiles: async (ids) => { asked.push(ids); return allow ? ids : []; } };
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const demo = `mock:${DEMO_CATALOG[0].sourceId}`;
+    await b.setRating(demo, 4);
+    await b.removeTracks([demo, 'local:1', 'local:2']);
+
+    // Refused by Android: the phone song stays in Removed, the streaming one is deleted.
+    expect(await b.deleteRemoved(['local:1', demo, 'nope'])).toEqual({ deleted: 1, kept: 1 });
+    expect(asked).toEqual([['1']]);
+    expect((await b.removedTracks()).tracks.map((t) => t.id).sort()).toEqual(['local:1', 'local:2']);
+    expect(await b.restoreTracks([demo])).toEqual({ restored: 0 });
+    expect((await b.trackStats([demo]))[demo]?.rating ?? null).toBeNull();
+
+    allow = true;
+    expect(await b.deleteRemoved('all')).toEqual({ deleted: 2, kept: 0 });
+    expect(asked[1].sort()).toEqual(['1', '2']);
+    expect((await b.removedTracks()).tracks).toEqual([]);
+    expect(await b.restoreTracks('all')).toEqual({ restored: 0 });
+    expect(await b.deleteRemoved('all')).toEqual({ deleted: 0, kept: 0 });
+
+    // Even if a sync still lists them, deleted songs never come back (also after a restart).
+    const b2 = new DeviceBackend(deps);
+    await b2.refreshAll();
+    const ids = (await b2.tracks({ limit: 1000 })).tracks.map((t) => t.id);
+    expect(ids).not.toContain('local:1');
+    expect(ids).not.toContain(demo);
+    expect((await b2.removedTracks()).tracks).toEqual([]);
+    expect(state.rows).toHaveLength(2);
+    // Backups don't carry deleted songs.
+    expect((await b2.exportBackup()).removed).toEqual([]);
+  });
+
   it('hides removed songs, drops them from playlists, survives rescans and restarts until restored', async () => {
     const { deps, state } = makeDeps();
     const b = new DeviceBackend(deps);

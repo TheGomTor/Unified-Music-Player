@@ -104,6 +104,9 @@ export class HttpBackend implements Backend {
   restoreTracks(trackIds: string[] | 'all') {
     return req<{ restored: number }>('POST', `${this.base}/api/library/restore`, trackIds === 'all' ? { all: true } : { trackIds });
   }
+  deleteRemoved(trackIds: string[] | 'all') {
+    return req<{ deleted: number; kept: number }>('POST', `${this.base}/api/library/removed/delete`, trackIds === 'all' ? { all: true } : { trackIds });
+  }
   async tagInfo(trackId: string) {
     return req<{ editable: boolean; original: SongTags | null }>('GET', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`);
   }

@@ -3,6 +3,7 @@ import { LikesStore, type LikesState, type PlaylistSummary, type SmartSummary, t
 import { backend, type LibraryStats, type RefreshStatus } from './backend';
 import { logError } from './log/errorLog';
 import { onStatsChange } from './components/useStats';
+import { AUTO_DELETE_DAYS, runAutoDelete } from './components/removedAutoDelete';
 
 interface AppData {
   playlists: PlaylistSummary[];
@@ -180,6 +181,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
   // The on-device backend refreshes by itself (on launch); follow its changes.
   useEffect(() => backend.subscribe?.(() => { poll(); }), [poll]);
+
+  // Removed songs past their week are deleted for good, once per start (after the splash, as Android may ask about files).
+  useEffect(() => {
+    const t = setTimeout(() => {
+      void runAutoDelete().then((r) => { if (r?.deleted) toast(`Deleted ${r.deleted} song${r.deleted === 1 ? '' : 's'} removed over ${AUTO_DELETE_DAYS} days ago`); });
+    }, 6000);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     poll();

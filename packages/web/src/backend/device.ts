@@ -52,6 +52,8 @@ export interface MediaLibrary {
   readLyrics?(id: string): Promise<string | null>;
   /** Ask once for write access to several files (Android 11+); false if the user said no. */
   requestWriteAccess?(ids: string[]): Promise<boolean>;
+  /** Delete songs' files for good (Android asks once for the batch); returns the ids whose files are gone. */
+  deleteFiles?(ids: string[]): Promise<string[]>;
 }
 
 export interface SecretStore {
@@ -103,7 +105,8 @@ export interface DeviceDeps {
 }
 
 const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1' };
-type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
+/** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
+type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
 const PASSWORD_KEY = 'subsonic.password';
 /** Streaming songs that are in the library only because they were saved (see saveTracks). */
 const SAVED_PROVIDERS = new Set(['youtube', 'spotify', 'tidal']);
@@ -454,7 +457,7 @@ export class DeviceBackend implements Backend {
     return {
       playlists: this.playlistStore.toJSON().playlists.map((p) => ({ name: p.name, createdAt: p.createdAt, ...(p.source ? { source: { ...p.source } } : {}), entries: p.entries.map((e) => ({ ...e })) })),
       likes: this.likesStore.toJSON(),
-      removed: [...this.removed.values()],
+      removed: [...this.removed.values()].filter((r) => !r.deleted).map(({ deleted: _d, ...r }) => r),
       stats: this.statsStore.toJSON(),
       smart: this.smartStore.list(),
       savedTracks: this.catalog.toJSON().filter((e) => SAVED_PROVIDERS.has(e.providerId)).map(toPublicTrack),
@@ -764,22 +767,49 @@ export class DeviceBackend implements Backend {
 
   async removedTracks() {
     await this.ready;
-    const tracks = [...this.removed.values()].reverse()
-      .map((r): RemovedTrack => ({ ...r, available: this.catalog.getIncludingHidden(r.id) !== null }));
+    const tracks = [...this.removed.values()].reverse().filter((r) => !r.deleted)
+      .map(({ deleted: _d, ...r }): RemovedTrack => ({ ...r, available: this.catalog.getIncludingHidden(r.id) !== null }));
     return { tracks };
   }
 
   async restoreTracks(trackIds: string[] | 'all') {
     await this.ready;
     let restored = 0;
-    if (trackIds === 'all') { restored = this.removed.size; this.removed.clear(); }
-    else for (const id of new Set(trackIds)) if (this.removed.delete(id)) restored++;
+    const ids = trackIds === 'all' ? [...this.removed.keys()] : [...new Set(trackIds)];
+    for (const id of ids) if (this.removed.get(id) && !this.removed.get(id)!.deleted && this.removed.delete(id)) restored++;
     if (restored) {
       this.catalog.setHidden(this.removed.keys());
       await this.persistRemoved();
       this.emit();
     }
     return { restored };
+  }
+
+  /**
+   * Delete removed songs for good ('all' = every song in Removed). Phone songs' files are deleted from the phone (Android
+   * asks once for the batch; refused ones stay in Removed and count as kept). Saved streaming songs leave the library;
+   * Subsonic songs stay hidden forever (the server isn't touched). Play counts go; the song leaves the Removed list.
+   */
+  async deleteRemoved(trackIds: string[] | 'all') {
+    await this.ready;
+    const ids = (trackIds === 'all' ? [...this.removed.keys()] : [...new Set(trackIds)])
+      .filter((id) => { const r = this.removed.get(id); return r && !r.deleted; });
+    const gone = new Set(ids.filter((id) => this.removed.get(id)!.providerId !== 'local'));
+    const phone = ids.filter((id) => this.removed.get(id)!.providerId === 'local');
+    const lib = this.deps.mediaLibrary;
+    if (phone.length && lib?.deleteFiles) {
+      const prefix = 'local:';
+      const done = await lib.deleteFiles(phone.map((id) => id.slice(prefix.length)));
+      for (const src of done) gone.add(prefix + src);
+    }
+    const kept = ids.length - gone.size;
+    if (!gone.size) return { deleted: 0, kept };
+    for (const id of gone) this.removed.set(id, { ...this.removed.get(id)!, deleted: true });
+    const fromCatalog = this.catalog.remove([...gone].filter((id) => this.removed.get(id)!.providerId !== 'subsonic'));
+    const stats = this.statsStore.forget(gone);
+    await Promise.all([this.persistRemoved(), fromCatalog ? this.persistCatalog() : null, stats ? this.persistStats() : null]);
+    this.emit();
+    return { deleted: gone.size, kept };
   }
 
   private persistRemoved() { return this.deps.kv.set(K.removed, [...this.removed.values()]); }

@@ -157,6 +157,16 @@ packages/
   `browseTrackIds` (same grouping and matching as `summarizeAlbums/Artists`; server `POST /api/library/browse-ids`, body limit 16 MiB)
   and removed via `components/RemoveSongs.ts` `useRemoveFromLibrary()`.
   A song whose id changes (e.g. a local file that moves) comes back as a new song.
+  **Deleting for good** (Library › Removed: **Select** (Restore / Delete the ticked ones), **Delete all**, both confirm,
+  no undo; `Backend.deleteRemoved(ids | 'all')` → `{deleted, kept}`): phone songs' files are deleted from the phone
+  (`MediaLibraryPlugin.deleteFiles`: Android 11+ one `createDeleteRequest` consent for the batch via `WriteConsentActivity`,
+  older versions delete directly; refused ones stay in Removed and count as `kept`), saved Spotify/YouTube songs leave the
+  catalog (`CatalogStore.remove`), Subsonic songs stay hidden. Play counts go. The Removed entry becomes a tombstone
+  (phone `deleted: true` in `removed.v1`; server `removed_tracks.deleted`, schema v12): hidden forever, not listed, not
+  restorable, not in backups; saving a streaming song again by hand brings it back. Server: `POST /api/library/removed/delete`
+  (files on the computer aren't touched). **Auto delete** (`components/removedAutoDelete.ts`, Settings › Removed songs,
+  `ump.removedAutoDelete.v1`, on by default, in backups): 6 s after start-up, songs removed more than 7 days ago are
+  deleted the same way (Android asks once about phone files; refused ones are asked about again next start).
 - **Editing song info (local songs only):** title/artist/album are written **into the music file** (so other apps see
   them), never kept as an app-side override. Server: `library/tags.ts` (node-taglib-sharp; MP3, FLAC, Ogg Vorbis/Opus,
   M4A, WAV, where WAV's INFO chunk is folded into ID3), then the file is re-read into `tracks`. Android: `TagEditor.java`
@@ -640,7 +650,7 @@ See `.env.example`. Summary:
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
-`POST /api/library/restore` (`{trackIds}` or `{all: true}`) ·
+`POST /api/library/restore` (`{trackIds}` or `{all: true}`) · `POST /api/library/removed/delete` (`{trackIds}` or `{all: true}` → `{deleted, kept}`) ·
 `POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
@@ -682,6 +692,8 @@ See `.env.example`. Summary:
   DRM/permission/Premium errors, the in-app test).
 - `web/test/player.test.ts` (casting): hand-over at the same spot, skipping songs the device can't play, back to the phone paused.
 - `web/test/car.test.ts` + `web/test/player.test.ts` (in the car): Android Auto lists, tap resolution, now playing, YouTube skipped.
+- `web/test/removed-auto.test.ts`, `web/test/device-backend.test.ts`, `server/test/api.test.ts` (deleting removed songs): phone
+  files after consent, refused ones kept, tombstones never come back, the 7-day pick.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
