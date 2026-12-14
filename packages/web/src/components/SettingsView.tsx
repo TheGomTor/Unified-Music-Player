@@ -103,7 +103,7 @@ function ScreenCard() {
   const youtube = useStreamingSetup().youtube;
   return (
     <Fold id="youtube-playback" title="YouTube playback" status={!youtube ? 'YouTube not set up' : [on && 'Screen stays on', lock && 'Over lock screen'].filter(Boolean).join(' · ') || 'Off'} defaultOpen={youtube && (on || lock)}>
-      <p className="muted small">YouTube songs only play while the video is on screen (in Now Playing or the small floating box above the player), so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With “Keep screen on”, the screen doesn't switch off while a YouTube song plays; it only dims after 30 seconds without a touch (tap to brighten).</p>
+      <p className="muted small">YouTube songs only play while the video is on screen (in Now Playing or the mini player's cover), so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With “Keep screen on”, the screen doesn't switch off while a YouTube song plays; it only dims after 30 seconds without a touch (tap to brighten).</p>
       <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => setKeepScreenOnEnabled(e.target.checked)} /> Keep screen on for YouTube</label>
       <p className="muted small">With “Show over the lock screen”, the player stays on top of the lock screen while a YouTube song is on, so it keeps playing there without unlocking. The power button still turns the screen off (no app can stop that): the song pauses and continues when you wake the phone.</p>
       <label className="toggle"><input type="checkbox" checked={lock} onChange={(e) => setLockScreenEnabled(e.target.checked)} /> Show over the lock screen</label>

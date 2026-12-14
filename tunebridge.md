@@ -341,9 +341,11 @@ packages/
   engine hands these tracks to an `ExternalPlayer` (`youtube/externalPlayer.ts`, the official IFrame player) instead of
   `<audio>`. The iframe lives in one fixed `.yt-host` that follows the stage in Now Playing (moving an iframe reloads it):
   the `.np-art-video` square in the cover's place, so a YouTube song looks like any other, or `.np-video.small` above the
-  queue; with Now Playing closed it plays in a 200×200 box floating above the mini player
-  (`components/YouTubeFloat.tsx`: drag the bar to switch corners, tap to open Now Playing, ✕ pauses; the box shows
-  while a YouTube song plays or loads). Stages hand over with `attach(el)` / `release(el)` (release only detaches its
+  queue; with Now Playing closed it plays in the mini player's 42 px cover square (`MiniVideo` in `components/Player.tsx`,
+  stage `data-yt-mini`, host class `mini-stage` with `pointer-events: none` so taps open Now Playing). This is below
+  YouTube's 200×200 minimum player size, which the user accepted because this build is for their own use only (the
+  floating 200×200 box, `YouTubeFloat`, was removed; bring it back before any public release). In PiP the square fills
+  the window. Stages hand over with `attach(el)` / `release(el)` (release only detaches its
   own stage, and a detach only pauses if no stage attached in the same tick). In the background
   (`visibilitychange`, plus `umphidden`/`umpvisible` document events from `MainActivity.onStop/onStart`, since Capacitor
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads

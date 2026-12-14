@@ -63,7 +63,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
   readonly effectsTarget = 'youtube';
   handles(t: Track) { return isYouTubeTrack(t); }
 
-  /** Called when a YouTube song wants to play but there's nowhere to show it (no Now Playing, no floating box). */
+  /** Called when a YouTube song wants to play but there's nowhere to show it (no Now Playing, no mini player). */
   onNeedStage(cb: () => void) { this.needStage.add(cb); return () => { this.needStage.delete(cb); }; }
 
   /** The element the video should cover (null when it's gone). */
@@ -73,7 +73,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
     cancelAnimationFrame(this.frame);
     if (!el) {
       if (this.host) this.host.style.visibility = 'hidden';
-      // Moving between stages (Now Playing <-> the floating box) detaches one and attaches the other in
+      // Moving between stages (Now Playing <-> the mini player) detaches one and attaches the other in
       // the same render: only pause if no stage turns up.
       setTimeout(() => { if (!this.stage && this.videoId && this.yt) this.pauseNow(true); }, 0);
       return;
@@ -85,6 +85,8 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
       this.frame = requestAnimationFrame(follow);
     };
     this.ensureHost();
+    // The mini player's small cover square: no rounded card look, and taps go to the mini player underneath.
+    this.host?.classList?.toggle('mini-stage', el.dataset?.ytMini === '1');
     follow();
     if (this.wantPlay) this.play();
   }
@@ -115,7 +117,7 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
     if (!this.videoId || this.isHidden()) return;
     this.wantPlay = true;
     if (!this.stage) { this.events?.state({ status: 'loading' }); for (const cb of this.needStage) cb(); return; }
-    // Already playing (e.g. moving between Now Playing and the floating box): YouTube won't report again.
+    // Already playing (e.g. moving between Now Playing and the mini player): YouTube won't report again.
     if (this.yt?.getPlayerState() === YTState.PLAYING) { this.events?.state({ status: 'playing' }); return; }
     this.events?.state({ status: 'loading' });
     void this.player().then((yt) => {
