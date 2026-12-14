@@ -598,3 +598,15 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .endless-switch.compact { padding: 4px 10px; margin: 0; background: none; gap: 6px; }
 .np-queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .np-queue-head h2 { margin: 0; }
+
+/* Folders (Library › Folders, #/folder/…) */
+.folder-head { padding: 4px 16px 8px; display: flex; flex-direction: column; gap: 2px; }
+.folder-head h1 { margin: 0; font-size: 26px; }
+.folder-head h1.h2 { font-size: 20px; }
+.folder-crumbs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-art { position: relative; display: inline-flex; }
+.folder-badge { position: absolute; right: -4px; bottom: -4px; background: var(--surface-2); border-radius: 6px; padding: 2px; color: var(--text); }
+.folder-switches { display: flex; flex-direction: column; }
+.folder-switches .snd-label { word-break: break-word; }
+.settings .folder-switches .snd-switch { flex-direction: row; text-align: left; padding: 8px 0; }
+.folder-switches .snd-switch > span { flex: 1; min-width: 0; }

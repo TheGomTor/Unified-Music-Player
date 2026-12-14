@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -164,6 +164,13 @@ const MIGRATIONS: Record<number, string> = {
     CREATE TABLE smart_store (
       id   INTEGER PRIMARY KEY CHECK (id = 1),
       data TEXT NOT NULL
+    );
+  `,
+  // Music folders the user switched off: folder relative to MUSIC_DIR, prefix = absolute path + separator.
+  10: `
+    CREATE TABLE excluded_folders (
+      folder TEXT PRIMARY KEY,
+      prefix TEXT NOT NULL
     );
   `,
 };

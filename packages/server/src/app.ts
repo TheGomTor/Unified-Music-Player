@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
+import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, folderOfFile, inFolders, type FolderFile, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
@@ -239,6 +239,28 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
       q: q.q, artist: q.artist || undefined, genre: q.genre || undefined, yearFrom: year(q.yearFrom), yearTo: year(q.yearTo),
       source: sourceOf(q.source), sort: q.sort === 'recent' ? 'recent' : 'name', limit: num(q.limit), offset: num(q.offset),
     });
+  });
+  // Folders of local songs, relative to MUSIC_DIR ("/"-separated); switched-off folders hide their songs from every read.
+  const folderFiles = (includeExcluded = false): FolderFile[] => library.localFiles(includeExcluded).flatMap(({ track, path: p }) => {
+    const rel = path.relative(config.musicDir, p);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return [];
+    return [{ track, folder: folderOfFile(rel.split(path.sep).join('/')) }];
+  });
+  app.get<{ Querystring: { path?: string } }>('/api/folders', async (req) => browseFolder(folderFiles(), req.query.path ?? ''));
+  app.get<{ Querystring: { path?: string } }>('/api/folders/tracks', async (req) => ({ tracks: folderTracks(folderFiles(), req.query.path ?? '') }));
+  app.get('/api/folders/all', async () => {
+    const excluded = library.excludedFolders();
+    return { folders: listMusicFolders(folderFiles(true), excluded), excluded };
+  });
+  app.put('/api/folders/excluded', async (req, reply) => {
+    const b = (req.body ?? {}) as { path?: unknown; excluded?: unknown };
+    if (typeof b.path !== 'string' || typeof b.excluded !== 'boolean') return reply.code(400).send({ error: 'path (string) and excluded (boolean) are required' });
+    const p = cleanFolder(b.path);
+    if (!p) return reply.code(400).send({ error: 'the top music folder can\'t be switched off' });
+    const cur = library.excludedFolders();
+    const next = b.excluded ? cleanExcluded([...cur, p]) : cur.filter((x) => !inFolders(x, [p]) && !inFolders(p, [x]));
+    library.setExcludedFolders(next.map((folder) => ({ folder, prefix: path.join(config.musicDir, ...folder.split('/')) + path.sep })));
+    return { excluded: next };
   });
   app.get<{ Querystring: { q?: string; source?: string } }>('/api/genres', async (req) =>
     summarizeGenres(library.browseTracks(), { q: req.query.q, source: sourceOf(req.query.source) }));

@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
@@ -95,7 +95,7 @@ export interface DeviceDeps {
   artMinIntervalMs?: number;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1' };
 type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
 /** Streaming songs that are in the library only because they were saved (see saveTracks). */
@@ -163,6 +163,7 @@ export class DeviceBackend implements Backend {
   private smartStore = new SmartStore();
   private lyricsStore: DeviceLyrics;
   private hiddenProviders = new Set<string>();
+  private excludedFolders: string[] = [];
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
 
@@ -223,7 +224,7 @@ export class DeviceBackend implements Backend {
   private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
-    const [entries, pls, sub, removed, tagOriginals, likes, stats, smart] = await Promise.all([
+    const [entries, pls, sub, removed, tagOriginals, likes, stats, smart, excluded] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
@@ -232,7 +233,9 @@ export class DeviceBackend implements Backend {
       this.deps.kv.get<LikesState>(K.likes),
       this.deps.kv.get<[string, TrackStats][]>(K.stats),
       this.deps.kv.get<ReturnType<SmartStore['toJSON']>>(K.smart),
+      this.deps.kv.get<string[]>(K.excludedFolders),
     ]);
+    this.excludedFolders = cleanExcluded(excluded ?? []);
     this.likesStore = new LikesStore(likes);
     this.statsStore = new StatsStore(stats);
     this.smartStore = new SmartStore(smart);
@@ -244,6 +247,7 @@ export class DeviceBackend implements Backend {
     this.art.attach();
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
+    this.catalog.setHiddenFolders(this.excludedFolders);
     this.playlistStore = new PlaylistStore((ids) => this.catalog.getMany(ids), pls);
     this.catalog.setHiddenProviders(this.hiddenProviders);
     this.playlistStore.setHiddenProviders(this.hiddenProviders);
@@ -278,6 +282,23 @@ export class DeviceBackend implements Backend {
   async genres(q: GenreQuery = {}) { await this.ready; return summarizeGenres(this.catalog.browseTracks(), q); }
   async years(q: { source?: SourceFilter } = {}) { await this.ready; return summarizeYears(this.catalog.browseTracks(), q); }
   async browseSongs(sel: SongSelection) { await this.ready; return browseSongs(this.catalog.browseTracks(), sel); }
+  async folder(path: string) { await this.ready; return browseFolder(this.catalog.folderFiles(), path); }
+  async folderTracks(path: string) { await this.ready; return folderTracks(this.catalog.folderFiles(), path); }
+  async musicFolders() { await this.ready; return { folders: listMusicFolders(this.catalog.folderFiles(true), this.excludedFolders), excluded: this.excludedFolders }; }
+  async setFolderExcluded(path: string, excluded: boolean) {
+    await this.ready;
+    const p = cleanFolder(path);
+    if (!p) throw new Error("The top music folder can't be switched off");
+    const next = excluded
+      ? cleanExcluded([...this.excludedFolders, p])
+      // Switching a folder back on also switches on the folders inside it and any switched-off folder around it.
+      : this.excludedFolders.filter((x) => !inFolders(x, [p]) && !inFolders(p, [x]));
+    this.excludedFolders = next;
+    this.catalog.setHiddenFolders(next);
+    await this.deps.kv.set(K.excludedFolders, next);
+    this.emit();
+    return { excluded: next };
+  }
   async browseTrackIds(sel: BrowseSelection) { await this.ready; return browseTrackIds(this.catalog.browseTracks(), sel); }
 
   async providers() {
@@ -413,7 +434,7 @@ export class DeviceBackend implements Backend {
   // ---------- backup / M3U ----------
 
   /** Settings kept here (kv) that go in a backup: no keys, tokens or passwords (those stay in the Keystore). */
-  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', 'settings.tidal.v1'];
+  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', 'settings.tidal.v1', K.excludedFolders];
 
   async exportBackup(): Promise<BackupData> {
     await this.ready;
@@ -468,6 +489,10 @@ export class DeviceBackend implements Backend {
       if (!(k in d.backendSettings) || (await this.deps.kv.get(k)) != null) continue;
       await this.deps.kv.set(k, d.backendSettings[k]);
       r.settings++;
+      if (k === K.excludedFolders && Array.isArray(d.backendSettings[k])) {
+        this.excludedFolders = cleanExcluded((d.backendSettings[k] as unknown[]).filter((x): x is string => typeof x === 'string'));
+        this.catalog.setHiddenFolders(this.excludedFolders);
+      }
     }
     this.emit();
     return r;

@@ -17,6 +17,7 @@ import { Library } from './pages/Library';
 import { AlbumPage } from './pages/Album';
 import { ArtistPage } from './pages/Artist';
 import { GenrePage, YearsPage } from './pages/Browse';
+import { FolderPage } from './pages/Folders';
 import { PlaylistPage } from './pages/Playlist';
 import { SmartPlaylistPage } from './pages/SmartPlaylist';
 import { QueuePage } from './pages/Queue';
@@ -64,6 +65,7 @@ function Page({ route }: { route: Route }) {
     case 'library': return <Library tab={route.tab} />;
     case 'album': return <AlbumPage key={`${route.artist}/${route.album}`} artist={route.artist} album={route.album} />;
     case 'artist': return <ArtistPage key={route.name} name={route.name} />;
+    case 'folder': return <FolderPage key={route.path} path={route.path} />;
     case 'genre': return <GenrePage key={route.name} name={route.name} />;
     case 'years': return <YearsPage key={`${route.from}-${route.to}`} from={route.from} to={route.to} />;
     case 'playlist': return <PlaylistPage key={route.id} id={route.id} />;

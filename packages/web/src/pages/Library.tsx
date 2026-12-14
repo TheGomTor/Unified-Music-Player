@@ -15,10 +15,11 @@ import { go, href, type LibraryTab } from '../ui/router';
 import { PageHead, PlayRow, plural, useLoad } from './shared';
 import { LikedTab } from './Liked';
 import { GenresTab, YearsTab } from './Browse';
+import { FoldersTab } from './Folders';
 import { SelectBar, useSelection } from '../components/Select';
 import { useRemoveFromLibrary } from '../components/RemoveSongs';
 
-const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', genres: 'Genres', years: 'Years', songs: 'Songs', removed: 'Removed' };
+const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', genres: 'Genres', years: 'Years', folders: 'Folders', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
 function backendLocalLabel() { return backend.kind === 'device' ? 'On this phone' : 'Local files'; }
 
@@ -32,7 +33,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
   useEffect(() => { localStorage.setItem('ump.libtab', tab); setFilter(''); }, [tab]);
   useEffect(() => { localStorage.setItem('ump.source', source); }, [source]);
   useEffect(() => { backend.removedTracks().then((r) => setRemovedCount(r.tracks.length)).catch(() => {}); }, [libraryVersion]);
-  const tabs: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
+  const tabs: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'folders', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
 
   return (
     <div className="page library">
@@ -47,7 +48,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
           </a>
         ))}
       </div>
-      {tab !== 'playlists' && tab !== 'removed' && tab !== 'liked' && (
+      {tab !== 'playlists' && tab !== 'removed' && tab !== 'liked' && tab !== 'folders' && (
         <div className="filter-row">
           {tab !== 'years' && <div className="search-box small">
             <Icon name="search" size={18} />
@@ -65,6 +66,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
       {tab === 'artists' && <Artists q={q} source={source} />}
       {tab === 'genres' && <GenresTab q={q} source={source} />}
       {tab === 'years' && <YearsTab source={source} />}
+      {tab === 'folders' && <FoldersTab />}
       {tab === 'songs' && <Songs q={q} source={source} />}
       {tab === 'removed' && <RemovedList onChanged={setRemovedCount} />}
     </div>
