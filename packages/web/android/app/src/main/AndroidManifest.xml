@@ -83,6 +83,13 @@
         <receiver android:name=".WidgetActionReceiver" android:exported="false" />
 
         <service android:name=".CloseWatchService" android:exported="false" android:stopWithTask="false" />
+        <!-- Android Auto: browse + control on the car screen (CarMediaService). -->
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <service android:name=".CarMediaService" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
     </application>
 
     <!-- Permissions -->

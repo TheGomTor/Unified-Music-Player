@@ -5,7 +5,8 @@ import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
 import { backend, type SubsonicSettings } from '../backend';
-import { nativePlayback } from '../backend/native';
+import { nativeCar, nativePlayback } from '../backend/native';
+import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead, plural } from '../pages/shared';
@@ -57,6 +58,7 @@ export function SettingsView() {
       </Fold>
       {nativePlayback && <BackgroundCard />}
       {backend.youtube && <ScreenCard />}
+      {nativeCar && <CarCard />}
 
       <h3 className="settings-group">Streaming services</h3>
       {backend.youtube && <YouTubeKeyForm />}
@@ -110,6 +112,21 @@ function ScreenCard() {
 }
 
 /** Keep playing with the screen off: battery exemption status and shortcuts (Android only). */
+function CarCard() {
+  const connected = useCarConnected();
+  return (
+    <Fold id="android-auto" title="Android Auto" status={connected ? 'Connected to the car' : 'Not connected'} defaultOpen={false}>
+      <p className="muted">
+        Tunebridge shows on your car's screen with Android Auto: Recently played, Playlists and Liked songs, and the
+        car's buttons control the music. YouTube songs are skipped while the phone is connected to the car (YouTube
+        needs its video showing). Because Tunebridge isn't from the Play Store, Android Auto needs one setting switched
+        on first.
+      </p>
+      <GuideLink id="auto" />
+    </Fold>
+  );
+}
+
 function BackgroundCard() {
   const [unrestricted, setUnrestricted] = useState<boolean | null>(null);
   const check = () => { nativePlayback?.batteryStatus().then((b) => setUnrestricted(b.unrestricted), () => {}); };

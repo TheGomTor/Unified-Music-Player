@@ -101,6 +101,27 @@ interface WidgetNative {
 /** Only in the Android app (null in a browser). */
 export const nativeWidget: WidgetNative | null = Capacitor.isNativePlatform() ? registerPlugin<WidgetNative>('Widget') : null;
 
+/** JS side of CarPlugin.java: Android Auto (lists for the car screen, now playing, the car's buttons). */
+export type CarAction = 'play' | 'pause' | 'next' | 'previous' | 'seek' | 'playFrom' | 'search';
+export interface CarNowPlaying {
+  hasTrack: boolean; title: string; artist: string; album: string;
+  /** Milliseconds. */
+  duration: number; position: number;
+  playing: boolean; canNext: boolean;
+}
+interface CarNative {
+  status(): Promise<{ connected: boolean }>;
+  /** CarLibrary as JSON. */
+  setLibrary(o: { json: string }): Promise<void>;
+  update(o: CarNowPlaying): Promise<void>;
+  /** arg: seek position in ms, a media id (playFrom) or the spoken query (search). launched: the tap opened the app. */
+  addListener(event: 'action', cb: (d: { action: CarAction; arg?: string; launched: boolean }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'car', cb: (d: { connected: boolean }) => void): Promise<PluginListenerHandle>;
+}
+
+/** Only in the Android app (null in a browser). */
+export const nativeCar: CarNative | null = Capacitor.isNativePlatform() ? registerPlugin<CarNative>('Car') : null;
+
 /** JS side of SpotifyPlugin.java: remote-controls the Spotify app and relays the sign-in redirect. */
 export interface SpotifyPlayerState { uri: string | null; paused: boolean; positionMs: number; durationMs: number }
 export interface SpotifyNative {

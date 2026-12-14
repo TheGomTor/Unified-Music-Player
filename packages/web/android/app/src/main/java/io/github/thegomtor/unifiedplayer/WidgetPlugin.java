@@ -131,12 +131,14 @@ public class WidgetPlugin extends Plugin {
                 f.delete();
             }
             WidgetRenderer.renderAll(ctx);
+            CarMediaService.coverChanged();
         } else if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
             new Thread(() -> download(ctx, url, token), "widget-cover").start();
         } else {
             //noinspection ResultOfMethodCallIgnored
             f.delete();
             WidgetRenderer.renderAll(ctx);
+            CarMediaService.coverChanged();
         }
         call.resolve();
     }
@@ -175,6 +177,7 @@ public class WidgetPlugin extends Plugin {
             f.delete();
         }
         WidgetRenderer.renderAll(ctx);
+        CarMediaService.coverChanged();
     }
 
     @PluginMethod
