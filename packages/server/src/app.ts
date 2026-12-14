@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, cleanTrackSort } from '@ump/core';
+import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
@@ -155,6 +155,16 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     try { return f(); } catch (e) { throw Object.assign(e as Error, { statusCode: (e as { statusCode?: number }).statusCode ?? 400 }); }
   };
   app.get('/api/smart', async () => smart.list());
+  // Endless radio: library songs like the last ones played (seeds), none already in the queue (exclude).
+  app.post('/api/radio', async (req, reply) => {
+    const b = (req.body ?? {}) as { seeds?: unknown; exclude?: unknown; count?: unknown };
+    const seeds = Array.isArray(b.seeds) ? b.seeds.filter((t): t is Track => Boolean(t && typeof (t as Track).id === 'string')) : [];
+    const exclude = Array.isArray(b.exclude) ? b.exclude.filter((x): x is string => typeof x === 'string') : [];
+    if (typeof b.count !== 'number') return reply.code(400).send({ error: 'count required' });
+    const statsAll = stats.all();
+    const liked = new Set(likes.list().tracks.map((t) => t.trackId));
+    return { tracks: radioFromLibrary(library.browseTracks(), seeds, exclude, b.count, (id) => statsAll.get(id), liked) };
+  });
   app.get('/api/smart/:id', async (req, reply) => smart.get((req.params as { id: string }).id) ?? reply.code(404).send({ error: 'smart playlist not found' }));
   app.post('/api/smart', async (req) => smartInput(() => smart.create(req.body)));
   app.put('/api/smart/:id', async (req, reply) => smartInput(() => smart.update((req.params as { id: string }).id, req.body)) ?? reply.code(404).send({ error: 'smart playlist not found' }));

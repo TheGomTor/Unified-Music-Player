@@ -21,3 +21,4 @@ export * from './lyrics';
 export * from './smart';
 export * from './backup';
 export * from './m3u';
+export * from './radio';

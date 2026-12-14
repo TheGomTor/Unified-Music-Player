@@ -49,6 +49,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
     controller.setHiddenProviders(streamingOff());
+    controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
     return { controller, youtube };
   }, []);

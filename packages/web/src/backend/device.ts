@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
 import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -380,6 +380,11 @@ export class DeviceBackend implements Backend {
 
   async playlists() { await this.ready; return { playlists: this.playlistStore.list() }; }
   playlist(id: number) { return this.mutate(() => this.playlistStore.get(id), false); }
+  async radio(seeds: Track[], exclude: string[], count: number) {
+    await this.ready;
+    const liked = new Set(this.likesStore.toJSON().tracks.map((t) => t.trackId));
+    return radioFromLibrary(this.catalog.browseTracks(), seeds, exclude, count, (id) => this.statsStore.get(id), liked);
+  }
   createPlaylist(name: string, trackIds: string[] = []) { return this.mutate(() => this.playlistStore.create(name, trackIds)); }
   renamePlaylist(id: number, name: string) { return this.mutate(() => this.playlistStore.rename(id, name)); }
   setPlaylistEntries(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.setEntries(id, trackIds)); }

@@ -11,6 +11,7 @@ import { LikeButton } from './Like';
 import { SongStats } from './Stars';
 import { LyricsPanel } from './Lyrics';
 import { QueueList } from './QueueList';
+import { EndlessSwitch } from './QueueTools';
 import { usePip } from '../ui/pip';
 import { Sheet } from '../ui/Sheet';
 import { SoundPanel } from './SoundPanel';
@@ -170,7 +171,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
 
       {isYouTubeTrack(t) && panel !== 'cover' && <YouTubeStage small />}
       {showQueue ? (
-        <div className="np-queue"><h2>Up next</h2><QueueList compact /></div>
+        <div className="np-queue"><div className="np-queue-head"><h2>Up next</h2><EndlessSwitch compact /></div><QueueList compact /></div>
       ) : panel === 'lyrics' ? (
         <div className="np-lyrics"><LyricsPanel track={t} /></div>
       ) : (
