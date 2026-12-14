@@ -37,6 +37,8 @@ export interface CatalogEntry extends Track {
   uri?: string | null;
   /** When the song first entered the library (ISO). Kept across syncs. */
   addedAt?: string | null;
+  /** Phone songs: the file's place on the phone ("Music/Artist/01 Song.mp3"), for M3U playlists. Not sent to the UI. */
+  path?: string | null;
 }
 
 export type CatalogInput = Omit<CatalogEntry, 'id' | 'hasArtwork'> & { hasArtwork?: boolean };
@@ -62,7 +64,7 @@ export function compareTracks(a: Track, b: Track): number {
 }
 
 export function toPublicTrack(e: CatalogEntry): Track {
-  const { artworkRef: _a, uri: _u, addedAt: _d, ...t } = e;
+  const { artworkRef: _a, uri: _u, addedAt: _d, path: _p, ...t } = e;
   return t;
 }
 

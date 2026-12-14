@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
 import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -32,6 +32,8 @@ export interface NativeAudioTrack {
   /** content:// URI of the audio file. */
   uri: string;
   displayName?: string | null;
+  /** Folder of the file on its storage volume, e.g. "Music/Queen/" (Android 10+). */
+  relativePath?: string | null;
 }
 
 export type PermissionResult = 'granted' | 'denied' | 'prompt';
@@ -96,6 +98,8 @@ export interface DeviceDeps {
 const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1' };
 type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
+/** Streaming songs that are in the library only because they were saved (see saveTracks). */
+const SAVED_PROVIDERS = new Set(['youtube', 'spotify', 'tidal']);
 const UNKNOWN_ARTIST = /^<unknown>$/i;
 
 const MIME_EXT: Record<string, string> = {
@@ -123,6 +127,7 @@ export function nativeToRecord(n: NativeAudioTrack): CatalogInput {
     format: (n.mimeType && MIME_EXT[n.mimeType.toLowerCase()]) ?? (n.displayName?.split('.').pop()?.toLowerCase() || null),
     artworkRef: n.albumId ?? null,
     uri: n.uri,
+    path: n.displayName ? `${n.relativePath ?? ''}${n.displayName}` : null,
   };
 }
 
@@ -396,6 +401,93 @@ export class DeviceBackend implements Backend {
   };
 
   // ---------- play counts and ratings ----------
+
+  // ---------- backup / M3U ----------
+
+  /** Settings kept here (kv) that go in a backup: no keys, tokens or passwords (those stay in the Keystore). */
+  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', 'settings.tidal.v1'];
+
+  async exportBackup(): Promise<BackupData> {
+    await this.ready;
+    const backendSettings: Record<string, unknown> = {};
+    for (const k of DeviceBackend.BACKUP_KV) { const v = await this.deps.kv.get(k); if (v != null) backendSettings[k] = v; }
+    return {
+      playlists: this.playlistStore.toJSON().playlists.map((p) => ({ name: p.name, createdAt: p.createdAt, ...(p.source ? { source: { ...p.source } } : {}), entries: p.entries.map((e) => ({ ...e })) })),
+      likes: this.likesStore.toJSON(),
+      removed: [...this.removed.values()],
+      stats: this.statsStore.toJSON(),
+      smart: this.smartStore.list(),
+      savedTracks: this.catalog.toJSON().filter((e) => SAVED_PROVIDERS.has(e.providerId)).map(toPublicTrack),
+      backendSettings,
+    };
+  }
+
+  async importBackup(d: BackupData): Promise<BackupResult> {
+    await this.ready;
+    const r: BackupResult = { ...EMPTY_RESULT };
+    // Saved streaming songs first, so playlists and likes find them. A song removed here stays removed.
+    const saved = d.savedTracks.filter((t) => SAVED_PROVIDERS.has(t.providerId) && !this.catalog.getIncludingHidden(t.id));
+    if (saved.length) { await this.saveTracks(saved, false); r.savedTracks = saved.length; }
+    // Removed: hidden here too (and taken out of playlists/likes, as removing does).
+    const newlyRemoved = d.removed.filter((x) => !this.removed.has(x.id));
+    if (newlyRemoved.length) {
+      const inLib = newlyRemoved.filter((x) => this.catalog.get(x.id)).map((x) => x.id);
+      if (inLib.length) await this.removeTracks(inLib);
+      for (const x of newlyRemoved) if (!this.removed.has(x.id)) this.removed.set(x.id, { id: x.id, providerId: x.providerId, kind: x.kind, title: x.title, artist: x.artist, album: x.album, removedAt: x.removedAt });
+      this.catalog.setHidden(this.removed.keys());
+      await this.persistRemoved();
+      r.removed = newlyRemoved.length;
+    }
+    const isRemoved = (id: string) => this.removed.has(id);
+    r.likedSongs = this.likesStore.restoreTracks(d.likes.tracks.filter((t) => !isRemoved(t.trackId)));
+    r.likedAlbums = this.likesStore.restoreAlbums(d.likes.albums);
+    if (r.likedSongs || r.likedAlbums) await this.persistLikes();
+    const stats = mergeStats((id) => this.statsStore.many([id])[id], d.stats);
+    for (const [id, s] of stats) this.statsStore.put(id, s);
+    if (stats.length) { await this.persistStats(); r.stats = stats.length; }
+    const smart = smartToAdd(this.smartStore.list(), d.smart);
+    for (const s of smart) { try { this.smartStore.create(s, s.id, s.createdAt || this.isoNow()); r.smart++; } catch { /* skip a broken one */ } }
+    if (r.smart) await this.persistSmart();
+    const current = this.playlistStore.toJSON().playlists.map((p) => ({ name: p.name, source: p.source, trackIds: p.entries.map((e) => e.trackId) }));
+    for (const p of playlistsToAdd(current, d.playlists)) {
+      const pl = this.playlistStore.create(p.name);
+      this.playlistStore.restoreEntries(pl.id, p.entries.filter((e) => !isRemoved(e.trackId)));
+      if (p.source) this.playlistStore.setSource(pl.id, p.source);
+      r.playlists++;
+    }
+    if (r.playlists) await this.persistPlaylists();
+    for (const k of DeviceBackend.BACKUP_KV) {
+      if (!(k in d.backendSettings) || (await this.deps.kv.get(k)) != null) continue;
+      await this.deps.kv.set(k, d.backendSettings[k]);
+      r.settings++;
+    }
+    this.emit();
+    return r;
+  }
+
+  /** Where other Android players find a phone song (primary storage). */
+  private filePath(id: string): string | null {
+    const p = this.catalog.get(id)?.path;
+    return p ? `/storage/emulated/0/${p}` : null;
+  }
+
+  async playlistM3U(trackIds: string[], name: string) {
+    await this.ready;
+    const items = trackIds.map((id) => this.catalog.get(id)).filter((e): e is NonNullable<typeof e> => Boolean(e))
+      .map((e) => { const t = toPublicTrack(e); return { track: t, location: m3uLocation(t, t.providerId === 'local' ? this.filePath(t.id) : null) }; });
+    return writeM3U(name, items);
+  }
+
+  async importM3U(text: string, name: string) {
+    await this.ready;
+    const parsed = parseM3U(text);
+    const candidates = this.catalog.browseTracks().map((t) => ({ track: t, path: t.providerId === 'local' ? this.filePath(t.id) : null }));
+    const { trackIds, unmatched } = matchM3U(parsed.entries, candidates);
+    const pl = this.playlistStore.create(parsed.name?.trim() || name.trim() || 'Imported playlist', trackIds);
+    await this.persistPlaylists();
+    this.emit();
+    return { playlistId: pl.id, name: pl.name, matched: trackIds.length, unmatched };
+  }
 
   private persistSmart() { return this.deps.kv.set(K.smart, this.smartStore.toJSON()); }
   private smartOf(defs: SmartPlaylist[]) {

@@ -172,6 +172,14 @@ export class LibraryRepository {
     return done;
   }
 
+  /** Removed songs from a backup that aren't in this library: kept so they stay hidden if they turn up. */
+  addRemovedSnapshots(rows: { id: string; providerId: string; kind: string; title: string; artist: string; album: string; removedAt: string }[]): number {
+    const ins = this.db.prepare('INSERT OR IGNORE INTO removed_tracks(id, provider_id, kind, title, artist, album, removed_at) VALUES (?,?,?,?,?,?,?)');
+    let n = 0;
+    transaction(this.db, () => { for (const r of rows) n += Number(ins.run(r.id, r.providerId, r.kind, r.title, r.artist, r.album, r.removedAt).changes); });
+    return n;
+  }
+
   listRemoved(): RemovedTrack[] {
     const rows = this.db.prepare(`
       SELECT r.*, EXISTS (SELECT 1 FROM tracks t WHERE t.id = r.id) AS available

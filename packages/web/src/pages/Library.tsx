@@ -6,6 +6,7 @@ import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { AlbumCard, LinkRow, PlaylistTile, SOURCE_NAME } from '../components/Cards';
 import { SmartEditor } from '../components/SmartEditor';
+import { useImportM3U } from '../components/M3u';
 import { TrackList } from '../components/TrackList';
 import { RemovedList } from '../components/RemovedList';
 import { Artwork, useDebounced } from '../components/common';
@@ -70,6 +71,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
 function Playlists() {
   const { playlists, smartPlaylists, reloadPlaylists, toast } = useAppData();
   const [editor, setEditor] = useState(false);
+  const importM3U = useImportM3U();
   const create = async () => {
     const name = window.prompt('Playlist name');
     if (!name?.trim()) return;
@@ -87,6 +89,10 @@ function Playlists() {
       <button className="link-row" onClick={() => setEditor(true)}>
         <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="sparkle" size={26} /></span>
         <span className="trow-text"><span className="trow-title">New smart playlist</span><span className="trow-sub">Fills itself from rules: plays, ratings, dates, genre…</span></span>
+      </button>
+      <button className="link-row" onClick={() => void importM3U()}>
+        <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="listPlus" size={26} /></span>
+        <span className="trow-text"><span className="trow-title">Import a playlist file</span><span className="trow-sub">.m3u / .m3u8 from another player or computer</span></span>
       </button>
       {smartPlaylists.map((p) => <LinkRow key={p.id} to={href.smart(p.id)} art={<PlaylistTile name={p.name} size={56} art={p.art} smart />} title={p.name} sub={`Smart playlist · ${plural(p.trackCount, 'song')}`} />)}
       <SmartEditor open={editor} onClose={() => setEditor(false)} onSaved={(p) => { setEditor(false); void reloadPlaylists(); toast(`Created ${p.name}`); go(href.smart(p.id)); }} />

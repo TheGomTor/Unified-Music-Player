@@ -52,7 +52,7 @@ public class DiagnosticsPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** Opens Android's share sheet with the text as a .txt file (email, messaging apps, Drive…). */
+    /** Opens Android's share sheet with the text as a file (default .txt; also backups and playlists): email, messaging apps, Drive… */
     @PluginMethod
     public void shareText(PluginCall call) {
         String text = call.getString("text", "");
@@ -65,7 +65,7 @@ public class DiagnosticsPlugin extends Plugin {
             try (OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) { w.write(text); }
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
             Intent send = new Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
+                .setType(call.getString("mimeType", "text/plain"))
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .putExtra(Intent.EXTRA_SUBJECT, call.getString("title", "Tunebridge error log"))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -74,7 +74,7 @@ public class DiagnosticsPlugin extends Plugin {
             getContext().startActivity(chooser);
             call.resolve();
         } catch (Exception e) {
-            call.reject("Couldn't share the log: " + e.getMessage());
+            call.reject("Couldn't share the file: " + e.getMessage());
         }
     }
 }

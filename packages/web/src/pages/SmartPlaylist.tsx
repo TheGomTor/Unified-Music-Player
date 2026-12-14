@@ -6,6 +6,7 @@ import { usePlayer } from '../player/PlayerContext';
 import { PlaylistTile } from '../components/Cards';
 import { TrackList } from '../components/TrackList';
 import { SmartEditor } from '../components/SmartEditor';
+import { shareM3U } from '../components/M3u';
 import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural } from './shared';
@@ -55,7 +56,10 @@ export function SmartPlaylistPage({ id }: { id: string }) {
         </div>
       </div>
       <PlayRow tracks={tracks} title={def.name} subtitle={plural(tracks.length, 'song')} extra={
-        <button className="pill danger" onClick={() => void remove()}><Icon name="trash" size={16} /> Delete</button>
+        <>
+          {tracks.length > 0 && <button className="pill" onClick={() => void shareM3U(tracks.map((t) => t.id), def.name, toast)}><Icon name="listPlus" size={16} /> Export M3U</button>}
+          <button className="pill danger" onClick={() => void remove()}><Icon name="trash" size={16} /> Delete</button>
+        </>
       } />
       <TrackList
         items={tracks.map((t) => ({ key: t.id, track: t }))}

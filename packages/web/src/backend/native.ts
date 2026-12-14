@@ -147,7 +147,7 @@ export interface DiagnosticsNative {
   info(): Promise<{ app: string; android: string; device: string }>;
   /** The report of a crash since the last start (then forgotten). */
   takeCrash(): Promise<{ report?: string; at?: number }>;
-  shareText(o: { text: string; fileName: string; title?: string }): Promise<void>;
+  shareText(o: { text: string; fileName: string; title?: string; mimeType?: string }): Promise<void>;
 }
 const DiagnosticsJs = registerPlugin<DiagnosticsNative>('Diagnostics');
 /** Present only inside the Android app. */

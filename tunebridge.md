@@ -131,6 +131,25 @@ packages/
   (`components/Stars.tsx`, tapping the current rating clears it) with "Played N times" in Now Playing and the song menu
   (`components/useStats.ts`). Library › Songs sorts by Artist & album / Most played / Highest rated / Recently played
   (`TracksQuery.sort`, `ump.songSort.v1`; ties keep the default order on both backends, parity-tested).
+- **Backup / restore** (`core/backup.ts`: `BackupFile` {format `tunebridge-backup`, version 1, data, ui}, `parseBackup`,
+  `mergeStats`, `playlistsToAdd`, `smartToAdd`, `mergeUiSettings`): one JSON file with playlists (entries + title/artist
+  snapshots, Spotify/YouTube source marks), likes, Removed, play counts/ratings, smart playlists, saved Spotify/YouTube/TIDAL
+  songs (phone; so playlists and likes find them), backend settings (phone kv: lyrics, cover art, Spotify/TIDAL client ID,
+  Subsonic address; never keys, tokens or passwords) and UI settings (`BACKUP_UI_KEYS` in `components/BackupCard.tsx`: sound
+  + EQ presets, switches, sort, history; not the queue, error log or one-time prompts). **Restore merges, nothing is deleted
+  or replaced:** playlists already here (same name and songs, or same Spotify/YouTube source) are skipped, others added (same
+  names side by side); likes added; stats take the higher counts, the later last play and this device's rating unless it has
+  none; smart playlists added unless the same id or name+rules exists; Removed songs from the backup are removed here too; a
+  setting is only taken if this device doesn't have it (EQ presets combined by name). Restoring twice adds nothing.
+  Settings › Backup: **Back up now** (share sheet: `DiagnosticsPlugin.shareText` with a `mimeType`, or the browser's
+  share/download; `ui/shareFile.ts`), **Restore from a file** (`pickTextFile`, confirm, then offers a restart if settings changed).
+  Server: `server/src/backup.ts` `BackupService`, `GET /api/backup`, `POST /api/backup/merge`.
+- **M3U playlists** (`core/m3u.ts`: `parseM3U`, `writeM3U`, `m3uLocation`, `matchM3U`): export any playlist or smart playlist as
+  `.m3u8` (playlist Edit › Export as M3U, smart page Export M3U): phone songs as `/storage/emulated/0/<RELATIVE_PATH><name>`
+  (`MediaLibraryPlugin` reads `RELATIVE_PATH`, kept as `CatalogEntry.path`, stripped by `toPublicTrack`), server songs relative
+  to MUSIC_DIR, Spotify/YouTube/TIDAL as web links, others `tunebridge:<id>`. Library › Playlists › **Import a playlist file**
+  matches lines by id/link, then the longest matching end of the file path, then artist + title (#EXTINF or "Artist - Title"
+  file names, case/accent-insensitive); unmatched lines are listed. Server: `POST /api/m3u/export` / `POST /api/m3u/import`.
 - **Smart playlists** (`core/smart.ts`: `SmartRule`/`SmartPlaylist`, `cleanSmartInput`, `evaluateSmart`, `describeSmart`,
   `SmartStore`, `smartSummary`): rules on plays, skips, rating, added / last played (in or not in the last N days, never played),
   genre (any part of the tag), artist, album (is/contains/isn't, case- and accent-insensitive) and year range, matched all or any;
@@ -405,7 +424,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 1. [done] Play counts, skips + 1–5 star ratings (see "Play counts, skips and ratings").
 2. [done] Lyrics: synced `.lrc` / embedded tags, missing ones from LRCLIB (not Musixmatch/Genius), shown in Now Playing.
 3. [done] Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
-4. Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
+4. [done] Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
 5. Home-screen widget (cover, play/pause, next).
 6. Queue tools (save queue as playlist, saved queues, play album next) + endless radio from your own library.
 7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
@@ -446,7 +465,7 @@ See `.env.example`. Summary:
 `POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
-`GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
+`GET /api/backup` · `POST /api/backup/merge` (backup `data`) · `POST /api/m3u/export` (`{trackIds, name}` → .m3u8 text) · `POST /api/m3u/import` (`{text, name}`) · `GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
 `GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·
 `PUT /api/likes/albums/restore` (`{albums}`) · `PUT /api/playlists/:id/entries/restore` (`{entries: [{trackId, title, artist}]}`). Track ids contain `:`, so URL-encode them.
 
@@ -461,6 +480,8 @@ See `.env.example`. Summary:
   sources, error skipping and persistence.
 - `core/test/stats.test.ts` + `server/test/catalog-parity.test.ts` (stats sorts) + `web/test/player.test.ts` (play counting):
   Last.fm rule, skips, seeking, restarts; same order on both backends.
+- `core/test/backup.test.ts`, `core/test/m3u.test.ts`, `server/test/backup.test.ts`, `web/test/device-backend.test.ts` (backup):
+  merge rules (restoring twice adds nothing), settings, M3U parsing/matching/round trips with phone and server paths.
 - `core/test/smart.test.ts`, `server/test/api.test.ts` + `web/test/device-backend.test.ts` (smart): every rule, any/all, limits,
   the daily shuffle, ready-made lists, edits and deletes on both backends.
 - `core/test/lyrics.test.ts`, `server/test/lyrics.test.ts`, `web/test/device-backend.test.ts` (lyrics): LRC parsing, LRCLIB

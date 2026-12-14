@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorLogCard } from './ErrorLogCard';
+import { BackupCard } from './BackupCard';
 import { backend, type SubsonicSettings } from '../backend';
 import { nativePlayback } from '../backend/native';
 import { useAppData } from '../AppData';
@@ -66,10 +67,11 @@ export function SettingsView() {
 
       <div className="card">
         <h2>Listening history</h2>
-        <p className="muted small">Recently played songs shown on Home ({history.length}). Kept only on this device.</p>
+        <p className="muted small">Recently played songs shown on Home ({history.length}). Kept on this device and in backups.</p>
         <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
       </div>
 
+      <BackupCard />
       <ErrorLogCard />
     </div>
   );

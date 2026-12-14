@@ -48,6 +48,18 @@ export class SmartRepository {
     return p;
   }
 
+  /** Adds smart playlists from a backup (ids kept); returns how many. */
+  importMany(defs: SmartPlaylist[]): number {
+    const store = this.load();
+    let n = 0;
+    for (const d of defs) { try { store.create(d, d.id, d.createdAt || new Date(this.now()).toISOString()); n++; } catch { /* skip a broken one */ } }
+    if (n) this.save(store);
+    return n;
+  }
+
+  /** Every smart playlist's rules. */
+  all(): SmartPlaylist[] { return this.load().list(); }
+
   update(id: string, input: unknown): SmartPlaylist | null {
     const store = this.load();
     if (!store.get(id)) return null;
