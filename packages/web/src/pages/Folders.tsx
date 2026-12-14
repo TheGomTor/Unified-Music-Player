@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Fold } from '../components/Fold';
 import type { Track } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
@@ -87,9 +88,9 @@ export function MusicFoldersCard() {
   if (error || !data || !data.folders.length) return null;
   const SHOWN = 12;
   const list = all ? data.folders : data.folders.slice(0, SHOWN);
+  const hidden = data.folders.filter((f) => f.excluded).length;
   return (
-    <div className="card">
-      <h2>Music folders</h2>
+    <Fold id="folders" title="Music folders" status={hidden ? `${plural(hidden, 'folder')} hidden` : 'All shown'}>
       <p className="muted small">Switch a folder off to hide its songs from the library, search, browsing and radio (e.g. voice notes or ringtones). Nothing is deleted, and switching it on brings them back. Folders inside a switched-off folder are off too.</p>
       <div className="folder-switches">
         {list.map((f) => (
@@ -100,6 +101,6 @@ export function MusicFoldersCard() {
         ))}
       </div>
       {data.folders.length > SHOWN && <div className="actions-row"><button className="pill" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${data.folders.length}`}</button></div>}
-    </div>
+    </Fold>
   );
 }

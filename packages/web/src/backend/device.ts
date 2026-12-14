@@ -1,12 +1,14 @@
 import {
   CatalogStore, PlaylistStore, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
 import type { Backend, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
 import { YouTubeService } from './youtube';
+import { ScrobbleManager } from './scrobble';
+import { ListenHistory } from './listenHistory';
 import { SpotifyService } from './spotify';
 import { TidalService } from './tidal';
 import type { GoogleNative, SpotifyNative, TidalNative } from './native';
@@ -85,6 +87,9 @@ export interface DeviceDeps {
   /** The synthesized demo stream (tests and `?device&demo` previews only). Off: no demo provider, and demo songs left
    *  from older versions are deleted from the library, Liked, playlists and Removed. Default false. */
   demo?: boolean;
+  /** Test hooks: point the scrobblers at fake servers. */
+  lastfmBase?: string;
+  listenbrainzBase?: string;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
@@ -173,6 +178,8 @@ export class DeviceBackend implements Backend {
   private emit() { for (const l of this.listeners) { try { l(); } catch { /* listener error */ } } }
 
   readonly youtube: YouTubeService;
+  readonly scrobble: ScrobbleManager;
+  private listens: ListenHistory;
   readonly spotify: SpotifyService;
   readonly youtubeAccount: YouTubeAccountService;
   readonly tidal: TidalService | undefined;
@@ -189,6 +196,8 @@ export class DeviceBackend implements Backend {
       readLocal: deps.mediaLibrary?.readLyrics ? (id) => deps.mediaLibrary!.readLyrics!(id) : undefined, baseUrl: deps.lrclibUrl,
     });
     this.ready = this.load();
+    this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, log: (m) => logError('scrobble', m) });
+    this.listens = new ListenHistory(deps.kv);
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
     this.spotify = new SpotifyService({ kv: deps.kv, secrets: deps.secrets, native: deps.spotifyNative ?? null, fetch: deps.fetch, now: deps.now });
     const importWriter: ImportWriter = {
@@ -556,10 +565,26 @@ export class DeviceBackend implements Backend {
   }
   private persistStats() { return this.deps.kv.set(K.stats, this.statsStore.toJSON()); }
   async trackStats(trackIds: string[]) { await this.ready; return this.statsStore.many(trackIds); }
-  async recordListen(trackId: string, outcome: ListenOutcome) {
+  async recordListen(trackId: string, outcome: ListenOutcome, info?: ListenInfo) {
     await this.ready;
     this.statsStore.record(trackId, outcome, this.isoNow());
     await this.persistStats();
+    if (outcome !== 'play') return;
+    const known = this.catalog.get(trackId);
+    const rec = makeListenRecord(trackId, info ?? { startedAt: this.now() }, known);
+    if (!rec) return;
+    await this.listens.add(rec);
+    const providerId = trackId.slice(0, trackId.indexOf(':'));
+    await this.scrobble.add({ title: rec.title, artist: rec.artist, album: rec.album, albumArtist: info?.albumArtist ?? known?.albumArtist ?? null, durationSec: info?.durationSec ?? known?.durationSec ?? null, providerId }, rec.at);
+  }
+  private lookupTrack = (id: string) => { const e = this.catalog.get(id); return e ? toPublicTrack(e) : null; };
+  async listeningStats(period: StatsPeriod) {
+    await this.ready;
+    return listeningStats(await this.listens.all(), period, this.lookupTrack, this.now());
+  }
+  async yearRecap(year: number) {
+    await this.ready;
+    return yearRecap(await this.listens.all(), year, this.lookupTrack);
   }
   async setRating(trackId: string, rating: number) {
     await this.ready;

@@ -1,5 +1,5 @@
 import {
-  SpotifyClient, SpotifyError, spotifyAuthorizeUrl, spotifyTokenRequest, SPOTIFY_REDIRECT_URI, SPOTIFY_REAUTH_MESSAGE, missingSpotifyScopes,
+  SpotifyClient, SpotifyError, spotifyAuthorizeUrl, spotifyTokenRequest, SPOTIFY_REDIRECT_URI, SPOTIFY_REAUTH_MESSAGE, missingSpotifyScopes, SPOTIFY_SCOPES, SPOTIFY_PLAYBACK_SCOPES, hasSpotifyPlaybackScopes,
   type SpotifyAlbum, type SpotifySong, type Track,
 } from '@ump/core';
 import type { SpotifySource, SpotifyStatus, SpotifyResults } from './types';
@@ -127,7 +127,7 @@ export class SpotifyService implements SpotifySource {
     const challenge = b64url(new Uint8Array(await cr.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
     this.storage().setItem(PKCE_KEY, JSON.stringify({ verifier, state }));
     this.signInError = null;
-    const url = spotifyAuthorizeUrl({ clientId: this.clientId, redirectUri: SPOTIFY_REDIRECT_URI, challenge, state });
+    const url = spotifyAuthorizeUrl({ clientId: this.clientId, redirectUri: SPOTIFY_REDIRECT_URI, challenge, state, scopes: [...SPOTIFY_SCOPES, ...SPOTIFY_PLAYBACK_SCOPES] });
     if (this.deps.native) await this.deps.native.openAuth({ url });
     else throw new Error('Signing in to Spotify works in the Android app');
   }
@@ -147,6 +147,7 @@ export class SpotifyService implements SpotifySource {
       const missing = missingSpotifyScopes(t.scope);
       if (missing.length) throw new Error(`Spotify didn't grant: ${missing.join(', ')}. Sign in again and allow everything.`);
       this.access = { token: t.accessToken, expiresAt: t.expiresAt };
+      this.grantedScope = t.scope ?? null;
       if (t.refreshToken) await this.deps.secrets.set(SPOTIFY_REFRESH_SECRET, t.refreshToken);
       this.signedIn = true;
       this.user = null;
@@ -157,6 +158,18 @@ export class SpotifyService implements SpotifySource {
       this.signInError = (e as Error).message;
       this.emit();
     }
+  }
+
+  /** Permissions Spotify granted to the current sign-in (from the last token answer). */
+  private grantedScope: string | null = null;
+
+  /**
+   * For playing inside Tunebridge (Web Playback SDK): a current access token and whether the sign-in includes the
+   * playback permissions (sign-ins from before this version don't: the user signs in again).
+   */
+  async playbackToken(): Promise<{ token: string | null; playbackScopes: boolean }> {
+    const token = await this.token();
+    return { token, playbackScopes: hasSpotifyPlaybackScopes(this.grantedScope) };
   }
 
   /** A valid access token, refreshed when it's (nearly) expired. */
@@ -174,6 +187,7 @@ export class SpotifyService implements SpotifySource {
           throw new SpotifyError(SPOTIFY_REAUTH_MESSAGE, 401, true);
         }
         this.access = { token: t.accessToken, expiresAt: t.expiresAt };
+        this.grantedScope = t.scope ?? null;
         if (t.refreshToken && t.refreshToken !== refresh) await this.deps.secrets.set(SPOTIFY_REFRESH_SECRET, t.refreshToken);
         return t.accessToken;
       } catch (e) {

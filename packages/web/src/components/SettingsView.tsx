@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Fold, setAllFolds, useAllFoldsOpen } from './Fold';
 import { ErrorLogCard } from './ErrorLogCard';
 import { BackupCard } from './BackupCard';
+import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
 import { backend, type SubsonicSettings } from '../backend';
 import { nativePlayback } from '../backend/native';
@@ -13,8 +15,9 @@ import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
 import { useTidalStatus } from '../tidal/TidalView';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
+import { SpotifyInAppSection, useSpotifyInApp } from '../spotify/InAppSection';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
-import { useStreamingOn } from './useStreaming';
+import { useStreamingOn, useStreamingSetup } from './useStreaming';
 import { ImportSection } from './ImportPicker';
 import type { YouTubeAccountStatus } from '../backend';
 import { useScrollToPendingService } from './StreamingMenu';
@@ -31,8 +34,10 @@ export function SettingsView() {
     <div className="page settings">
       <PageHead back="#/" title="Settings" />
 
-      <div className="card">
-        <h2>Sources</h2>
+      <div className="settings-tools"><OpenAllButton /></div>
+
+      <h3 className="settings-group">Library</h3>
+      <Fold id="sources" title="Sources" status={providers.length ? `${plural(providers.filter((p) => p.available).length, 'source')} available` : undefined}>
         {providers.map((p) => (
           <div key={p.id} className="source-line">
             <span className={`dot ${p.available ? 'ok' : 'bad'}`} />
@@ -41,57 +46,66 @@ export function SettingsView() {
           </div>
         ))}
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
-      </div>
-
+      </Fold>
       <MusicFoldersCard />
-
-      {nativePlayback && <BackgroundCard />}
-
-      <div className="card">
-        <h2>Sound</h2>
-        <SoundPanel showSleep={false} />
-      </div>
       <ArtCard />
       <LyricsCard />
 
+      <h3 className="settings-group">Playback &amp; sound</h3>
+      <Fold id="sound" title="Sound">
+        <SoundPanel showSleep={false} />
+      </Fold>
+      {nativePlayback && <BackgroundCard />}
+      {backend.youtube && <ScreenCard />}
+
+      <h3 className="settings-group">Streaming services</h3>
       {backend.youtube && <YouTubeKeyForm />}
       {backend.youtubeAccount && <YouTubeAccountCard />}
       {backend.spotify && <SpotifyCard />}
       {backend.tidal && <TidalCard />}
-
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
-        <div className="card">
-          <h2>Subsonic / Navidrome</h2>
+        <Fold id="subsonic" title="Subsonic / Navidrome" status="Set on the server">
           <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See tunebridge.md.</p>
-        </div>
+        </Fold>
       )}
 
-      <ScreenCard />
-
-      <div className="card">
-        <h2>Listening history</h2>
+      <h3 className="settings-group">Scrobbling &amp; stats</h3>
+      {backend.scrobble && <ScrobbleCard />}
+      <Fold id="history" title="Listening history" status={plural(history.length, 'song')}>
         <p className="muted small">Recently played songs shown on Home ({history.length}). Kept on this device and in backups.</p>
-        <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
-      </div>
+        <div className="actions-row">
+          <a className="pill" href={href.stats()}>Your listening stats</a><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
+      </Fold>
 
+      <h3 className="settings-group">Backup &amp; help</h3>
       <BackupCard />
       <ErrorLogCard />
     </div>
   );
 }
 
+/** Opens or closes every card at once. */
+function OpenAllButton() {
+  const allOpen = useAllFoldsOpen();
+  return <button className="pill small-pill" onClick={() => setAllFolds(!allOpen)}><Icon name="chevronDown" size={16} className={allOpen ? 'flip' : ''} /> {allOpen ? 'Close all' : 'Open all'}</button>;
+}
+
+function hostOf(url: string): string {
+  try { return new URL(url).host; } catch { return url; }
+}
+
 /** Keep the screen on while a YouTube song plays (YouTube only plays while visible). */
 function ScreenCard() {
   const on = useKeepScreenOnSetting();
   const lock = useLockScreenSetting();
+  const youtube = useStreamingSetup().youtube;
   return (
-    <div className="card">
-      <h2>YouTube playback</h2>
+    <Fold id="youtube-playback" title="YouTube playback" status={!youtube ? 'YouTube not set up' : [on && 'Screen stays on', lock && 'Over lock screen'].filter(Boolean).join(' · ') || 'Off'} defaultOpen={youtube && (on || lock)}>
       <p className="muted small">YouTube songs only play while the video is on screen (in Now Playing or the small floating box above the player), so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With “Keep screen on”, the screen doesn't switch off while a YouTube song plays; it only dims after 30 seconds without a touch (tap to brighten).</p>
       <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => setKeepScreenOnEnabled(e.target.checked)} /> Keep screen on for YouTube</label>
       <p className="muted small">With “Show over the lock screen”, the player stays on top of the lock screen while a YouTube song is on, so it keeps playing there without unlocking. The power button still turns the screen off (no app can stop that): the song pauses and continues when you wake the phone.</p>
       <label className="toggle"><input type="checkbox" checked={lock} onChange={(e) => setLockScreenEnabled(e.target.checked)} /> Show over the lock screen</label>
-    </div>
+    </Fold>
   );
 }
 
@@ -108,8 +122,7 @@ function BackgroundCard() {
     return () => { document.removeEventListener('visibilitychange', onVis); document.removeEventListener('umpvisible', onVis); };
   }, []);
   return (
-    <div className="card">
-      <h2>Background playback</h2>
+    <Fold id="background" title="Background playback" status={unrestricted === null ? undefined : unrestricted ? 'Unrestricted' : 'Restricted by battery saving'}>
       <p className="muted small">
         Songs from your phone and your music server keep playing when the app is minimised or the phone is locked.
         Battery saving: {unrestricted === null ? '…' : unrestricted ? <strong>unrestricted ✓</strong> : <strong>restricted — the phone may stop playback</strong>}.
@@ -122,7 +135,7 @@ function BackgroundCard() {
         {unrestricted === false && <button className="pill accent" onClick={() => { void nativePlayback!.requestUnrestrictedBattery(); }}>Allow background playback</button>}
         <button className="pill" onClick={() => { void nativePlayback!.openAppSettings(); }}>App settings</button>
       </div>
-    </div>
+    </Fold>
   );
 }
 
@@ -150,8 +163,7 @@ function ArtCard() {
   const summary = st.running ? 'Looking for covers…'
     : `${st.found} ${st.found === 1 ? 'song has' : 'songs have'} a downloaded cover · ${st.missing} still without`;
   return (
-    <div className="card">
-      <h2>Album art</h2>
+    <Fold id="album-art" title="Album art" status={st.enabled ? (st.running ? 'Looking for covers…' : 'On') : 'Off'} defaultOpen={st.enabled}>
       <p className="muted small">After each scan, songs without a cover get one from MusicBrainz and the Cover Art Archive (free, open music databases). Covers are kept in the app; your music files aren't changed.</p>
       {backend.artwork.setOptions ? (
         <>
@@ -164,7 +176,7 @@ function ArtCard() {
       <div className="actions-row">
         <button className="pill" onClick={now} disabled={st.running || st.missing === 0}><Icon name="refresh" size={16} className={st.running ? 'spin' : ''} /> Look now</button>
       </div>
-    </div>
+    </Fold>
   );
 }
 
@@ -175,12 +187,11 @@ function LyricsCard() {
   if (!backend.lyricsSettings || !o) return null;
   const set = async (p: Partial<{ online: boolean; wifiOnly: boolean }>) => { setO(await backend.lyricsSettings!.set(p)); forgetLyrics(); };
   return (
-    <div className="card">
-      <h2>Lyrics</h2>
+    <Fold id="lyrics" title="Lyrics" status={o.online ? (o.wifiOnly ? 'Online, Wi-Fi only' : 'Online') : 'Only from song files'} defaultOpen={o.online}>
       <p className="muted small">Lyrics come from the song file first. Songs without them, including Spotify and YouTube songs, are looked up on LRCLIB (a free, open lyrics database) when they start playing. Only the song's title, artist, album and length are sent. Found lyrics are kept on the phone.</p>
       <label className="toggle"><input type="checkbox" checked={o.online} onChange={(e) => set({ online: e.target.checked })} /> Look up lyrics online</label>
       <label className="toggle"><input type="checkbox" checked={o.wifiOnly} disabled={!o.online} onChange={(e) => set({ wifiOnly: e.target.checked })} /> Only on Wi-Fi</label>
-    </div>
+    </Fold>
   );
 }
 
@@ -220,8 +231,7 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
   };
 
   return (
-    <form className="card" onSubmit={submit}>
-      <h2>Subsonic / Navidrome</h2>
+    <Fold id="subsonic" as="form" onSubmit={submit} title="Subsonic / Navidrome" status={current === undefined ? undefined : current ? `Connected · ${hostOf(current.url)}` : 'Not set up'} defaultOpen={Boolean(current)}>
       <p className="muted small">Stream from your own server. The password is stored in Android's encrypted keystore and is never sent over the network (Subsonic token authentication).</p>
       <label>Server address<input type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" placeholder="https://music.example.com" value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
       <label>Username<input autoCapitalize="off" autoCorrect="off" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} required /></label>
@@ -238,7 +248,7 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
         {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
       </div>
-    </form>
+    </Fold>
   );
 }
 
@@ -268,8 +278,7 @@ function YouTubeKeyForm() {
   };
 
   return (
-    <form className="card" onSubmit={submit}>
-      <ServiceHead title="YouTube Music" service="youtube" configured={Boolean(hasKey)} />
+    <ServiceFold as="form" onSubmit={submit} title="YouTube Music" service="youtube" configured={Boolean(hasKey)} status="API key saved" loading={hasKey === null}>
       <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
       <GuideLink id="youtube" />
       <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
@@ -278,7 +287,7 @@ function YouTubeKeyForm() {
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
         {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
       </div>
-    </form>
+    </ServiceFold>
   );
 }
 
@@ -313,8 +322,7 @@ function YouTubeAccountCard() {
   };
   if (!st) return null;
   return (
-    <div className="card">
-      <h2>YouTube playlists</h2>
+    <Fold id="youtube-account" title="YouTube playlists" status={st.signedIn ? (st.name ? `Signed in as ${st.name}` : 'Signed in') : 'Not signed in'} defaultOpen={st.signedIn}>
       <p className="muted small">Sign in with Google to import your own YouTube playlists and liked music. You choose which ones; nothing is imported automatically. The guide's Part 4 shows the one-time Google Cloud setup this needs.</p>
       <p className="small">{st.signedIn ? <>Signed in{st.name ? <> as <b>{st.name}</b></> : null}</> : 'Not signed in'}</p>
       <div className="actions-row">
@@ -325,26 +333,33 @@ function YouTubeAccountCard() {
       {st.signedIn && <ImportSection source={ya} service="YouTube" sync={st.sync} />}
       {st.sync.error && <div className="notice error">{st.sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
-    </div>
+    </Fold>
   );
 }
 
 /** Opens a bundled step-by-step setup guide (docs/guides). */
-function GuideLink({ id }: { id: GuideId }) {
+export function GuideLink({ id }: { id: GuideId }) {
   return <a className="pill guide-link" href={href.guide(id)}><Icon name="help" size={16} /> Show me how (step by step)</a>;
 }
 
-/** A streaming service's heading, with its on/off switch once it's set up (or while it's off, so it can be switched back on). */
-function ServiceHead({ title, service, configured }: { title: string; service: StreamingService; configured: boolean }) {
+/**
+ * A streaming service's folding card, with its on/off switch in the header once it's set up (or while it's off, so it
+ * can be switched back on). Starts closed while the service is off or not set up.
+ */
+function ServiceFold({ title, service, configured, status, loading, as, onSubmit, children }: {
+  title: string; service: StreamingService; configured: boolean; status: string; loading?: boolean;
+  as?: 'div' | 'form'; onSubmit?: (e: FormEvent) => void; children: ReactNode;
+}) {
   const on = useStreamingOn(service);
+  const switchEl = (configured || !on)
+    ? <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />
+    : null;
   return (
-    <>
-      <div className="service-head" id={`service-${service}`}>
-        <h2>{title}</h2>
-        {(configured || !on) && <input type="checkbox" role="switch" aria-label={`${title} on`} checked={on} onChange={(e) => setStreamingOn(service, e.target.checked)} />}
-      </div>
+    <Fold id={`service-${service}`} as={as} onSubmit={onSubmit} title={title} extra={switchEl}
+      status={loading ? undefined : !on ? 'Off' : configured ? status : 'Not set up'} defaultOpen={configured && on}>
       {!on && <div className="notice">Off: {title} and its songs, albums and playlists are hidden everywhere (menu, Search, library, Liked, playlists and the queue){service !== 'youtube' ? ', and your library isn\'t imported' : ''}. Nothing is deleted: switch it on and everything comes back.</div>}
-    </>
+      {children}
+    </Fold>
   );
 }
 
@@ -353,6 +368,7 @@ function SpotifyCard() {
   const { toast } = useAppData();
   const sp = backend.spotify!;
   const st = useSpotifyStatus();
+  const inApp = useSpotifyInApp();
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -367,8 +383,7 @@ function SpotifyCard() {
   };
   const sync = st?.sync;
   return (
-    <div className="card">
-      <ServiceHead title="Spotify" service="spotify" configured={Boolean(st?.signedIn)} />
+    <ServiceFold title="Spotify" service="spotify" configured={Boolean(st?.signedIn)} status={st?.user ? `Signed in as ${st.user}` : 'Signed in'} loading={!st}>
       <p className="muted small">
         Search Spotify on the <a href="#/spotify">Spotify</a> page and import your Liked Songs and playlists. Spotify songs play in the
         Spotify app (Spotify Premium) in the background, with the screen off too, and mix with all your other songs.
@@ -383,16 +398,17 @@ function SpotifyCard() {
           <p className="small">{st.signedIn ? <>Signed in{st.user ? <> as <b>{st.user}</b></> : null}{st.premium === false ? ' · Spotify Premium is needed to play songs' : ''}</> : 'Not signed in'}</p>
           <div className="actions-row">
             {!st.signedIn && <button className="pill accent" disabled={busy} onClick={() => void act(async () => { await sp.signIn(); })}>Sign in to Spotify</button>}
-            {st.signedIn && <button className="pill" disabled={busy} onClick={() => void act(() => sp.connectApp())}>Connect the Spotify app</button>}
-            {st.appInstalled === false && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
+            {st.signedIn && !inApp && <button className="pill" disabled={busy} onClick={() => void act(() => sp.connectApp())}>Connect the Spotify app</button>}
+            {st.appInstalled === false && !inApp && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
             {st.signedIn && <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>}
           </div>
         </>
       )}
+      {st?.signedIn && <SpotifyInAppSection sp={sp} />}
       {st?.signedIn && sync && <ImportSection source={sp} service="Spotify" sync={sync} />}
       {sync?.error && <div className="notice error">{sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
-    </div>
+    </ServiceFold>
   );
 }
 
@@ -414,8 +430,7 @@ function TidalCard() {
   };
   const sync = st?.sync;
   return (
-    <div className="card">
-      <ServiceHead title="TIDAL" service="tidal" configured={Boolean(st?.signedIn)} />
+    <ServiceFold title="TIDAL" service="tidal" configured={Boolean(st?.signedIn)} status="Signed in" loading={!st}>
       <p className="muted small">
         Search TIDAL on the <a href="#/tidal">TIDAL</a> page and import your TIDAL favourites. TIDAL songs play right here through
         TIDAL's own player, with the screen off too, mixed with all your other songs. Full songs need a TIDAL subscription;
@@ -448,6 +463,6 @@ function TidalCard() {
       )}
       {sync?.error && <div className="notice error">{sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
-    </div>
+    </ServiceFold>
   );
 }

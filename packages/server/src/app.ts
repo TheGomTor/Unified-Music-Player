@@ -9,10 +9,10 @@ import { LibraryRepository, type SourceFilter } from './library/repository';
 import { LibraryService } from './library/service';
 import { PlaylistRepository } from './playlists';
 import { LikesRepository } from './likes';
-import { StatsRepository } from './stats';
+import { ListenHistoryRepository, StatsRepository } from './stats';
 import { SmartRepository } from './smart';
 import { BackupService } from './backup';
-import { parseBackup } from '@ump/core';
+import { parseBackup, makeListenRecord, listeningStats, yearRecap, isStatsPeriod, type ListenInfo } from '@ump/core';
 import { LyricsService } from './lyrics';
 import { ProviderRegistry } from './providers/registry';
 import { LocalFileProvider } from './providers/local';
@@ -96,6 +96,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const { library, playlists, providers, service, art } = ctx;
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
   const stats = new StatsRepository(ctx.db);
+  const listens = new ListenHistoryRepository(ctx.db);
   const smart = new SmartRepository(ctx.db, library);
   const backup = new BackupService(ctx.db, library, playlists, likes, smart, config.musicDir);
   const lyricsService = ctx.lyrics ?? new LyricsService(ctx.db, { online: config.fetchLyrics });
@@ -168,10 +169,27 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   // Play counts, skips and ratings (every source; kept when a song is removed, so a restore keeps them).
   app.post('/api/stats', async (req) => stats.many(idsBody(req.body)));
   app.post('/api/stats/listen', async (req, reply) => {
-    const b = (req.body ?? {}) as { trackId?: unknown; outcome?: unknown };
+    const b = (req.body ?? {}) as { trackId?: unknown; outcome?: unknown; info?: Partial<ListenInfo> };
     if (typeof b.trackId !== 'string' || !b.trackId) return reply.code(400).send({ error: 'trackId is required' });
     if (b.outcome !== 'play' && b.outcome !== 'skip') return reply.code(400).send({ error: 'outcome must be play or skip' });
-    return stats.record(b.trackId, b.outcome);
+    const out = stats.record(b.trackId, b.outcome);
+    if (b.outcome === 'play') {
+      const info = b.info && typeof b.info === 'object' ? b.info : {};
+      const rec = makeListenRecord(b.trackId, { ...info, startedAt: Number(info.startedAt) || Date.now() }, library.getTrack(b.trackId));
+      if (rec) listens.add(rec);
+    }
+    return out;
+  });
+  // Listening stats and yearly recaps, from listen_history (worked out on every read).
+  app.get('/api/stats/listening', async (req, reply) => {
+    const period = (req.query as { period?: string }).period ?? 'month';
+    if (!isStatsPeriod(period)) return reply.code(400).send({ error: 'period must be week, month, year or all' });
+    return listeningStats(listens.all(), period, (id) => library.getTrack(id));
+  });
+  app.get('/api/stats/recap/:year', async (req, reply) => {
+    const year = Number((req.params as { year: string }).year);
+    if (!Number.isInteger(year) || year < 1970 || year > 9999) return reply.code(400).send({ error: 'year must be a number' });
+    return { recap: yearRecap(listens.all(), year, (id) => library.getTrack(id)) };
   });
   app.put('/api/stats/rating', async (req, reply) => {
     const b = (req.body ?? {}) as { trackId?: unknown; rating?: unknown };

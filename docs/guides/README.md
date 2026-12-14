@@ -5,6 +5,8 @@ service needs a one-time setup. These guides walk you through it step by step. N
 
 - [YouTube Music](youtube-setup.md): about 10 minutes, free.
 - [Spotify](spotify-setup.md): about 5 minutes. You need Spotify Premium to play songs.
+- [Scrobbling to Last.fm and ListenBrainz](scrobbling-setup.md): about 5 minutes, free. Sends the songs you play
+  to your profile there.
 
 The same guides are inside the app: open **Settings**, find the service and tap **Show me how**.
 

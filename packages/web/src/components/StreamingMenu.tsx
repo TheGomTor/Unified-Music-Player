@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { setFoldOpen } from './Fold';
 import { backend } from '../backend';
 import type { StreamingService } from '../backend/streamingSwitch';
 import { Icon, type IconName } from '../ui/icons';
@@ -46,7 +47,15 @@ export function useScrollToPendingService() {
     const s = pendingSettingsService;
     pendingSettingsService = null;
     if (!s) return;
-    requestAnimationFrame(() => document.getElementById(`service-${s}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    setFoldOpen(`service-${s}`, true);
+    // The card may still be loading its status: try for a moment.
+    let tries = 0;
+    const go = () => {
+      const el = document.getElementById(`service-${s}`);
+      if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      else if (++tries < 20) setTimeout(go, 100);
+    };
+    requestAnimationFrame(go);
   }, []);
 }
 

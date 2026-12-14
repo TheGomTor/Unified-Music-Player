@@ -7,6 +7,7 @@ import { backend } from '../backend';
 import { nativeAudioEffects, nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
 import { NativeExternalEffects } from './externalEffects';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
+import { SpotifyInAppPlayer, sharedSpotifyDriver } from '../spotify/webPlayer';
 import { TidalExternalPlayer } from '../tidal/externalPlayer';
 import { isYouTubeTrack } from '@ump/core';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
@@ -36,7 +37,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     let vis: ReturnType<typeof createVisibility> | null = null;
     const youtube = new YouTubeExternalPlayer(() => vis?.hidden() ?? document.visibilityState === 'hidden');
     engine.addExternalPlayer(youtube);
-    // Spotify songs play in the Spotify app (Android app only).
+    // Spotify songs play inside Tunebridge with Spotify's Web Playback SDK when that's switched on (no Spotify app
+    // needed), else in the Spotify app (App Remote, Android app only). The first player that handles a song plays it.
+    if (backend.spotify) {
+      const sp = backend.spotify;
+      engine.addExternalPlayer(new SpotifyInAppPlayer(sharedSpotifyDriver(() => sp.playbackToken())));
+    }
     if (nativeSpotify && backend.spotify) {
       const sp = backend.spotify;
       engine.addExternalPlayer(new SpotifyExternalPlayer(nativeSpotify, () => sp.getClientId()));
@@ -45,7 +51,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
     // Created after the external players, so a saved YouTube/Spotify song is restored into the right player.
     const controller = new PlayerController(engine, window.localStorage);
-    controller.onListen = (id, outcome) => { backend.recordListen(id, outcome).then(() => notifyStats(id), (e) => logWarn('playback', `Couldn't save a play count: ${e instanceof Error ? e.message : e}`)); };
+    controller.onListen = (id, outcome, info) => { backend.recordListen(id, outcome, info).then(() => notifyStats(id), (e) => logWarn('playback', `Couldn't save a play count: ${e instanceof Error ? e.message : e}`)); };
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
     controller.setHiddenProviders(streamingOff());

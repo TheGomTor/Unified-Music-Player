@@ -16,6 +16,8 @@ export type Route =
   | { kind: 'smart'; id: string }
   | { kind: 'liked' }
   | { kind: 'duplicates' }
+  | { kind: 'stats' }
+  | { kind: 'recap'; year: number }
   | { kind: 'queue' }
   | { kind: 'settings' }
   | { kind: 'youtube' }
@@ -44,6 +46,8 @@ export function parseHash(hash: string): Route {
     case 'smart': if (parts[1]) return { kind: 'smart', id: dec(parts[1]) }; break;
     case 'liked': return { kind: 'liked' };
     case 'duplicates': return { kind: 'duplicates' };
+    case 'stats': return { kind: 'stats' };
+    case 'recap': if (/^\d{4}$/.test(parts[1] ?? '')) return { kind: 'recap', year: Number(parts[1]) }; break;
     case 'queue': return { kind: 'queue' };
     case 'settings': return { kind: 'settings' };
     case 'youtube': return { kind: 'youtube' };
@@ -67,6 +71,8 @@ export const href = {
   smart: (id: string) => `#/smart/${encodeURIComponent(id)}`,
   liked: () => '#/liked',
   duplicates: () => '#/duplicates',
+  stats: () => '#/stats',
+  recap: (year: number) => `#/recap/${year}`,
   queue: () => '#/queue',
   settings: () => '#/settings',
   youtube: () => '#/youtube',

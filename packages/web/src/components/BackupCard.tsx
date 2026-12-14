@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Fold } from './Fold';
 import { backupFileName, describeBackupResult, makeBackup, mergeUiSettings, parseBackup } from '@ump/core';
 import { backend } from '../backend';
 import { nativeDiagnostics } from '../backend/native';
@@ -63,8 +64,7 @@ export function BackupCard() {
   };
 
   return (
-    <div className="card">
-      <h2>Backup</h2>
+    <Fold id="backup" title="Backup">
       <p className="muted small">
         One file with your playlists, liked songs and albums, removed songs, play counts, ratings, smart playlists, saved
         Spotify/YouTube songs and settings (sound, EQ presets, switches). Your music files aren't in it, and neither are
@@ -76,6 +76,6 @@ export function BackupCard() {
       </div>
       <p className="muted small">Back up now opens the share menu: save the file to Google Drive, Files or e-mail it to yourself. Restoring adds what's missing and keeps everything already here.</p>
       {last && <p className="small">{last}</p>}
-    </div>
+    </Fold>
   );
 }

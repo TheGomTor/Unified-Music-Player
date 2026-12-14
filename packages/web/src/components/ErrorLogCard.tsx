@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { Fold } from './Fold';
 import { clearLog, getLog, subscribeLog, type LogEntry } from '../log/errorLog';
 import { copyLog, shareLog } from '../log/setup';
 import { useAppData } from '../AppData';
@@ -33,8 +34,7 @@ export function ErrorLogCard() {
   };
   const recent = log.slice(-SHOWN).reverse();
   return (
-    <div className="card">
-      <h2>Error log</h2>
+    <Fold id="error-log" title="Error log" status={log.length ? `${errors} error${errors === 1 ? '' : 's'}, ${log.length - errors} warning${log.length - errors === 1 ? '' : 's'}` : 'Empty'}>
       <p className="muted small">
         {log.length ? `${errors} error${errors === 1 ? '' : 's'} and ${log.length - errors} warning${log.length - errors === 1 ? '' : 's'} (the last 500 are kept).` : 'Nothing has gone wrong so far.'}
         {' '}Share it when reporting a problem. Passwords, keys and e-mail addresses are left out.
@@ -50,6 +50,6 @@ export function ErrorLogCard() {
           {log.length > SHOWN && <p className="muted small">Showing the latest {SHOWN}. Share or Copy includes all {log.length}.</p>}
         </>
       )}
-    </div>
+    </Fold>
   );
 }

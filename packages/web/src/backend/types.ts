@@ -1,8 +1,8 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
-import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry } from '@ump/core';
+import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder };
+export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -75,6 +75,8 @@ export interface SpotifySource extends PlaylistImporter {
   status(): Promise<SpotifyStatus>;
   getClientId(): Promise<string | null>;
   setClientId(id: string): Promise<{ ok: boolean; message: string }>;
+  /** A current access token for Spotify's Web Playback SDK, and whether the sign-in allows playback ("streaming"). */
+  playbackToken(): Promise<{ token: string | null; playbackScopes: boolean }>;
   /** Opens Spotify's sign-in page; the app comes back by itself when it's done. */
   signIn(): Promise<void>;
   signOut(): Promise<void>;
@@ -199,8 +201,17 @@ export interface Backend {
   deleteSmartPlaylist(id: string): Promise<void>;
   /** Play counts, skips and ratings of the given songs (songs without any are left out). */
   trackStats(trackIds: string[]): Promise<Record<string, TrackStats>>;
-  /** Count one listen (core listenOutcome: Last.fm's rule). */
-  recordListen(trackId: string, outcome: ListenOutcome): Promise<void>;
+  /**
+   * Count one listen (core listenOutcome: Last.fm's rule). A play also goes into the listening history
+   * (stats page, yearly recap) and, on the phone, to Last.fm/ListenBrainz. info: start time + the song.
+   */
+  recordListen(trackId: string, outcome: ListenOutcome, info?: ListenInfo): Promise<void>;
+  /** Top songs/artists/albums/genres and listening time, from the app's own listening history. */
+  listeningStats(period: StatsPeriod): Promise<ListeningStats>;
+  /** "Your <year> in music"; null if nothing was played that year. */
+  yearRecap(year: number): Promise<YearRecap | null>;
+  /** Only on-device: Last.fm and ListenBrainz scrobbling. */
+  scrobble?: ScrobbleSource;
   /** 1–5 stars, 0 clears the rating. */
   setRating(trackId: string, rating: number): Promise<TrackStats>;
   /** A song's lyrics: its own (file / .lrc), else LRCLIB if online lookup is on. Any source (YouTube/Spotify too on the phone). */
@@ -263,3 +274,28 @@ export interface EntrySnapshot { trackId: string; title: string | null; artist: 
 /** A batch edit: only the fields given change; each song keeps its own title. */
 export interface BatchTagChange { artist?: string; album?: string }
 export interface BatchTagResult { updated: Track[]; failed: { track: Track; error: string }[] }
+
+export interface ScrobbleStatus {
+  lastfm: { user: string | null; configured: boolean; waiting: boolean };
+  listenbrainz: { user: string | null };
+  includeSpotify: boolean;
+  /** Plays waiting to be sent. */
+  queued: number;
+  lastError: string | null;
+  lastSent: string | null;
+}
+
+export interface ScrobbleSource {
+  status(): Promise<ScrobbleStatus>;
+  subscribe(cb: () => void): () => void;
+  /** Checks the key + secret and returns the Last.fm page where the user allows Tunebridge. */
+  startLastfm(apiKey: string, secret: string): Promise<{ ok: boolean; message: string; url?: string }>;
+  /** After allowing it: gets the session. quiet: no message if not allowed yet. */
+  finishLastfm(quiet?: boolean): Promise<{ ok: boolean; message: string }>;
+  cancelLastfm(): Promise<void>;
+  signOutLastfm(): Promise<void>;
+  saveListenBrainz(token: string): Promise<{ ok: boolean; message: string }>;
+  signOutListenBrainz(): Promise<void>;
+  setIncludeSpotify(on: boolean): Promise<void>;
+  flush(): Promise<void>;
+}

@@ -63,7 +63,7 @@ packages/
            App.tsx              shell: sidebar (desktop) / bottom tab bar (phone), mini player, full-screen player, shortcuts
            ui/                  icons, router (hash routes), theme (album-art accent → --accent CSS vars),
                                 gestures (long-press, swipe), layers (Android back closes the top overlay), Sheet, TrackMenu
-           pages/               Home, Search, Library (playlists/albums/artists/genres/years/folders/songs/removed), Album, Artist, Genre/Years (Browse), Folders, Duplicates, Playlist, SmartPlaylist, Queue
+           pages/               Home, Search, Library (playlists/albums/artists/genres/years/folders/songs/removed), Album, Artist, Genre/Years (Browse), Folders, Duplicates, Stats, Recap, Playlist, SmartPlaylist, Queue
            components/          TrackList (swipe right = queue, left = play next, long-press = menu), Cards, Player
                                 (MiniPlayer, PlayerBar, NowPlaying), QueueList, Reorder, Settings, RemovedList
 ```
@@ -128,6 +128,26 @@ packages/
   album page's **Edit info** (follows the album to its new name) and Library › Songs › **Select** › Edit info. Backend
   `editTagsMany` (HTTP: one PUT per song; phone: `MediaLibraryPlugin.requestWriteAccess`, one Android 11+ consent prompt for
   all files, then the usual per-file write; originals kept for Reset to original).
+- **Scrobbling and listening stats** (`core/scrobble.ts`: `LastfmClient`, `ListenBrainzClient`, `makeScrobble`, `flushScrobbles`,
+  `lastfmSignature`; `core/listening.ts`: `ListenRecord`, `makeListenRecord`, `listeningStats`, `yearRecap`, `formatListeningTime`):
+  every counted play (the play-count rule, `controller.onListen(id, outcome, info)` with the start time and the song, so unsaved
+  YouTube/Spotify songs count too) goes into a **listening history** (song snapshot, start time, seconds = the song's length;
+  max 50,000; server table `listen_history`, schema v11; phone kv `listens.<year>.v1` + `listens.years.v1`, `backend/listenHistory.ts`;
+  not in backups yet). **Your stats** (`#/stats`, `pages/Stats.tsx`, Library's chart button and Settings): listening time,
+  plays, songs, artists and top 10 songs/artists (a song under each artist, "Unknown Artist" left out)/albums/genres for the
+  last 7 / 30 days, this year or all time (`ump.statsPeriod.v1`). **Yearly recap** (`#/recap/<year>`, `pages/Recap.tsx`):
+  story slides (tap right/left, 7 s each): minutes, top artist + top 5, top songs, albums, genre, biggest day + month, new
+  artists (only when there's history from earlier years), summary with Play your top songs. Backend `listeningStats(period)`,
+  `yearRecap(year)`. **Scrobbling (phone only)**, Settings › Scrobbling (`components/ScrobbleCard.tsx`,
+  `backend/scrobble.ts` `ScrobbleManager`, `backend.scrobble`): Last.fm with the user's own API account (key + shared secret
+  checked by `auth.getToken`, then the browser page `last.fm/api/auth`, then `auth.getSession` when the app is visible again or
+  "I've allowed it"; error 14 = not allowed yet) and ListenBrainz with the user token (`/1/validate-token`). Key, secret, session,
+  pending token and ListenBrainz token live only in the Keystore (`lastfm.*`, `listenbrainz.token`); kv `settings.scrobble.v1`
+  holds user names, "Scrobble Spotify songs" (on by default) and the last error, kv `scrobble.queue.v1` the plays waiting (max 3,000).
+  Sent in batches (Last.fm 50, ListenBrainz 100) on each play, at start-up, on `online` and every 10 min; a network/5xx error
+  keeps them, a broken sign-in signs that service out, plays older than 14 days are dropped for Last.fm. YouTube titles are
+  cleaned like for lyrics. Guide `docs/guides/scrobbling-setup.md` (`#/guide/lastfm`). Clients call `fetch` unbound (window.fetch
+  throws "Illegal invocation" as a method).
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
@@ -349,6 +369,20 @@ packages/
   client's page size to 10 and retries, and paging follows the items received. Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
   (Premium) with the vendored App Remote SDK (`android/app/libs/spotify-app-remote-release-0.8.0.aar` + Gson):
   `SpotifyPlugin.java` ↔ `spotify/externalPlayer.ts`, which detects the end of a song from the player state.
+  **Playing inside Tunebridge without the Spotify app** (test, off by default): `spotify/webPlayer.ts` runs Spotify's official
+  Web Playback SDK (`sdk.scdn.co/spotify-player.js`) in our WebView. `SpotifyWebDriver` has the App Remote plugin's interface
+  (`SpotifyRemote`), so `SpotifyInAppPlayer extends SpotifyExternalPlayer` reuses its queue/seek/end logic; songs start on our
+  SDK device ("Tunebridge") with `PUT /me/player/play?device_id=` (relinked songs reported by `linked_from`); volume works and the
+  phone EQ targets the whole output like YouTube. It's registered before the App Remote adapter and handles Spotify songs only
+  while `ump.spotifyInApp.v1` is on. Needs Premium, Widevine (Capacitor's `BridgeWebChromeClient` grants the WebView's
+  protected-media request) and the scopes `SPOTIFY_PLAYBACK_SCOPES` (streaming, user-read-email, user-modify-playback-state,
+  user-read-playback-state), now asked for at every sign-in but optional (older sign-ins sign in again;
+  `SpotifyService.playbackToken()`). Settings › Spotify › **Play inside Tunebridge (test)** (`spotify/InAppSection.tsx`,
+  `testSpotifyInApp`) checks Widevine, sign-in, permissions, the SDK's ready event and a few seconds of a song, logs the result,
+  and only then offers the switch (`ump.spotifyInAppTested.v1`). With it on, "Install Spotify"/"Connect the Spotify app" are
+  hidden. Spotify documents the SDK for browsers, not app WebViews, and its developer terms may not allow it in a mobile app:
+  check before phase 5. YouTube already needs no YouTube app (official IFrame player in the WebView; "Open in YouTube Music" is
+  optional), so `android-youtube-player` (a native wrapper of the same IFrame API) isn't used.
   **One queue:** Spotify songs mix with every other source (the user chose this knowing Spotify's developer rules
   forbid mixing, which can get the client ID revoked). The engine calls `prepare()` when a Spotify song is next, which
   connects early (one connection at a time: `ensureConnected` shares a pending connect, and `SpotifyPlugin.connect` makes later
@@ -428,7 +462,14 @@ packages/
   Recently played. The switch stays visible while off, even if no longer set up, so it can be switched back on.
   `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
-- **Setup guides** (`docs/guides/`: README index, youtube-setup, spotify-setup, tidal-setup): written for non-technical
+- **Settings layout** (`components/Fold.tsx`, `SettingsView.tsx`): cards in groups (Library, Playback & sound, Streaming
+  services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
+  as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
+  set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
+  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). **Open all / Close all** at the top. Closed
+  bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
+  the service's card before scrolling to it (`setFoldOpen`).
+- **Setup guides** (`docs/guides/`: README index, youtube-setup, spotify-setup, tidal-setup, scrobbling-setup): written for non-technical
   people (numbered steps, exact button names, "What you should see now", "If something goes wrong"). Bundled with Vite
   `?raw` (`web/src/guides/guides.ts`) and shown by `pages/Guide.tsx` at `#/guide/<id>` with a tiny React Markdown reader
   (`ui/Markdown.tsx`: headings, lists with one sub-level, quotes, bold, code, links; no HTML strings). Code spans copy on
@@ -490,7 +531,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
    - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
    - 7b [done] Folders tab + switched-off folders (see "Folders").
 8. [done] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
-9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
+9. [done] Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap (see "Scrobbling and listening stats").
 10. Android Auto.
 11. Casting (Chromecast) for own and Subsonic songs.
 12. Internet radio (radio-browser.info) + podcasts (RSS).
@@ -528,7 +569,7 @@ See `.env.example`. Summary:
 `POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
-`GET /api/backup` · `POST /api/backup/merge` (backup `data`) · `POST /api/m3u/export` (`{trackIds, name}` → .m3u8 text) · `POST /api/m3u/import` (`{text, name}`) · `POST /api/radio` (`{seeds, exclude, count}` → `{tracks}`) · `GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
+`GET /api/backup` · `POST /api/backup/merge` (backup `data`) · `POST /api/m3u/export` (`{trackIds, name}` → .m3u8 text) · `POST /api/m3u/import` (`{text, name}`) · `POST /api/radio` (`{seeds, exclude, count}` → `{tracks}`) · `GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip, info?: {startedAt, title, artist, album, durationSec}}`) · `GET /api/stats/listening?period=week|month|year|all` · `GET /api/stats/recap/:year` (→ `{recap}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
 `GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·
 `PUT /api/likes/albums/restore` (`{albums}`) · `PUT /api/playlists/:id/entries/restore` (`{entries: [{trackId, title, artist}]}`). Track ids contain `:`, so URL-encode them.
 
@@ -557,6 +598,12 @@ See `.env.example`. Summary:
   folder spelling, switched-off folders hidden from every read and kept across restarts, the top folder refused.
 - `core/test/duplicates.test.ts`, `server/test/duplicates.test.ts`, `web/test/device-backend.test.ts` (duplicates): matching,
   keep order, merging playlists/likes/counts on both backends, batch editing with one access request.
+- `core/test/listening.test.ts`, `core/test/scrobble.test.ts`, `server/test/listening.test.ts`, `web/test/device-backend.test.ts`
+  (scrobbling): stats periods/ranking/artist splitting, recaps, Last.fm signing and requests, ListenBrainz payloads, batching,
+  retries and sign-outs, offline queue, secrets only in the keystore.
+- `web/test/spotify-web.test.ts`: Spotify Web Playback SDK adapter with a fake SDK (device play request, state, seek, volume, end,
+  DRM/permission/Premium errors, the in-app test).
+- `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.

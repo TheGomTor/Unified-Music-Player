@@ -1,5 +1,5 @@
 import {
-  isSpotifyTrack, isYouTubeTrack, listenOutcome, playThreshold, type ListenOutcome,
+  isSpotifyTrack, isYouTubeTrack, listenOutcome, playThreshold, type ListenOutcome, type ListenInfo,
   createQueue, queueReducer, currentItem, peekNext, hasNext, hasPrevious,
   type QueueAction, type QueueState, type RepeatMode, type Track,
 } from '@ump/core';
@@ -70,11 +70,11 @@ export class PlayerController {
    * Play counting (Last.fm's rule, core listenOutcome): seconds actually heard of the current song.
    * A play is reported as soon as the threshold is reached; a skip when the user moves on before it.
    */
-  private listen: { track: Track; heard: number; lastPos: number | null; counted: boolean } | null = null;
+  private listen: { track: Track; heard: number; lastPos: number | null; counted: boolean; startedAt: number } | null = null;
   /** The user asked for another song (next, previous, tapped one): leaving the current one early is a skip. */
   private movedOn = false;
   /** Called with each counted play or skip (the app saves it through the backend). */
-  onListen: ((trackId: string, outcome: ListenOutcome) => void) | null = null;
+  onListen: ((trackId: string, outcome: ListenOutcome, info: ListenInfo) => void) | null = null;
   private endless = false;
   private radioSource: RadioSource | null = null;
   private radioPending = false;
@@ -243,7 +243,7 @@ export class PlayerController {
     if (this.listen?.track.id !== st.trackId) {
       const cur = currentItem(this.queue)?.track;
       if (!cur || cur.id !== st.trackId) return;
-      this.listen = { track: cur, heard: 0, lastPos: null, counted: false };
+      this.listen = { track: cur, heard: 0, lastPos: null, counted: false, startedAt: Date.now() };
     }
     const l = this.listen;
     const pos = st.currentTime;
@@ -256,7 +256,7 @@ export class PlayerController {
     const threshold = playThreshold(st.duration ?? l.track.durationSec);
     if (!l.counted && threshold != null && l.heard >= threshold) {
       l.counted = true;
-      this.onListen?.(l.track.id, 'play');
+      this.onListen?.(l.track.id, 'play', listenInfo(l));
     }
   }
 
@@ -266,7 +266,7 @@ export class PlayerController {
     this.listen = null;
     if (!l || l.counted) return;
     const outcome = listenOutcome(l.heard, this.engine.state.duration ?? l.track.durationSec, movedOn);
-    if (outcome) this.onListen?.(l.track.id, outcome);
+    if (outcome) this.onListen?.(l.track.id, outcome, listenInfo(l));
   }
 
   private onEnded() {
@@ -495,4 +495,10 @@ export class PlayerController {
       this.publish();
     } catch { /* corrupt state: start fresh */ }
   }
+}
+
+/** What a listen tells the backend: when it started and the song (it may not be in the library, e.g. a YouTube search result). */
+function listenInfo(l: { track: Track; startedAt: number }): ListenInfo {
+  const t = l.track;
+  return { startedAt: l.startedAt, title: t.title, artist: t.artist, album: t.album ?? null, albumArtist: t.albumArtist ?? null, durationSec: t.durationSec ?? null };
 }

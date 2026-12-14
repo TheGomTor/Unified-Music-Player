@@ -24,3 +24,5 @@ export * from './m3u';
 export * from './radio';
 export * from './folders';
 export * from './duplicates';
+export * from './listening';
+export * from './scrobble';

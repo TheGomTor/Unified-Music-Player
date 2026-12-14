@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -172,6 +172,19 @@ const MIGRATIONS: Record<number, string> = {
       folder TEXT PRIMARY KEY,
       prefix TEXT NOT NULL
     );
+  `,
+  // Listening history (stats page, yearly recap): one row per counted play, with a snapshot of the song.
+  11: `
+    CREATE TABLE listen_history (
+      id       INTEGER PRIMARY KEY,
+      track_id TEXT NOT NULL,
+      at       INTEGER NOT NULL,
+      seconds  INTEGER NOT NULL,
+      title    TEXT NOT NULL,
+      artist   TEXT NOT NULL,
+      album    TEXT
+    );
+    CREATE INDEX listen_history_at ON listen_history(at);
   `,
 };
 
