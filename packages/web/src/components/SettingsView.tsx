@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Fold, setAllFolds, useAllFoldsOpen } from './Fold';
 import { ErrorLogCard } from './ErrorLogCard';
+import { AboutCard } from './AboutCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
@@ -83,6 +84,7 @@ export function SettingsView() {
       <h3 className="settings-group">Backup &amp; help</h3>
       <BackupCard />
       <ErrorLogCard />
+      <AboutCard />
     </div>
   );
 }
