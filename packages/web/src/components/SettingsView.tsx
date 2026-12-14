@@ -398,7 +398,6 @@ function SpotifyCard() {
           <p className="small">{st.signedIn ? <>Signed in{st.user ? <> as <b>{st.user}</b></> : null}{st.premium === false ? ' · Spotify Premium is needed to play songs' : ''}</> : 'Not signed in'}</p>
           <div className="actions-row">
             {!st.signedIn && <button className="pill accent" disabled={busy} onClick={() => void act(async () => { await sp.signIn(); })}>Sign in to Spotify</button>}
-            {st.signedIn && !inApp && <button className="pill" disabled={busy} onClick={() => void act(() => sp.connectApp())}>Connect the Spotify app</button>}
             {st.appInstalled === false && !inApp && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
             {st.signedIn && <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>}
           </div>

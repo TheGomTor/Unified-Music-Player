@@ -25,7 +25,10 @@ class FakeSdkPlayer {
   async resume() { this.calls.push('resume'); }
   async seek(ms: number) { this.calls.push(`seek ${ms}`); }
   async setVolume(v: number) { this.calls.push(`volume ${v}`); }
+  current: unknown = null;
+  async getCurrentState() { return this.current; }
   state(uri: string, paused: boolean, position: number, duration = 200_000, linked?: string) {
+    this.current = { paused, position, duration, track_window: { current_track: { uri, linked_from: { uri: linked ?? null } } } };
     this.emit('player_state_changed', { paused, position, duration, track_window: { current_track: { uri, linked_from: { uri: linked ?? null } } } });
   }
 }
@@ -98,5 +101,17 @@ describe('Spotify inside Tunebridge (Web Playback SDK)', () => {
     expect(bad.ok).toBe(false);
     expect(bad.steps.at(-1)).toMatchObject({ label: "Spotify's player started", ok: false });
     expect(bad.steps.at(-1)!.detail).toMatch(/EME failed/);
+  });
+
+  it('counts a song as playing from the current position, not only from change events', async () => {
+    const driver = new SpotifyWebDriver(tokens(), api());
+    const run = testSpotifyInApp(driver, tokens(), async () => 'spotify:track:t1');
+    for (let i = 0; i < 5; i++) await tick();
+    const sdk = FakeSdkPlayer.last!;
+    sdk.state('spotify:track:t1', false, 0); // the start event: position 0
+    sdk.current = { paused: false, position: 3000, duration: 200_000, track_window: { current_track: { uri: 'spotify:track:t1' } } };
+    const r = await run;
+    expect(r.ok).toBe(true);
+    expect(r.steps.at(-1)!.detail).toBe('3 s heard');
   });
 });

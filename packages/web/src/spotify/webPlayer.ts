@@ -44,6 +44,8 @@ interface SdkPlayer {
   seek(ms: number): Promise<void>;
   setVolume(v: number): Promise<void>;
   activateElement?(): Promise<void>;
+  /** The state right now. player_state_changed only fires on changes (start, pause, skip), so its position doesn't move while a song plays. */
+  getCurrentState?(): Promise<SdkState | null>;
 }
 interface SdkGlobal { Player: new (o: { name: string; getOAuthToken: (cb: (t: string) => void) => void; volume?: number }) => SdkPlayer }
 declare global {
@@ -172,6 +174,10 @@ export class SpotifyWebDriver implements SpotifyRemote {
   async seekTo(o: { ms: number }) { await this.player?.seek(o.ms); }
   async setVolume(v: number) { await this.player?.setVolume(Math.max(0, Math.min(1, v))).catch(() => {}); }
   async disconnect() { this.player?.disconnect(); this.player = null; this.deviceId = null; }
+  /** Asks the SDK where it is now (its events only report changes). */
+  async currentState(): Promise<SpotifyPlayerState | null> {
+    return toState((await this.player?.getCurrentState?.().catch(() => null)) ?? null);
+  }
 
   addListener(event: 'playerState', cb: (s: SpotifyPlayerState) => void): Promise<PluginListenerHandle>;
   addListener(event: 'disconnected', cb: () => void): Promise<PluginListenerHandle>;
@@ -225,12 +231,26 @@ export async function testSpotifyInApp(driver: SpotifyWebDriver, tokens: TokenSo
   const uri = await pickUri().catch(() => null);
   if (!step('Found a song to try', !!uri)) return done(false);
   let heard = 0;
-  const sub = await driver.addListener('playerState', (s: SpotifyPlayerState) => { if (!s.paused && s.uri === uri) heard = Math.max(heard, s.positionMs); });
+  let seen: SpotifyPlayerState | null = null;
+  const note = (s: SpotifyPlayerState | null) => {
+    if (!s) return;
+    seen = s;
+    if (!s.paused && s.uri === uri) heard = Math.max(heard, s.positionMs);
+  };
+  const sub = await driver.addListener('playerState', note);
   try {
     await driver.play({ uri: uri! });
     const start = Date.now();
-    while (heard < 2000 && Date.now() - start < 15_000) await new Promise((r) => setTimeout(r, 500));
-    step('Song played inside Tunebridge', heard >= 2000, heard >= 2000 ? `${Math.round(heard / 1000)} s heard` : 'No sound position reported within 15 s');
+    while (heard < 2000 && Date.now() - start < 15_000) {
+      await new Promise((r) => setTimeout(r, 500));
+      note(await driver.currentState());
+    }
+    const last = seen as SpotifyPlayerState | null;
+    const why = !last ? 'Spotify never reported the song starting'
+      : last.uri !== uri ? 'Spotify reported a different song'
+      : last.paused ? `the song stayed paused at ${Math.round(last.positionMs / 1000)} s (the phone may have blocked the sound)`
+      : `the song didn't move past ${Math.round(last.positionMs / 1000)} s`;
+    step('Song played inside Tunebridge', heard >= 2000, heard >= 2000 ? `${Math.round(heard / 1000)} s heard` : `Within 15 s ${why}`);
   } catch (e) {
     step('Song played inside Tunebridge', false, (e as Error).message);
   } finally {
