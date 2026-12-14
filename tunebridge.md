@@ -595,7 +595,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 9. [done] Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap (see "Scrobbling and listening stats").
 10. [done] Android Auto (see "Android Auto").
 11. [done] Casting (Chromecast) for own and Subsonic songs (see "Casting").
-12. [built, testing] Internet radio (radio-browser.info) + podcasts (RSS): see "Radio & Podcasts".
+12. [done] Internet radio (radio-browser.info) + podcasts (RSS): see "Radio & Podcasts".
 13. Jellyfin + Plex.
 14. Google Drive / OneDrive folders.
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
