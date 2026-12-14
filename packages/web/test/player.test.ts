@@ -696,7 +696,7 @@ describe('Radio & Podcasts in the player', () => {
     await flush();
     expect(active()!.loads).toBe(before + 1); // reconnected, not resumed from the buffer
     expect(active()!.currentTime).toBe(0);
-    expect(player.snapshot.engine.status === 'playing' || player.snapshot.engine.status === 'loading').toBe(true);
+    expect(player.getSnapshot().engine.status === 'playing' || player.getSnapshot().engine.status === 'loading').toBe(true);
   });
 
   it('a radio station never counts as a play or skip, and endless radio leaves it alone', async () => {
