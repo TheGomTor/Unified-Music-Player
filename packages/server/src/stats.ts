@@ -1,4 +1,4 @@
-import { cleanRating, type ListenOutcome, type TrackStats } from '@ump/core';
+import { cleanRating, LISTEN_HISTORY_MAX, type ListenOutcome, type ListenRecord, type TrackStats } from '@ump/core';
 import type { DB } from './db';
 
 const toStats = (r: any): TrackStats => ({ plays: r.plays, skips: r.skips, lastPlayed: r.last_played ?? null, rating: r.rating });
@@ -57,5 +57,21 @@ export class StatsRepository {
   forget(ids: string[]) {
     const del = this.db.prepare('DELETE FROM track_stats WHERE track_id = ?');
     for (const id of ids) del.run(id);
+  }
+}
+
+/** Listening history (listen_history), the server side of the phone's per-year lists. */
+export class ListenHistoryRepository {
+  constructor(private db: DB) {}
+
+  add(r: ListenRecord) {
+    this.db.prepare('INSERT INTO listen_history(track_id, at, seconds, title, artist, album) VALUES (?,?,?,?,?,?)')
+      .run(r.trackId, r.at, r.seconds, r.title, r.artist, r.album);
+    this.db.prepare('DELETE FROM listen_history WHERE id NOT IN (SELECT id FROM listen_history ORDER BY at DESC, id DESC LIMIT ?)').run(LISTEN_HISTORY_MAX);
+  }
+
+  all(): ListenRecord[] {
+    return (this.db.prepare('SELECT * FROM listen_history ORDER BY at, id').all() as any[])
+      .map((r) => ({ trackId: r.track_id, at: Number(r.at), seconds: Number(r.seconds), title: r.title, artist: r.artist, album: r.album ?? null }));
   }
 }

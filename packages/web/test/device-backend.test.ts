@@ -770,3 +770,95 @@ describe('DeviceBackend: duplicates and batch editing', () => {
     await expect(b.editTagsMany(tracks, { artist: 'X' })).rejects.toThrow(/didn't allow/);
   });
 });
+
+describe('DeviceBackend: listening history and scrobbling', () => {
+  const KEY = 'a'.repeat(32), SECRET = 'b'.repeat(32);
+
+  function fakeServers(state: { online: boolean; lastfm: URLSearchParams[]; lb: any[] }) {
+    return (async (url: string, init?: RequestInit) => {
+      if (!state.online) throw new TypeError('Failed to fetch');
+      const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+      if (url.startsWith('http://lf/')) {
+        const p = init?.body ? new URLSearchParams(String(init.body)) : new URL(url).searchParams;
+        const method = p.get('method');
+        if (method === 'auth.getToken') return json({ token: 'TOK' });
+        if (method === 'auth.getSession') return json({ session: { name: 'bjorn', key: 'SESSION' } });
+        if (method === 'track.scrobble') { state.lastfm.push(p); return json({ scrobbles: {} }); }
+      }
+      if (url === 'http://lb/1/validate-token') return json({ valid: true, user_name: 'lbuser' });
+      if (url === 'http://lb/1/submit-listens') { state.lb.push(JSON.parse(String(init!.body))); return json({ status: 'ok' }); }
+      return json({ error: 'nope' }, 404);
+    }) as unknown as typeof fetch;
+  }
+
+  it('keeps a history of plays for stats and the yearly recap', async () => {
+    let now = new Date(2026, 5, 10, 12).getTime();
+    const { deps } = makeDeps({ demo: false, now: () => now });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await b.recordListen('local:1', 'play', { startedAt: now - 60_000, title: 'Song 1', artist: 'Artist', album: 'Album', durationSec: 180 });
+    await b.recordListen('local:1', 'skip', { startedAt: now, title: 'Song 1', artist: 'Artist', album: 'Album', durationSec: 180 });
+    // A YouTube song that was never saved still counts, from what the player sent.
+    await b.recordListen('youtube:abc', 'play', { startedAt: now, title: 'Clip', artist: 'Channel', album: null, durationSec: 200 });
+    const s = await b.listeningStats('week');
+    expect(s.plays).toBe(2);
+    expect(s.seconds).toBe(380);
+    expect(s.topSongs.map((x) => [x.trackId, !!x.track])).toEqual([['youtube:abc', false], ['local:1', true]]); // same plays: more time first
+    expect((await b.yearRecap(2026))?.plays).toBe(2);
+    expect(await b.yearRecap(2025)).toBeNull();
+
+    // Kept across restarts.
+    now += 1000;
+    const again = new DeviceBackend(deps);
+    expect((await again.listeningStats('all')).plays).toBe(2);
+  });
+
+  it('signs in to Last.fm and ListenBrainz with keys in the keystore only, and queues plays while offline', async () => {
+    const net = { online: true, lastfm: [] as URLSearchParams[], lb: [] as any[] };
+    const { deps, state } = makeDeps({ demo: false, fetch: fakeServers(net), lastfmBase: 'http://lf/', listenbrainzBase: 'http://lb' });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const sc = b.scrobble;
+
+    expect((await sc.startLastfm('short', SECRET)).ok).toBe(false);
+    const start = await sc.startLastfm(KEY, SECRET);
+    expect(start.ok).toBe(true);
+    expect(start.url).toBe(`https://www.last.fm/api/auth/?api_key=${KEY}&token=TOK`);
+    expect((await sc.status()).lastfm).toMatchObject({ waiting: true, user: null });
+    expect(await sc.finishLastfm()).toMatchObject({ ok: true });
+    expect(await sc.saveListenBrainz('0123456789abcdef-0123-4567')).toMatchObject({ ok: true, message: 'Signed in to ListenBrainz as lbuser' });
+    expect(await sc.status()).toMatchObject({ lastfm: { user: 'bjorn' }, listenbrainz: { user: 'lbuser' } });
+    expect(state.secrets.get('lastfm.session')).toBe('SESSION');
+    // Nothing secret in IndexedDB.
+    const kvText = JSON.stringify([...(deps.kv as MemoryKV).data.values()]);
+    for (const secret of [SECRET, 'SESSION', '0123456789abcdef-0123-4567']) expect(kvText).not.toContain(secret);
+
+    await b.recordListen('local:1', 'play', { startedAt: Date.now() - 60_000, title: 'Song 1', artist: 'Artist', album: 'Album', durationSec: 180 });
+    await sc.flush();
+    expect(net.lastfm).toHaveLength(1);
+    expect(net.lastfm[0].get('track[0]')).toBe('Song 1');
+    expect(net.lastfm[0].get('sk')).toBe('SESSION');
+    expect(net.lb[0].payload[0].track_metadata.track_name).toBe('Song 1');
+
+    // Offline: kept and sent later.
+    net.online = false;
+    await b.recordListen('local:2', 'play', { startedAt: Date.now(), title: 'Déjà Vu', artist: 'Café Strings', album: null, durationSec: 100 });
+    await sc.flush();
+    expect((await sc.status()).queued).toBe(1);
+    net.online = true;
+    await sc.flush();
+    expect((await sc.status()).queued).toBe(0);
+    expect(net.lastfm).toHaveLength(2);
+    expect(net.lb).toHaveLength(2);
+
+    // Spotify songs can be left out.
+    await sc.setIncludeSpotify(false);
+    await b.recordListen('spotify:x', 'play', { startedAt: Date.now(), title: 'S', artist: 'A', album: null, durationSec: 100 });
+    await sc.flush();
+    expect(net.lastfm).toHaveLength(2);
+
+    await sc.signOutLastfm();
+    expect(state.secrets.has('lastfm.apiKey')).toBe(false);
+    expect((await sc.status()).lastfm).toMatchObject({ user: null, configured: false });
+  });
+});

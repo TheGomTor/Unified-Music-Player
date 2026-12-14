@@ -625,3 +625,53 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .dup-tag { font-size: 12px; font-weight: 600; color: var(--muted); flex: none; }
 .dup-tag.keep { color: var(--accent); }
 .pad-x { padding: 0 16px; }
+
+/* Listening stats (#/stats) */
+.stats .chips { margin-bottom: 12px; }
+.recap-links { display: flex; gap: 10px; overflow-x: auto; padding: 2px 0 14px; scrollbar-width: none; }
+.recap-link { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; width: 150px; height: 96px; padding: 12px; border-radius: var(--radius); font-weight: 600; font-size: 14px; color: #fff; background: linear-gradient(135deg, #ff3d7f, #ff9a3c); }
+.recap-link-year { font-size: 26px; font-weight: 800; line-height: 1; }
+.stat-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
+@media (min-width: 700px) { .stat-tiles { grid-template-columns: repeat(4, 1fr); } }
+.stat-tile { background: var(--surface); border-radius: var(--radius); padding: 14px; }
+.stat-num { font-size: 22px; font-weight: 800; }
+.stat-section { margin-bottom: 22px; }
+.stat-section h2 { font-size: 18px; margin: 0 0 8px; }
+.stat-head { display: flex; align-items: center; justify-content: space-between; }
+.stat-list { list-style: none; margin: 0; padding: 0; }
+.stat-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 0; text-align: left; color: inherit; background: none; border: 0; font: inherit; }
+.stat-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.stat-row:disabled { opacity: 1; }
+.stat-rank { width: 22px; text-align: right; font-weight: 700; color: var(--muted); flex: 0 0 auto; }
+.genre-bars { display: flex; flex-direction: column; gap: 8px; }
+.genre-bar { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface); overflow: hidden; }
+.genre-bar-fill { position: absolute; inset: 0 auto 0 0; background: rgb(var(--accent-rgb) / 0.35); border-radius: 10px; }
+.genre-bar-name, .genre-bar .muted { position: relative; font-weight: 600; }
+
+/* Yearly recap (#/recap/<year>): story style, full screen */
+.recap { position: fixed; inset: 0; z-index: 90; color: #fff; display: flex; flex-direction: column; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(120% 80% at 20% 0%, hsl(var(--hue) 85% 55%), transparent 60%), linear-gradient(160deg, hsl(var(--hue) 70% 30%), hsl(calc(var(--hue) + 40) 60% 12%));
+  transition: background .5s; padding: calc(var(--safe-t) + 14px) 20px calc(var(--safe-b) + 24px); }
+.recap-progress { display: flex; gap: 4px; }
+.recap-progress span { flex: 1; height: 3px; border-radius: 2px; background: rgb(255 255 255 / 0.3); overflow: hidden; position: relative; }
+.recap-progress span.done { background: #fff; }
+.recap-progress span.now::after { content: ''; position: absolute; inset: 0; background: #fff; transform-origin: left; animation: recap-fill linear forwards; }
+.recap-progress span.now.paused::after { animation-play-state: paused; }
+@keyframes recap-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.recap-close { position: absolute; top: calc(var(--safe-t) + 24px); right: 12px; color: #fff; }
+.recap-slide { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; font-size: 18px; max-width: 520px; width: 100%; margin: 0 auto; animation: recap-in .45s ease-out; }
+@keyframes recap-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.recap-slide p { margin: 0; }
+.recap-kicker { text-transform: uppercase; letter-spacing: .2em; font-size: 13px; opacity: .8; }
+.recap-big { font-size: 32px; font-weight: 800; line-height: 1.15; margin: 0; }
+.recap-huge { font-size: 76px; font-weight: 900; line-height: 1; letter-spacing: -0.02em; }
+.recap-word { font-size: 52px; word-break: break-word; }
+.recap-dim { opacity: .78; }
+.recap-art { margin: 6px 0; box-shadow: 0 12px 40px rgb(0 0 0 / 0.35); }
+.recap-list { list-style: none; padding: 0; margin: 10px 0 0; width: 100%; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+.recap-list li { display: flex; align-items: center; gap: 12px; background: rgb(0 0 0 / 0.22); border-radius: 12px; padding: 8px 12px; }
+.recap-list .grow { display: flex; flex-direction: column; min-width: 0; }
+.recap-rank { font-size: 20px; font-weight: 800; width: 24px; text-align: center; }
+.recap-summary { display: flex; gap: 22px; margin: 8px 0; }
+.recap-num { font-size: 34px; font-weight: 900; }
+.recap .pill.accent { margin-top: 14px; }

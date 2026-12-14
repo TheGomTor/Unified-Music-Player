@@ -18,7 +18,7 @@ describe('setup guides', () => {
   });
 
   it('parse into a title, sections and numbered steps', () => {
-    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.tidal]) {
+    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.tidal, GUIDES.lastfm]) {
       const b = parseMarkdown(g);
       expect(b[0]).toMatchObject({ t: 'h', level: 1 });
       expect(b.filter((x) => x.t === 'h' && x.level === 2).length).toBeGreaterThanOrEqual(2);

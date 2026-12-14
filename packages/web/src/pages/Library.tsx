@@ -40,6 +40,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
     <div className="page library">
       <PageHead brand title="Library" actions={<>
         <button className="icon-btn" onClick={startRefresh} disabled={refresh?.running} aria-label="Rescan library" title="Rescan library"><Icon name="refresh" className={refresh?.running ? 'spin' : ''} /></button>
+        <a className="icon-btn" href={href.stats()} aria-label="Your stats" title="Your stats"><Icon name="chart" /></a>
         <a className="icon-btn" href={href.settings()} aria-label="Settings"><Icon name="settings" /></a>
       </>} />
       <div className="chips tabs" role="tablist">

@@ -47,6 +47,7 @@ const paths = {
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
   arrowDown: <path d="M12 5v14M6 13l6 6 6-6" />,
   eq: <><path d="M6 4v16M12 4v16M18 4v16" /><circle cx="6" cy="14" r="2.2" fill="currentColor" /><circle cx="12" cy="8" r="2.2" fill="currentColor" /><circle cx="18" cy="15" r="2.2" fill="currentColor" /></>,
+  chart: <><path d="M4 20V10" /><path d="M10 20V4" /><path d="M16 20v-7" /><path d="M22 20H2" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   heart: <path d="M12 20.5s-7.5-4.6-8.9-9.3C2 7.4 4.4 4 7.8 4c1.9 0 3.3 1 4.2 2.4C12.9 5 14.3 4 16.2 4c3.4 0 5.8 3.4 4.7 7.2-1.4 4.7-8.9 9.3-8.9 9.3z" />,
   heartFill: <path d="M12 20.5s-7.5-4.6-8.9-9.3C2 7.4 4.4 4 7.8 4c1.9 0 3.3 1 4.2 2.4C12.9 5 14.3 4 16.2 4c3.4 0 5.8 3.4 4.7 7.2-1.4 4.7-8.9 9.3-8.9 9.3z" fill="currentColor" />,

@@ -1,4 +1,4 @@
-import { youtubeThumbnail, type DuplicateGroup, type DuplicateMerge, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry } from '@ump/core';
+import { youtubeThumbnail, type DuplicateGroup, type DuplicateMerge, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry, type ListenInfo, type ListeningStats, type StatsPeriod, type YearRecap } from '@ump/core';
 import type { BatchTagChange, BatchTagResult, AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, GenreQuery, GenreSummary, DecadeSummary, SongSelection, SourceFilter, FolderView, MusicFolder, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -89,7 +89,9 @@ export class HttpBackend implements Backend {
   createSmartPlaylist(input: SmartPlaylistInput) { return req<SmartPlaylist>('POST', `${this.base}/api/smart`, input); }
   updateSmartPlaylist(id: string, input: SmartPlaylistInput) { return req<SmartPlaylist>('PUT', `${this.base}/api/smart/${encodeURIComponent(id)}`, input); }
   async deleteSmartPlaylist(id: string) { await req('DELETE', `${this.base}/api/smart/${encodeURIComponent(id)}`); }
-  async recordListen(trackId: string, outcome: ListenOutcome) { await req('POST', `${this.base}/api/stats/listen`, { trackId, outcome }); }
+  async recordListen(trackId: string, outcome: ListenOutcome, info?: ListenInfo) { await req('POST', `${this.base}/api/stats/listen`, { trackId, outcome, info }); }
+  listeningStats(period: StatsPeriod) { return req<ListeningStats>('GET', `${this.base}/api/stats/listening?period=${period}`); }
+  yearRecap(year: number) { return req<{ recap: YearRecap | null }>('GET', `${this.base}/api/stats/recap/${year}`).then((r) => r.recap); }
   setRating(trackId: string, rating: number) { return req<TrackStats>('PUT', `${this.base}/api/stats/rating`, { trackId, rating }); }
   likes() { return req<LikesState>('GET', `${this.base}/api/likes`); }
   setTracksLiked(trackIds: string[], liked: boolean) { return req<LikesState>('PUT', `${this.base}/api/likes/tracks`, { trackIds, liked }); }

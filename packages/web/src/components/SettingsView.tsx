@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorLogCard } from './ErrorLogCard';
 import { BackupCard } from './BackupCard';
+import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
 import { backend, type SubsonicSettings } from '../backend';
 import { nativePlayback } from '../backend/native';
@@ -53,6 +54,7 @@ export function SettingsView() {
       </div>
       <ArtCard />
       <LyricsCard />
+      {backend.scrobble && <ScrobbleCard />}
 
       {backend.youtube && <YouTubeKeyForm />}
       {backend.youtubeAccount && <YouTubeAccountCard />}
@@ -71,7 +73,8 @@ export function SettingsView() {
       <div className="card">
         <h2>Listening history</h2>
         <p className="muted small">Recently played songs shown on Home ({history.length}). Kept on this device and in backups.</p>
-        <div className="actions-row"><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
+        <div className="actions-row">
+          <a className="pill" href={href.stats()}>Your listening stats</a><button className="pill" disabled={!history.length} onClick={() => { player.clearHistory(); toast('Listening history cleared'); }}>Clear history</button></div>
       </div>
 
       <BackupCard />
@@ -330,7 +333,7 @@ function YouTubeAccountCard() {
 }
 
 /** Opens a bundled step-by-step setup guide (docs/guides). */
-function GuideLink({ id }: { id: GuideId }) {
+export function GuideLink({ id }: { id: GuideId }) {
   return <a className="pill guide-link" href={href.guide(id)}><Icon name="help" size={16} /> Show me how (step by step)</a>;
 }
 

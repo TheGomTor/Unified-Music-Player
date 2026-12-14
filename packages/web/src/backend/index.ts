@@ -43,6 +43,8 @@ function createBackend(): Backend {
     tidal: TIDAL_ENABLED,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
+  // Plays waiting for Last.fm/ListenBrainz are retried in the background.
+  backend.scrobble.start();
   // Songs of streaming services switched off in Settings are hidden until switched back on.
   backend.setHiddenProviders(streamingOff());
   subscribeStreamingOn(() => backend.setHiddenProviders(streamingOff()));
