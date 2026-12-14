@@ -25,6 +25,7 @@ import { useScrollToPendingService } from './StreamingMenu';
 import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
 import { logError } from '../log/errorLog';
+import { YT_BACKGROUND } from '../backend/features';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -101,6 +102,11 @@ function ScreenCard() {
   const on = useKeepScreenOnSetting();
   const lock = useLockScreenSetting();
   const youtube = useStreamingSetup().youtube;
+  if (YT_BACKGROUND) return (
+    <Fold id="youtube-playback" title="YouTube playback" status="Plays in the background" defaultOpen={false}>
+      <p className="muted small">Tunebridge 2: YouTube songs keep playing with the screen off, the phone locked or another app open, like YouTube Premium, and in the car. Use the lock-screen and notification controls as for your other songs. This goes against YouTube's rules for its player, so this version is for your own phone only.</p>
+    </Fold>
+  );
   return (
     <Fold id="youtube-playback" title="YouTube playback" status={!youtube ? 'YouTube not set up' : [on && 'Screen stays on', lock && 'Over lock screen'].filter(Boolean).join(' · ') || 'Off'} defaultOpen={youtube && (on || lock)}>
       <p className="muted small">YouTube songs only play while the video is on screen (in Now Playing or the mini player's cover), so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With “Keep screen on”, the screen doesn't switch off while a YouTube song plays; it only dims after 30 seconds without a touch (tap to brighten).</p>
@@ -118,8 +124,7 @@ function CarCard() {
     <Fold id="android-auto" title="Android Auto" status={connected ? 'Connected to the car' : 'Not connected'} defaultOpen={false}>
       <p className="muted">
         Tunebridge shows on your car's screen with Android Auto: Recently played, Playlists and Liked songs, and the
-        car's buttons control the music. YouTube songs are skipped while the phone is connected to the car (YouTube
-        needs its video showing). Because Tunebridge isn't from the Play Store, Android Auto needs one setting switched
+        car's buttons control the music. {YT_BACKGROUND ? 'YouTube songs play in the car too.' : 'YouTube songs are skipped while the phone is connected to the car (YouTube needs its video showing).'} Because Tunebridge isn't from the Play Store, Android Auto needs one setting switched
         on first.
       </p>
       <GuideLink id="auto" />

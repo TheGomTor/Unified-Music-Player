@@ -7,6 +7,7 @@ import { useAppData } from '../AppData';
 import { logError } from '../log/errorLog';
 import { usePlayer, usePlayerState } from './PlayerContext';
 import type { PlayerSnapshot } from './controller';
+import { YT_BACKGROUND } from '../backend/features';
 
 /** Caps so the lists stay quick for the car (Android Auto shortens long lists anyway). */
 export const CAR_LIMITS = { recent: 50, liked: 200, playlists: 50, songs: 200 } as const;
@@ -23,7 +24,7 @@ export interface CarLists { recent: Track[]; liked: Track[]; playlists: { key: s
 export function carPlayable(tracks: (Track | null | undefined)[], max: number): Track[] {
   const out: Track[] = [];
   for (const t of tracks) {
-    if (!t || isYouTubeTrack(t)) continue;
+    if (!t || (!YT_BACKGROUND && isYouTubeTrack(t))) continue;
     out.push(t);
     if (out.length >= max) break;
   }

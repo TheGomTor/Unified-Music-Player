@@ -95,7 +95,9 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
   release(el: HTMLElement | null) { if (el && el === this.stage) this.attach(null); }
 
   /** The app went to the background: YouTube may not play there. */
-  appHidden() { if (this.videoId) this.pauseNow(false); }
+  /** Tunebridge 2: keep playing when the app is hidden (the WebView reports itself as still visible). */
+  backgroundPlay = false;
+  appHidden() { if (this.videoId && !this.backgroundPlay) this.pauseNow(false); }
 
   load(track: Track, opts: { autoplay: boolean; startAt?: number }, events: ExternalEvents) {
     this.events = events;

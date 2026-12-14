@@ -17,6 +17,8 @@ android {
         // CI passes its run number so every build installs as an update over the previous one.
         versionCode((System.getenv("UMP_VERSION_CODE") ?: "1") as int)
         versionName System.getenv("UMP_VERSION_NAME") ?: "1.0-dev"
+        // Tunebridge 2 (UMP_EDITION=personal): YouTube songs play in the background (KeepAliveWebView).
+        buildConfigField "boolean", "YT_BACKGROUND", (System.getenv("UMP_EDITION") == "personal") ? "true" : "false"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,6 +40,9 @@ android {
                 keyPassword System.getenv("UMP_KEY_PASSWORD") ?: System.getenv("UMP_KEYSTORE_PASSWORD")
             }
         }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     buildTypes {
         release {

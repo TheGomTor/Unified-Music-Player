@@ -64,7 +64,9 @@ export class PlayerController {
   private appHidden = false;
   /** Android Auto is connected: the phone's screen isn't what the user looks at, so YouTube songs can't play. */
   private inCar = false;
-  private get hidden() { return this.appHidden || this.inCar; }
+  /** Tunebridge 2: YouTube songs play in the background too, so nothing is ever "hidden" from them. */
+  private backgroundVideo = false;
+  private get hidden() { return !this.backgroundVideo && (this.appHidden || this.inCar); }
   /** The YouTube song paused because the screen went off: it continues when the screen comes back. */
   private resumeOnWake: string | null = null;
   /** Songs that can only play while visible (YouTube); skipped in the background. */
@@ -207,6 +209,14 @@ export class PlayerController {
    * pauses it (YouTube only plays visibly) and moves on to the next song our engine can play. When the
    * screen merely went off (power button), the song is paused instead and continues when the phone wakes.
    */
+  /** Tunebridge 2: let YouTube songs keep playing with the app hidden, the screen off or in the car. */
+  setBackgroundVideo(on: boolean) {
+    if (this.backgroundVideo === on) return;
+    const before = this.hidden;
+    this.backgroundVideo = on;
+    if (before !== this.hidden) this.hiddenChanged('background');
+  }
+
   setHidden(hidden: boolean, opts: { screenOff?: boolean } = {}) {
     if (this.appHidden === hidden) return;
     const before = this.hidden;

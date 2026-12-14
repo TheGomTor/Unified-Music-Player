@@ -5,3 +5,11 @@
  * TIDAL songs are hidden everywhere (like a switched-off service), nothing deleted.
  */
 export const TIDAL_ENABLED = false;
+
+/**
+ * Tunebridge 2 (personal edition, built with VITE_EDITION=personal, versions 2.x): YouTube songs keep playing
+ * with the screen off, locked or with another app open, like YouTube Premium, with no picture-in-picture window,
+ * no keep-screen-on and no lock-screen takeover. Against YouTube's API terms (the API key can be blocked): for the
+ * owner's own phone only, never for a public release. The 1.2 edition (default) keeps YouTube's rules.
+ */
+export const YT_BACKGROUND: boolean = import.meta.env.VITE_EDITION === 'personal';
