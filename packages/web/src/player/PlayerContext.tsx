@@ -9,7 +9,8 @@ import { NativeExternalEffects } from './externalEffects';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { SpotifyInAppPlayer, sharedSpotifyDriver } from '../spotify/webPlayer';
 import { TidalExternalPlayer } from '../tidal/externalPlayer';
-import { isYouTubeTrack } from '@ump/core';
+import { isPodcastTrack, isRadioOrPodcast, isYouTubeTrack } from '@ump/core';
+import { episodeResume, refreshFollowed, saveEpisodePosition } from '../radio/store';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
 import { WebAudioSound } from './soundGraph';
 import { getSound, subscribeSound } from './soundSettings';
@@ -63,12 +64,15 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     controller.setHiddenProviders(streamingOff());
     if (cast && nativeCast) { cast.onNotice = (msg) => controller.showNotice(msg); connectCast(nativeCast, cast, controller); }
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
+    controller.resumeAt = (t) => (isPodcastTrack(t) ? episodeResume(t.id) : undefined);
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
     return { controller, youtube };
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
   usePrefetchLyrics(controller);
+  usePodcastProgress(controller);
+  useEffect(() => { void refreshFollowed(); }, []);
   usePictureInPicture(controller);
   return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></YtCtx.Provider></Ctx.Provider>;
 }
@@ -115,13 +119,30 @@ function useBackgroundPlayback(c: PlayerController) {
   }, [status]);
 }
 
+/** Remember where a podcast episode was left: every 5 s while it plays, and when it pauses or changes. */
+function usePodcastProgress(c: PlayerController) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
+  const t = s.current;
+  const id = t && isPodcastTrack(t) ? t.id : null;
+  const playing = s.engine.status === 'playing';
+  useEffect(() => {
+    if (!id) return;
+    const note = () => {
+      const e = c.getSnapshot().engine;
+      if (e.trackId === id && e.currentTime > 0) saveEpisodePosition(id, e.currentTime, e.duration ?? 0);
+    };
+    const timer = playing ? setInterval(note, 5000) : null;
+    return () => { if (timer) clearInterval(timer); note(); };
+  }, [id, playing]);
+}
+
 /** Look up the lyrics of a song once it has been playing for a moment, so they're ready when Lyrics is opened. */
 function usePrefetchLyrics(c: PlayerController) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const t = s.current;
   const playing = s.engine.status === 'playing';
   useEffect(() => {
-    if (!t || !playing) return;
+    if (!t || !playing || isRadioOrPodcast(t)) return;
     const timer = setTimeout(() => { void loadLyrics(t); }, 2000);
     return () => clearTimeout(timer);
   }, [t?.id, playing]);

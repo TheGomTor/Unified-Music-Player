@@ -857,6 +857,8 @@ export class DeviceBackend implements Backend {
   // ---------- playback URLs ----------
 
   streamUrl(t: Track): string {
+    // Internet radio and podcast episodes carry their own address.
+    if (t.providerId === 'radio' || t.providerId === 'podcast') return t.url || 'about:invalid#no-stream-address';
     if (this.removed.has(t.id)) return 'about:invalid#removed-from-library';
     const e = this.catalog.get(t.id);
     switch (t.providerId) {
@@ -891,6 +893,7 @@ export class DeviceBackend implements Backend {
   }
 
   artworkUrl(t: Track, size = 300): string | null {
+    if (t.providerId === 'radio' || t.providerId === 'podcast') return t.artworkUrl ?? null;
     if (isYouTubeTrack(t)) return youtubeThumbnail(t.sourceId);
     if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id);
     if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal?.artworkFor(t.id) ?? null;

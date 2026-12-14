@@ -667,3 +667,33 @@ describe('play counting (Last.fm rule)', () => {
     expect(heard).toEqual(['local:L2:play', 'local:L2:play']);
   });
 });
+
+describe('Radio & Podcasts in the player', () => {
+  it('starts a podcast episode where it was left, and the next one from the start', async () => {
+    const ep = (id: string): Track => ({ ...tr(id, 'podcast'), url: `https://p/${id}.mp3`, durationSec: 3600 });
+    player.resumeAt = (t) => (t.id === 'podcast:E1' ? 1234 : undefined);
+    player.playTracks([ep('E1'), ep('E2')]);
+    await flush();
+    expect(active()!.currentTime).toBe(1234);
+    player.next();
+    await flush();
+    expect(engine.state.trackId).toBe('podcast:E2');
+    expect(active()!.currentTime).toBe(0);
+  });
+
+  it('a radio station never counts as a play or skip, and endless radio leaves it alone', async () => {
+    const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
+    const listens: string[] = [];
+    player.onListen = (id, outcome) => listens.push(`${id} ${outcome}`);
+    const radio = vi.fn(async (_seeds: Track[], _exclude: string[], _count: number) => [tr('L9')]);
+    player.setRadioSource(radio);
+    player.setEndless(true);
+    player.playTracks([station]);
+    await flush();
+    for (let i = 1; i <= 300; i++) { active()!.currentTime = i; active()!.dispatchEvent(new Event('timeupdate')); }
+    player.playTracks([tr('L1')]);
+    await flush();
+    expect(listens).toEqual([]);
+    expect(radio.mock.calls.filter((c) => c[0].some((t) => t.providerId === 'radio'))).toEqual([]);
+  });
+});

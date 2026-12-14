@@ -1,0 +1,85 @@
+/**
+ * Internet radio from radio-browser.info (a free, open list of stations; no key). Pure: parsing and track
+ * conversion only; the app does the fetching.
+ */
+import type { Track } from './track';
+
+export interface Station {
+  uuid: string;
+  name: string;
+  /** The stream address (radio-browser's resolved URL when it has one). */
+  url: string;
+  favicon: string | null;
+  country: string;
+  countryCode: string;
+  tags: string[];
+  codec: string;
+  bitrate: number;
+  homepage: string | null;
+}
+
+export interface RadioCountry { name: string; code: string; count: number }
+
+/** A few common genres to browse by (radio-browser tags). */
+export const RADIO_GENRES = ['pop', 'rock', 'news', 'talk', 'jazz', 'classical', 'dance', 'hip hop', 'country', 'electronic', 'oldies', 'chillout'];
+
+/** radio-browser's API mirrors; the app tries them in order. */
+export const RADIO_BROWSER_HOSTS = ['de1.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info'];
+
+const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** Stations from a radio-browser `/json/stations/...` answer. Broken, duplicate and HLS-only stations are left out. */
+export function parseStations(json: unknown): Station[] {
+  if (!Array.isArray(json)) return [];
+  const out: Station[] = [];
+  const seen = new Set<string>();
+  for (const r of json as Record<string, unknown>[]) {
+    if (!r || typeof r !== 'object') continue;
+    const uuid = str(r.stationuuid);
+    const url = str(r.url_resolved) || str(r.url);
+    const name = str(r.name).replace(/\s+/g, ' ');
+    if (!uuid || !name || !/^https?:\/\//i.test(url) || seen.has(uuid)) continue;
+    if (r.lastcheckok === 0 || r.hls === 1) continue;
+    seen.add(uuid);
+    const favicon = str(r.favicon);
+    const homepage = str(r.homepage);
+    out.push({
+      uuid, name, url,
+      favicon: /^https?:\/\//i.test(favicon) ? favicon : null,
+      country: str(r.country),
+      countryCode: str(r.countrycode).toUpperCase(),
+      tags: str(r.tags).split(',').map((t) => t.trim()).filter(Boolean).slice(0, 6),
+      codec: str(r.codec),
+      bitrate: typeof r.bitrate === 'number' ? r.bitrate : 0,
+      homepage: /^https?:\/\//i.test(homepage) ? homepage : null,
+    });
+  }
+  return out;
+}
+
+/** Countries from `/json/countries`, most stations first. */
+export function parseCountries(json: unknown): RadioCountry[] {
+  if (!Array.isArray(json)) return [];
+  return (json as Record<string, unknown>[])
+    .map((r) => ({ name: str(r?.name), code: str(r?.iso_3166_1).toUpperCase(), count: typeof r?.stationcount === 'number' ? r.stationcount : 0 }))
+    .filter((c) => c.name && /^[A-Z]{2}$/.test(c.code) && c.count > 0)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+export function isRadioTrack(t: Pick<Track, 'providerId'>): boolean { return t.providerId === 'radio'; }
+
+/** A station as a track: a live stream with no length (so it never counts as a play or skip). */
+export function stationToTrack(s: Station): Track {
+  return {
+    id: `radio:${s.uuid}`, providerId: 'radio', sourceId: s.uuid, kind: 'streaming',
+    title: s.name, artist: [s.country, s.tags.slice(0, 2).join(', ')].filter(Boolean).join(' · ') || 'Internet radio',
+    album: 'Internet radio', genre: s.tags[0] ?? null, durationSec: null,
+    hasArtwork: Boolean(s.favicon), format: s.codec ? s.codec.toLowerCase() : null,
+    url: s.url, artworkUrl: s.favicon,
+  };
+}
+
+/** Add a station to the front of a list (no duplicates, at most `max`). */
+export function pushStation(list: Station[], s: Station, max = 10): Station[] {
+  return [s, ...list.filter((x) => x.uuid !== s.uuid)].slice(0, max);
+}

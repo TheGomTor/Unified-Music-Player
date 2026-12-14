@@ -4,7 +4,7 @@ import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { Artwork } from '../components/common';
-import { albumArtistOf, artistsOf, mainArtistOf } from '@ump/core';
+import { albumArtistOf, artistsOf, isRadioOrPodcast, mainArtistOf } from '@ump/core';
 import { Icon, type IconName } from './icons';
 import { Sheet } from './Sheet';
 import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
@@ -91,7 +91,9 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
       </div>
     </div>
   );
-  const stats = one ? <SongStats track={one} size={20} /> : null;
+  // Radio stations and podcast episodes aren't in the library: only queue actions apply.
+  const outside = tracks.some((t) => isRadioOrPodcast(t));
+  const stats = one && !outside ? <SongStats track={one} size={20} /> : null;
 
   if (mode === 'edit' && one) {
     return (
@@ -124,24 +126,24 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
       {head}
       {stats && <div className="sheet-stats">{stats}</div>}
       <div className="sheet-list">
-        <Item icon={allLiked ? 'heartFill' : 'heart'} label={allLiked ? 'Remove from Liked songs' : n > 1 ? 'Like all' : 'Like'} disabled={!n} onClick={like} />
+        {!outside && <Item icon={allLiked ? 'heartFill' : 'heart'} label={allLiked ? 'Remove from Liked songs' : n > 1 ? 'Like all' : 'Like'} disabled={!n} onClick={like} />}
         <Item icon="playNext" label="Play next" disabled={!n} onClick={() => run(() => { player.playNext(tracks); toast(`${what} will play next`); })} />
         <Item icon="queue" label="Add to queue" disabled={!n} onClick={() => run(() => { player.enqueue(tracks); toast(`Added ${what} to the queue`); })} />
-        <Item icon="listPlus" label="Add to playlist…" disabled={!n} onClick={() => setMode('playlists')} chevron />
+        {!outside && <Item icon="listPlus" label="Add to playlist…" disabled={!n} onClick={() => setMode('playlists')} chevron />}
         {one?.kind === 'local' && <Item icon="edit" label="Edit info…" onClick={() => setMode('edit')} chevron />}
         {canHandOff(one) && <Item icon="youtube" label="Open in YouTube Music" onClick={() => run(async () => {
           if (player.getSnapshot().current?.id === one.id) player.pause();
           if (!(await openInYouTubeMusic(youtubeMusicSongUrl(one.sourceId)))) toast('Could not open YouTube Music');
         })} />}
-        {one && <Item icon="disc" label="Go to album" onClick={() => run(() => go(href.album(albumArtistOf(one), one.album)))} />}
-        {one && (() => {
+        {one && !outside && <Item icon="disc" label="Go to album" onClick={() => run(() => go(href.album(albumArtistOf(one), one.album)))} />}
+        {one && !outside && (() => {
           const names = artistsOf(one);
           return names.length > 1
             ? names.map((name) => <Item key={name} icon="user" label={`Go to ${name}`} onClick={() => run(() => go(href.artist(name)))} />)
             : <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(mainArtistOf(one))))} />;
         })()}
         {req.extra?.map((a) => <Item key={a.label} icon={a.icon} label={a.label} danger={a.danger} onClick={() => run(a.run)} />)}
-        {(req.allowRemove ?? n === 1) && <Item icon="trash" label="Remove from library…" danger disabled={!n} onClick={remove} />}
+        {!outside && (req.allowRemove ?? n === 1) && <Item icon="trash" label="Remove from library…" danger disabled={!n} onClick={remove} />}
       </div>
     </>
   );

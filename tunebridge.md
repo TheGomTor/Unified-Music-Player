@@ -467,6 +467,22 @@ packages/
   `/_ump_media_/` and `/_ump_art_/` URLs are rewritten to it. Subsonic songs go straight from the server (its stream URL, with the
   salted-token auth, is sent to the device). The device keeps its own volume (`controlsVolume = false`). An `ended` only counts
   after the device reported playing (`sawPlaying`), so the previous song's idle state doesn't skip the new one.
+- **Radio & Podcasts** (`#/radio`, `#/radio/podcasts`, `#/podcast/<feed>`; `pages/RadioPodcasts.tsx`, `radio/api.ts`, `radio/store.ts`;
+  core `stations.ts`, `podcast.ts`): opened from the Streaming sheet (row "Radio & Podcasts", nothing to set up) and Library's radio
+  button. **Radio**: radio-browser.info (free, no key; mirrors de1/nl1/at1 tried in turn): search by name, popular by country (the
+  phone's language region at first, then the picked one, `ump.radioCountry.v1`) and genre chips; broken/HLS stations left out. Star =
+  Your stations; Recently played (10). A station is a track `radio:<uuid>` (`stationToTrack`, `durationSec` null, `url`/`artworkUrl`
+  on the Track, which both backends' `streamUrl`/`artworkUrl` return as is) and **replaces the queue** when played; it never counts
+  as a play or skip (`trackListen` skips `radio`), endless radio leaves it alone, and Now Playing shows LIVE. **Podcasts**: search via
+  Apple's directory (iTunes Search API, `media=podcast`), RSS feeds parsed by core `parseFeed` (audio enclosures only, newest 50,
+  id `podcast:<md5(feed+guid)>`). Follow keeps the show and its episodes; episodes out before following aren't new (`newSince`); New
+  episodes = later and not played, "Mark all as seen" clears them. Followed feeds are checked at start-up (at most hourly,
+  `refreshFollowed`) and with the refresh button. Tapping an episode plays it alone; its ⋯ menu queues it or marks it (not) played.
+  **Where you stopped**: `usePodcastProgress` (PlayerContext) saves the spot every 5 s and on pause/change (`noteProgress`: played once
+  under 30 s or 3 % is left, then it starts from the beginning again); `controller.resumeAt` starts an episode there. Stations and
+  episodes aren't in the library: no likes, playlists, stats, lyrics or Go to artist (TrackMenu `outside`). localStorage
+  `ump.radio.v1`, `ump.podcasts.v1`, `ump.podcastPos.v1` (in backups). On the phone fetch is native (CapacitorHttp), so feeds without
+  CORS work; on the computer some podcast feeds may not load.
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -579,7 +595,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 9. [done] Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap (see "Scrobbling and listening stats").
 10. [done] Android Auto (see "Android Auto").
 11. [done] Casting (Chromecast) for own and Subsonic songs (see "Casting").
-12. Internet radio (radio-browser.info) + podcasts (RSS).
+12. [done] Internet radio (radio-browser.info) + podcasts (RSS): see "Radio & Podcasts".
 13. Jellyfin + Plex.
 14. Google Drive / OneDrive folders.
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
@@ -635,6 +651,8 @@ See `.env.example`. Summary:
   the daily shuffle, ready-made lists, edits and deletes on both backends.
 - `core/test/lyrics.test.ts`, `server/test/lyrics.test.ts`, `web/test/device-backend.test.ts` (lyrics): LRC parsing, LRCLIB
   matching, title cleanup, file lyrics first, caching and the off switch.
+- `core/test/podcast.test.ts` + `web/test/player.test.ts` (Radio & Podcasts): feed and search parsing, stations, where you stopped,
+  new episodes, episode resume, stations never counted.
 - `core/test/radio.test.ts`, `web/test/player.test.ts` (endless radio), `server/test/api.test.ts` + `web/test/device-backend.test.ts`
   (radio): similarity order, skipped songs left out, favourites preferred, top-up timing, ended queue, repeat.
 - `core/test/browse.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (browse): artist splitting

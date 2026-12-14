@@ -82,6 +82,12 @@ export function StreamingSheet({ open, onClose }: { open: boolean; onClose: () =
           </button>
         ))}
       </div>
+      <button className="stream-row" onClick={() => dismiss(() => { location.hash = href.radio(); })}>
+        <span className="light ready" aria-hidden="true" />
+        <Icon name="radio" size={22} />
+        <span className="grow"><span className="strong">Radio & Podcasts</span><span className="muted small">Free, nothing to set up</span></span>
+        <span className="muted small">Open</span>
+      </button>
       <p className="muted small stream-legend">
         <span><span className="light ready" /> on</span>
         <span><span className="light setup" /> on, not set up</span>

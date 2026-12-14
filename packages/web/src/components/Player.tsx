@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { mainArtistOf, formatDuration, isYouTubeTrack, playOrder, type Track } from '@ump/core';
+import { mainArtistOf, formatDuration, isRadioOrPodcast, isYouTubeTrack, playOrder, type Track } from '@ump/core';
 import { usePlayer, usePlayerState, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
@@ -41,7 +41,7 @@ export function Scrubber({ big = false }: { big?: boolean }) {
           aria-label="Seek" aria-valuetext={`${formatDuration(t)} of ${formatDuration(duration)}`}
           onChange={(e) => setScrub(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onPointerCancel={() => setScrub(null)} />
       </div>
-      <div className="scrub-times"><span>{formatDuration(t)}</span><span>{duration ? `-${formatDuration(Math.max(0, duration - t))}` : '--:--'}</span></div>
+      <div className="scrub-times"><span>{formatDuration(t)}</span><span>{duration ? `-${formatDuration(Math.max(0, duration - t))}` : current?.providerId === 'radio' ? 'LIVE' : '--:--'}</span></div>
     </div>
   );
 }
@@ -211,12 +211,14 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       <div className="np-info">
         <div className="np-titles">
           <h1 className="np-title">{t.title}</h1>
-          <a className="np-artist" href={href.artist(mainArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(mainArtistOf(t)))); }}>{t.artist}</a>
+          {isRadioOrPodcast(t)
+            ? <span className="np-artist">{t.artist}</span>
+            : <a className="np-artist" href={href.artist(mainArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(mainArtistOf(t)))); }}>{t.artist}</a>}
         </div>
         <SourceBadge track={t} />
-        <LikeButton track={t} size={26} />
+        {!isRadioOrPodcast(t) && <LikeButton track={t} size={26} />}
       </div>
-      <SongStats track={t} />
+      {!isRadioOrPodcast(t) && <SongStats track={t} />}
       <Scrubber big />
       <Transport size="lg" />
       {s.engine.status === 'error' && <div className="np-error">{s.engine.error}</div>}
@@ -225,9 +227,9 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <button className={`pill${s.sleep ? ' accent' : ''}`} onClick={() => setShowSound(true)} aria-label="Sound and sleep timer">
           <Icon name={s.sleep ? 'clock' : 'eq'} size={18} /> Sound
         </button>
-        <button className={`pill${panel === 'lyrics' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'lyrics' ? 'cover' : 'lyrics'))} aria-pressed={panel === 'lyrics'}>
+        {!isRadioOrPodcast(t) && <button className={`pill${panel === 'lyrics' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'lyrics' ? 'cover' : 'lyrics'))} aria-pressed={panel === 'lyrics'}>
           <Icon name="mic" size={18} /> Lyrics
-        </button>
+        </button>}
         <button className={`pill${showQueue ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'queue' ? 'cover' : 'queue'))} aria-pressed={showQueue}>
           <Icon name="queue" size={18} /> {`Up next${upNext > 0 ? ` · ${upNext}` : ''}`}
         </button>

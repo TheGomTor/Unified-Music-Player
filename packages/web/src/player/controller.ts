@@ -80,6 +80,8 @@ export class PlayerController {
   /** The user asked for another song (next, previous, tapped one): leaving the current one early is a skip. */
   private movedOn = false;
   /** Called with each counted play or skip (the app saves it through the backend). */
+  /** Where to start a song instead of the beginning (podcast episodes resume where you stopped). */
+  resumeAt: ((t: Track) => number | undefined) | null = null;
   onListen: ((trackId: string, outcome: ListenOutcome, info: ListenInfo) => void) | null = null;
   private endless = false;
   private radioSource: RadioSource | null = null;
@@ -134,7 +136,7 @@ export class PlayerController {
       this.engine.stop();
     } else if (before?.uid !== after.uid || opts.forceReload) {
       this.wantPlay = opts.autoplay ?? true;
-      this.engine.load(after.track, { autoplay: this.wantPlay });
+      this.engine.load(after.track, { autoplay: this.wantPlay, startAt: this.resumeAt?.(after.track) });
     }
     this.engine.preload(this.nextPlayable());
     this.persist();
@@ -163,7 +165,8 @@ export class PlayerController {
   private topUpRadio() {
     if (!this.endless || !this.radioSource || this.radioPending || this.queue.repeat !== 'off') return;
     const cur = currentItem(this.queue);
-    if (!cur) return;
+    // A radio station or podcast episode has nothing like it in the library to pick from.
+    if (!cur || cur.track.providerId === 'radio' || cur.track.providerId === 'podcast') return;
     const idx = this.queue.order.indexOf(cur.uid);
     const left = this.queue.ended ? 0 : this.queue.order.length - 1 - idx;
     if (left >= RADIO_LOW_WATER) return;
@@ -307,7 +310,8 @@ export class PlayerController {
     if (!st.trackId) return;
     if (this.listen?.track.id !== st.trackId) {
       const cur = currentItem(this.queue)?.track;
-      if (!cur || cur.id !== st.trackId) return;
+      // A radio station is live: it never counts as a play or a skip.
+      if (!cur || cur.id !== st.trackId || cur.providerId === 'radio') return;
       this.listen = { track: cur, heard: 0, lastPos: null, counted: false, startedAt: Date.now() };
     }
     const l = this.listen;
@@ -554,7 +558,7 @@ export class PlayerController {
       if (cur) {
         this.quietErrors = true;
         this.wantPlay = false;
-        this.engine.load(cur.track, { autoplay: false });
+        this.engine.load(cur.track, { autoplay: false, startAt: this.resumeAt?.(cur.track) });
         this.engine.preload(peekNext(this.queue)?.track ?? null);
       }
       this.publish();

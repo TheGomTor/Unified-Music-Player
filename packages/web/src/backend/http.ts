@@ -121,8 +121,11 @@ export class HttpBackend implements Backend {
     status: () => req<ArtStatus>('GET', `${this.base}/api/artwork/status`),
     fetchNow: async () => { await req('POST', `${this.base}/api/artwork/fetch?wait=false`); },
   };
-  streamUrl(t: Track) { return `${this.base}/api/tracks/${encodeURIComponent(t.id)}/stream`; }
+  streamUrl(t: Track) {
+    if (t.providerId === 'radio' || t.providerId === 'podcast') return t.url || 'about:invalid#no-stream-address';
+    return `${this.base}/api/tracks/${encodeURIComponent(t.id)}/stream`; }
   artworkUrl(t: Track, size = 300) {
+    if (t.providerId === 'radio' || t.providerId === 'podcast') return t.artworkUrl ?? null;
     if (t.providerId === 'youtube') return youtubeThumbnail(t.sourceId);
     return t.hasArtwork ? `${this.base}/api/tracks/${encodeURIComponent(t.id)}/artwork?size=${size}` : null;
   }

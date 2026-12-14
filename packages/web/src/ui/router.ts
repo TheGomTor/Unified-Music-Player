@@ -17,6 +17,8 @@ export type Route =
   | { kind: 'liked' }
   | { kind: 'duplicates' }
   | { kind: 'stats' }
+  | { kind: 'radio'; tab: 'radio' | 'podcasts' }
+  | { kind: 'podcast'; feed: string }
   | { kind: 'recap'; year: number }
   | { kind: 'queue' }
   | { kind: 'settings' }
@@ -47,6 +49,8 @@ export function parseHash(hash: string): Route {
     case 'liked': return { kind: 'liked' };
     case 'duplicates': return { kind: 'duplicates' };
     case 'stats': return { kind: 'stats' };
+    case 'radio': return { kind: 'radio', tab: parts[1] === 'podcasts' ? 'podcasts' : 'radio' };
+    case 'podcast': if (parts[1]) return { kind: 'podcast', feed: dec(parts.slice(1).join('/')) }; break;
     case 'recap': if (/^\d{4}$/.test(parts[1] ?? '')) return { kind: 'recap', year: Number(parts[1]) }; break;
     case 'queue': return { kind: 'queue' };
     case 'settings': return { kind: 'settings' };
@@ -72,6 +76,8 @@ export const href = {
   liked: () => '#/liked',
   duplicates: () => '#/duplicates',
   stats: () => '#/stats',
+  radio: (tab: 'radio' | 'podcasts' = 'radio') => (tab === 'podcasts' ? '#/radio/podcasts' : '#/radio'),
+  podcast: (feed: string) => `#/podcast/${encodeURIComponent(feed)}`,
   recap: (year: number) => `#/recap/${year}`,
   queue: () => '#/queue',
   settings: () => '#/settings',
