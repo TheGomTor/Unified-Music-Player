@@ -142,6 +142,10 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
             ? names.map((name) => <Item key={name} icon="user" label={`Go to ${name}`} onClick={() => run(() => go(href.artist(name)))} />)
             : <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(mainArtistOf(one))))} />;
         })()}
+        {one && outside && one.url && <Item icon="copy" label="Copy stream address" onClick={() => run(async () => {
+          try { await navigator.clipboard.writeText(one.url!); toast('Copied the stream address'); }
+          catch { toast(`Couldn't copy: ${one.url}`); }
+        })} />}
         {req.extra?.map((a) => <Item key={a.label} icon={a.icon} label={a.label} danger={a.danger} onClick={() => run(a.run)} />)}
         {!outside && (req.allowRemove ?? n === 1) && <Item icon="trash" label="Remove from library…" danger disabled={!n} onClick={remove} />}
       </div>

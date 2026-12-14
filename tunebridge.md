@@ -488,7 +488,8 @@ packages/
   of carrying on from the audio buffered when it paused. Each connection gets a fresh address (`?ump_live=<time>`,
   engine `liveUrl`) so the WebView can't hand back audio it kept from an earlier connection to the same address (that started
   where the old connection started); a station that refuses the mark is retried once on its plain address (`plainLive`).
-  Stations are never preloaded. **Podcasts**: search via
+  Stations are never preloaded. A station's or episode's ⋯ menu has **Copy stream address** (the address radio-browser or
+  the feed gives), for checking a station that misbehaves. **Podcasts**: search via
   Apple's directory (iTunes Search API, `media=podcast`), RSS feeds parsed by core `parseFeed` (audio enclosures only, newest 50,
   id `podcast:<md5(feed+guid)>`). Follow keeps the show and its episodes; episodes out before following aren't new (`newSince`); New
   episodes = later and not played, "Mark all as seen" clears them. Followed feeds are checked at start-up (at most hourly,
