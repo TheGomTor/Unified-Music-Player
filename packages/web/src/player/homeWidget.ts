@@ -9,7 +9,8 @@ import { usePlayer, usePlayerState } from './PlayerContext';
 import type { PlayerSnapshot } from './controller';
 
 /** What the home-screen widget shows for this player state. */
-export function widgetState(s: Pick<PlayerSnapshot, 'current' | 'engine'>, liked: boolean, color: ArtColor): WidgetUpdate {
+export function widgetState(s: Pick<PlayerSnapshot, 'current' | 'engine'>, liked: boolean, color: ArtColor,
+  yt: { play: boolean; next: boolean; previous: boolean } = { play: false, next: false, previous: false }): WidgetUpdate {
   const t = s.current;
   const st = s.engine.status;
   return {
@@ -21,6 +22,7 @@ export function widgetState(s: Pick<PlayerSnapshot, 'current' | 'engine'>, liked
     color: argb(color),
     position: Math.max(0, Math.round((s.engine.currentTime || 0) * 1000)),
     duration: Math.max(0, Math.round((s.engine.duration ?? t?.durationSec ?? 0) * 1000)),
+    ytPlay: t !== null && yt.play, ytNext: t !== null && yt.next, ytPrev: t !== null && yt.previous,
   };
 }
 
@@ -63,8 +65,8 @@ async function sendCover(t: Track | null) {
 
 /**
  * Keeps the Android home-screen widgets in step with the player and handles their buttons. A widget
- * tap that started the app plays and then sends the app back to the background, except for YouTube
- * songs, which only play visibly.
+ * tap that opened the app plays and then sends the app back to the background; for a YouTube song
+ * (which only plays visibly) it shrinks into the floating picture-in-picture window instead.
  */
 export function useHomeWidget(color: ArtColor, openNowPlaying: () => void) {
   const c = usePlayer();
@@ -73,15 +75,19 @@ export function useHomeWidget(color: ArtColor, openNowPlaying: () => void) {
   const t = s.current;
   const liked = t ? isLiked(t.id) : false;
   const [refresh, setRefresh] = useState(0);
-  const toBack = useRef(false);
+  const afterPlay = useRef(false);
   const latest = useRef({ t, liked, setLiked, openNowPlaying });
   latest.current = { t, liked, setLiked, openNowPlaying };
 
   useEffect(() => {
     if (!nativeWidget) return;
-    const a = nativeWidget.addListener('action', ({ action, cold }: { action: WidgetAction; cold: boolean }) => {
+    const a = nativeWidget.addListener('action', ({ action, launched }: { action: WidgetAction; launched: boolean }) => {
       const cur = latest.current;
-      if (cold && (action === 'play' || action === 'next' || action === 'previous')) toBack.current = true;
+      if (launched && (action === 'play' || action === 'next' || action === 'previous')) {
+        afterPlay.current = true;
+        // The app is in front now (it may not have said so yet): don't skip a YouTube song as if hidden.
+        c.setHidden(false);
+      }
       switch (action) {
         case 'play': c.play(); break;
         case 'pause': c.pause(); break;
@@ -95,23 +101,28 @@ export function useHomeWidget(color: ArtColor, openNowPlaying: () => void) {
     return () => { void a.then((h) => h.remove()); void r.then((h) => h.remove()); };
   }, [c]);
 
-  // Started by a widget tap: once the song plays, go back to where the user was.
+  // Opened by a widget tap: once the song plays, go back to where the user was, or, for a YouTube
+  // song (it only plays visibly), shrink into the floating window.
   const playing = s.engine.status === 'playing';
   useEffect(() => {
-    if (!nativeWidget || !toBack.current || !playing) return;
-    toBack.current = false;
-    if (t && isYouTubeTrack(t)) return; // YouTube only plays with the app visible
-    void nativeWidget.toBack().catch(() => {});
+    if (!nativeWidget || !afterPlay.current || !playing) return;
+    afterPlay.current = false;
+    if (t && isYouTubeTrack(t)) void nativeWidget.enterPip().catch(() => {});
+    else void nativeWidget.toBack().catch(() => {});
   }, [playing, t]);
 
-  const st = widgetState(s, liked, color);
+  const pastRestart = s.engine.currentTime > 3;
+  const st = widgetState(s, liked, color, {
+    play: c.landsOnVisibleOnly('play'), next: c.landsOnVisibleOnly('next'), previous: c.landsOnVisibleOnly('previous'),
+  });
   // Progress for the large widget: resent every 15 s while playing, and on every change.
   const coarse = Math.floor(s.engine.currentTime / 15);
   useEffect(() => {
     if (!nativeWidget) return;
     void nativeWidget.update(st).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [st.hasTrack, st.title, st.artist, st.playing, st.liked, st.color, st.duration, t?.id, coarse, refresh]);
+  }, [st.hasTrack, st.title, st.artist, st.playing, st.liked, st.color, st.duration, st.ytPlay, st.ytNext, st.ytPrev,
+    t?.id, coarse, pastRestart, s.queue, refresh]);
 
   const coverKey = t ? `${t.id}|${t.hasArtwork ? backend.artworkUrl(t, 320) : ''}` : '';
   useEffect(() => {

@@ -10,7 +10,9 @@ describe('home-screen widget state', () => {
   it('shows the song, playing state, like and progress', () => {
     const s = widgetState({ current: track, engine: engine('playing', 12.4, 180) }, true, { r: 255, g: 0, b: 128 });
     expect(s).toEqual({ hasTrack: true, title: 'Song', artist: 'Band', playing: true, liked: true,
-      color: argb({ r: 255, g: 0, b: 128 }), position: 12400, duration: 180000 });
+      color: argb({ r: 255, g: 0, b: 128 }), position: 12400, duration: 180000, ytPlay: false, ytNext: false, ytPrev: false });
+    expect(widgetState({ current: track, engine: engine('paused') }, false, { r: 0, g: 0, b: 0 }, { play: true, next: false, previous: true }))
+      .toMatchObject({ ytPlay: true, ytNext: false, ytPrev: true });
     // Loading counts as playing (shows pause); paused doesn't.
     expect(widgetState({ current: track, engine: engine('loading') }, false, { r: 0, g: 0, b: 0 }).playing).toBe(true);
     expect(widgetState({ current: track, engine: engine('paused') }, false, { r: 0, g: 0, b: 0 }).playing).toBe(false);

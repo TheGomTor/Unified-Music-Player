@@ -318,6 +318,19 @@ export class PlayerController {
     this.apply({ type: 'previous' });
   }
 
+  /**
+   * Whether play / next / previous would land on a song that only plays visibly (YouTube), so a
+   * home-screen widget button opens the app (and its floating window) for it instead of skipping it.
+   */
+  landsOnVisibleOnly(kind: 'play' | 'next' | 'previous'): boolean {
+    const cur = currentItem(this.queue);
+    if (!cur) return false;
+    if (kind === 'play') return this.visibleOnly(cur.track);
+    if (kind === 'previous' && (this.engine.state.currentTime > RESTART_THRESHOLD_SEC || !hasPrevious(this.queue))) return this.visibleOnly(cur.track);
+    if (kind === 'next' && (this.queue.ended || !hasNext(this.queue))) return false;
+    return this.visibleOnly(currentItem(queueReducer(this.queue, { type: kind }))?.track);
+  }
+
   toggle() {
     this.resumeOnWake = null;
     if (!this.snapshot.current) return;

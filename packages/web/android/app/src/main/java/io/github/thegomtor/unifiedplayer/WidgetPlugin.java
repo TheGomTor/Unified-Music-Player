@@ -27,6 +27,8 @@ import java.net.URL;
 public class WidgetPlugin extends Plugin {
     static volatile WidgetPlugin instance;
     private boolean launchedToPlay = false;
+    private boolean resumed = false;
+    private boolean pendingPip = false;
     private int coverToken = 0;
 
     @Override
@@ -45,26 +47,45 @@ public class WidgetPlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        resumed = true;
+        if (pendingPip) {
+            pendingPip = false;
+            Activity a = getActivity();
+            // Give the page a moment to show the video before shrinking.
+            if (a != null) a.getWindow().getDecorView().postDelayed(() -> pip(a), 300);
+        }
+    }
+
+    @Override
+    protected void handleOnPause() {
+        resumed = false;
+        super.handleOnPause();
+    }
+
+    @Override
     protected void handleOnDestroy() {
         if (instance == this) instance = null;
         WidgetRenderer.renderAll(getContext());
         super.handleOnDestroy();
     }
 
-    private void take(Intent intent, boolean cold) {
+    /** launched: the tap opened the app (from the widget's activity intent). */
+    private void take(Intent intent, boolean launched) {
         if (intent == null) return;
         String action = intent.getStringExtra(WidgetRenderer.EXTRA);
         if (action == null) return;
         intent.removeExtra(WidgetRenderer.EXTRA); // not again if the activity is recreated
-        fire(action, cold);
+        fire(action, launched);
     }
 
-    /** cold: the app was just started by this tap, so it goes back to the background once playing. */
-    void fire(String action, boolean cold) {
-        if (cold && !"open".equals(action) && !"like".equals(action) && !"pause".equals(action)) launchedToPlay = true;
+    /** launched: the tap opened the app, so it goes back to the background (or the floating window) once playing. */
+    void fire(String action, boolean launched) {
+        if (launched && !"open".equals(action) && !"like".equals(action) && !"pause".equals(action)) launchedToPlay = true;
         JSObject d = new JSObject();
         d.put("action", action);
-        d.put("cold", cold);
+        d.put("launched", launched);
         notifyListeners("action", d, true);
     }
 
@@ -85,6 +106,9 @@ public class WidgetPlugin extends Plugin {
         e.putLong("position", call.getData().optLong("position", 0));
         e.putLong("duration", call.getData().optLong("duration", 0));
         e.putLong("updatedAt", System.currentTimeMillis());
+        e.putBoolean("ytPlay", Boolean.TRUE.equals(call.getBoolean("ytPlay", false)));
+        e.putBoolean("ytNext", Boolean.TRUE.equals(call.getBoolean("ytNext", false)));
+        e.putBoolean("ytPrev", Boolean.TRUE.equals(call.getBoolean("ytPrev", false)));
         e.apply();
         WidgetRenderer.renderAll(getContext());
         call.resolve();
@@ -160,7 +184,28 @@ public class WidgetPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** Playing after a widget tap started the app: go back to where the user was. */
+    /** A widget tap opened the app for a YouTube song and it plays: shrink into the floating window. */
+    @PluginMethod
+    public void enterPip(PluginCall call) {
+        final Activity a = getActivity();
+        if (launchedToPlay && a != null) {
+            launchedToPlay = false;
+            a.runOnUiThread(() -> {
+                if (resumed) pip(a); else pendingPip = true;
+            });
+        }
+        call.resolve();
+    }
+
+    private static void pip(Activity a) {
+        try {
+            if (!a.isInPictureInPictureMode() && !a.isFinishing()) a.enterPictureInPictureMode(PlaybackPlugin.pipParams(a));
+        } catch (IllegalStateException | IllegalArgumentException ignored) {
+            // Picture-in-picture turned off for this app: the song plays in the app instead.
+        }
+    }
+
+    /** Playing after a widget tap opened the app: go back to where the user was. */
     @PluginMethod
     public void toBack(PluginCall call) {
         final Activity a = getActivity();

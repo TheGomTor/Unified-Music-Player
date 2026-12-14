@@ -123,13 +123,15 @@ final class WidgetRenderer {
         v.setOnClickPendingIntent(R.id.w_root, open(ctx));
         v.setImageViewResource(R.id.w_play, playing ? R.drawable.ic_w_pause : R.drawable.ic_w_play);
         v.setContentDescription(R.id.w_play, playing ? "Pause" : "Play");
-        v.setOnClickPendingIntent(R.id.w_play, button(ctx, playing ? "pause" : "play", alive));
+        // A button that lands on a YouTube song opens the app (it then shrinks into the floating window),
+        // since YouTube only plays visibly; the others work in the background.
+        v.setOnClickPendingIntent(R.id.w_play, button(ctx, playing ? "pause" : "play", alive && !(!playing && s.getBoolean("ytPlay", false))));
 
         if (k != Kind.SMALL) {
             v.setTextViewText(R.id.w_title, hasTrack ? s.getString("title", "") : "Tunebridge");
             v.setTextViewText(R.id.w_artist, hasTrack ? s.getString("artist", "") : "Tap to start listening");
-            v.setOnClickPendingIntent(R.id.w_prev, button(ctx, "previous", alive));
-            v.setOnClickPendingIntent(R.id.w_next, button(ctx, "next", alive));
+            v.setOnClickPendingIntent(R.id.w_prev, button(ctx, "previous", alive && !s.getBoolean("ytPrev", false)));
+            v.setOnClickPendingIntent(R.id.w_next, button(ctx, "next", alive && !s.getBoolean("ytNext", false)));
         }
         if (k == Kind.LARGE) {
             boolean liked = s.getBoolean("liked", false);
@@ -171,8 +173,9 @@ final class WidgetRenderer {
         }
     }
 
-    private static PendingIntent button(Context ctx, String action, boolean alive) {
-        if (!alive) return activity(ctx, action, code(action) + 100);
+    /** inBackground: a broadcast handled while the app stays where it is; otherwise the tap opens the app. */
+    private static PendingIntent button(Context ctx, String action, boolean inBackground) {
+        if (!inBackground) return activity(ctx, action, code(action) + 100);
         Intent i = new Intent(ctx, WidgetActionReceiver.class).setAction(ACTION_PREFIX + action);
         return PendingIntent.getBroadcast(ctx, code(action), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

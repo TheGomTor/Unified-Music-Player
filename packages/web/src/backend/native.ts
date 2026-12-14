@@ -77,15 +77,20 @@ export interface WidgetUpdate {
   color: number;
   /** Milliseconds. */
   position: number; duration: number;
+  /** Play / next / previous would land on a YouTube song: those buttons open the app's floating window. */
+  ytPlay: boolean; ytNext: boolean; ytPrev: boolean;
 }
 interface WidgetNative {
   update(o: WidgetUpdate): Promise<void>;
   /** data: base64 image; url: a cover on another site for the phone to download; neither: no cover. */
   setCover(o: { data?: string; url?: string }): Promise<void>;
   count(): Promise<{ count: number }>;
-  /** After a widget tap started the app and the song plays: back to the background. */
+  /** After a widget tap opened the app and the song plays: back to the background. */
   toBack(): Promise<void>;
-  addListener(event: 'action', cb: (d: { action: WidgetAction; cold: boolean }) => void): Promise<PluginListenerHandle>;
+  /** After a widget tap opened the app for a YouTube song: shrink into the floating window. */
+  enterPip(): Promise<void>;
+  /** launched: the tap opened the app (it wasn't running, or the song is a YouTube song). */
+  addListener(event: 'action', cb: (d: { action: WidgetAction; launched: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(event: 'refresh', cb: () => void): Promise<PluginListenerHandle>;
 }
 

@@ -338,7 +338,10 @@ packages/
   so widgets show after a reboot or with the app closed. Tapping the widget opens Now Playing. While the app runs, buttons are
   broadcasts handed to the page as `action` events; while it doesn't (`WidgetPlugin.instance` null, redrawn on load/destroy and by
   `AppClose`, which also shows the song as paused), they open the app with the action (`ump_widget` extra, kept until the page
-  listens), which plays and then goes back to the background (`toBack`, not for YouTube songs, which only play visibly).
+  listens), which plays and then goes back to the background (`toBack`). **YouTube songs** only play visibly, so a button that
+  lands on one (`controller.landsOnVisibleOnly`, sent as `ytPlay`/`ytNext`/`ytPrev`) opens the app even while it runs; the page
+  un-hides the player (`setHidden(false)`, so the song isn't skipped as if in the background) and, once it plays, `enterPip`
+  shrinks the app into the floating picture-in-picture window (after onResume, 300 ms later). PiP turned off: it plays in the app.
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
