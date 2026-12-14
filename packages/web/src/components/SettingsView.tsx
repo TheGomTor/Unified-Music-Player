@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ErrorLogCard } from './ErrorLogCard';
 import { BackupCard } from './BackupCard';
+import { MusicFoldersCard } from '../pages/Folders';
 import { backend, type SubsonicSettings } from '../backend';
 import { nativePlayback } from '../backend/native';
 import { useAppData } from '../AppData';
@@ -41,6 +42,8 @@ export function SettingsView() {
         ))}
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </div>
+
+      <MusicFoldersCard />
 
       {nativePlayback && <BackgroundCard />}
 

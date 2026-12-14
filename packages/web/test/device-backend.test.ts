@@ -698,4 +698,24 @@ describe('backup and M3U on the phone', () => {
     expect((await b.playlist(r.playlistId)).entries.map((e) => e.trackId)).toEqual(['local:1', 'local:2']);
     expect((await b.tracks({})).tracks[0]).not.toHaveProperty('path');
   });
+
+  it('browses folders and hides switched-off folders everywhere, kept across restarts', async () => {
+    const { deps, state } = makeDeps({ demo: false });
+    state.rows = [row(1, { relativePath: 'Music/Phone Artist/' }), row(2, { title: 'Voice', relativePath: 'WhatsApp/Media/' }), row(3, { relativePath: 'Music/' })];
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const top = await b.folder('');
+    expect(top.folders.map((f) => [f.name, f.trackCount])).toEqual([['Music', 2], ['WhatsApp', 1]]);
+    expect((await b.folder('Music')).folders.map((f) => f.path)).toEqual(['Music/Phone Artist']);
+    expect((await b.folderTracks('Music')).map((t) => t.id)).toEqual(['local:3', 'local:1']);
+    await b.setFolderExcluded('WhatsApp', true);
+    expect((await b.tracks({})).tracks.map((t) => t.id).sort()).toEqual(['local:1', 'local:3']);
+    expect((await b.folder('')).path).toBe('Music'); // the only top folder left opens directly
+    expect((await b.musicFolders()).folders.find((f) => f.path === 'WhatsApp/Media')).toMatchObject({ excluded: true, trackCount: 1 });
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.tracks({})).total).toBe(2);
+    await b2.setFolderExcluded('WhatsApp/Media', false);
+    expect((await b2.tracks({})).total).toBe(3);
+    await expect(b2.setFolderExcluded('', true)).rejects.toThrow();
+  });
 });

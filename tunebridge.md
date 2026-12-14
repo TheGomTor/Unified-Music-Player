@@ -63,7 +63,7 @@ packages/
            App.tsx              shell: sidebar (desktop) / bottom tab bar (phone), mini player, full-screen player, shortcuts
            ui/                  icons, router (hash routes), theme (album-art accent → --accent CSS vars),
                                 gestures (long-press, swipe), layers (Android back closes the top overlay), Sheet, TrackMenu
-           pages/               Home, Search, Library (playlists/albums/artists/genres/years/songs/removed), Album, Artist, Genre/Years (Browse), Playlist, SmartPlaylist, Queue
+           pages/               Home, Search, Library (playlists/albums/artists/genres/years/folders/songs/removed), Album, Artist, Genre/Years (Browse), Folders, Playlist, SmartPlaylist, Queue
            components/          TrackList (swipe right = queue, left = play next, long-press = menu), Cards, Player
                                 (MiniPlayer, PlayerBar, NowPlaying), QueueList, Reorder, Settings, RemovedList
 ```
@@ -102,6 +102,17 @@ packages/
   first; albums by their own year). Library › **Genres** and **Years** tabs, `#/genre/<name>` and `#/years/<y>` or
   `#/years/<from>-<to>` (`pages/Browse.tsx`: albums shelf + songs). Backend `genres`, `years`, `browseSongs`; `albums`
   takes `genre`, `yearFrom`, `yearTo`.
+- **Folders** (`core/folders.ts`: `cleanFolder`, `folderOfFile`, `inFolders`, `cleanExcluded`, `browseFolder`, `folderTracks`,
+  `listMusicFolders`): local songs by folder, relative to the storage root (phone: MediaStore `RELATIVE_PATH`, kept as
+  `CatalogEntry.path`; server: path under MUSIC_DIR), "/"-separated, case-insensitive. Library › **Folders** (`pages/Folders.tsx`)
+  opens on the top level (a lone top folder is skipped into), `#/folder/<path>` shows sub-folders then "Songs here";
+  Play/Shuffle take the folder and everything inside it. **Settings › Music folders** (`MusicFoldersCard`) lists every
+  folder holding songs with a switch: off hides its songs (and those of folders inside it) from the library, search,
+  albums/artists/genres/years, folders and radio; nothing is deleted. In playlists and Liked they show as unavailable,
+  like songs from an offline server. Switching a folder on also clears switched-off folders around and inside it; the top
+  folder can't be switched off. Phone: kv `folders.excluded.v1` (in backups), `CatalogStore.setHiddenFolders` /
+  `folderFiles`. Server: table `excluded_folders` (schema v10, folder + absolute prefix), part of the repository's `VISIBLE`
+  filter; `LibraryRepository.localFiles`. Backend `folder`, `folderTracks`, `musicFolders`, `setFolderExcluded`.
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
@@ -462,7 +473,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 6. [done] Queue tools + endless radio: see "Queue tools and endless radio" (the user picked only Save as playlist from the queue tools).
 7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
    - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
-   - 7b Folders tab + excluded folders.
+   - 7b [built, testing] Folders tab + switched-off folders (see "Folders").
 8. Duplicate finder + batch tag editing.
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
 10. Android Auto.
@@ -493,7 +504,8 @@ See `.env.example`. Summary:
 `GET /api/tracks?q&source=all|local|streaming&provider&artist&album&limit&offset` ·
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
 `GET /api/albums?q&artist&genre&yearFrom&yearTo&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
-`GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
+`GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/folders?path` · `GET /api/folders/tracks?path` (→ `{tracks}`) ·
+`GET /api/folders/all` (→ `{folders, excluded}`) · `PUT /api/folders/excluded` (`{path, excluded}`) · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
@@ -526,6 +538,8 @@ See `.env.example`. Summary:
   (radio): similarity order, skipped songs left out, favourites preferred, top-up timing, ended queue, repeat.
 - `core/test/browse.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (browse): artist splitting
   (feat., ";", known names), per-artist counts, genres, decades/years, year and genre filters on both backends.
+- `core/test/folders.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (folders): browsing levels,
+  folder spelling, switched-off folders hidden from every read and kept across restarts, the top folder refused.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.

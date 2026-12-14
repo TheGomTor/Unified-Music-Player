@@ -4,6 +4,7 @@ import type { SVGProps } from 'react';
 const paths = {
   home: <path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6.5H9V21H4.5a1 1 0 0 1-1-1z" />,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.2-4.2" /></>,
+  folder: <path d="M3.5 6.5a1 1 0 0 1 1-1h5l2 2h8a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z" />,
   library: <><path d="M4.5 4v16M9.5 4v16" /><path d="m14 4.6 4.8 15" /></>,
   tidal: <path d="M4 9.5 7 6.5l3 3-3 3zM10 9.5l3-3 3 3-3 3zM16 9.5l3-3 3 3-3 3zM10 15.5l3-3 3 3-3 3z" />,
   spotify: <><circle cx="12" cy="12" r="9.5" /><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.5-.7 5.2-.4 7.3.8M8.6 15.4c1.9-.5 3.8-.3 5.5.6" /></>,

@@ -68,8 +68,10 @@ export function toFtsQuery(input: string): string | null {
   return terms.map((w) => `"${w.replace(/"/g, '""')}"*`).join(' AND ');
 }
 
-/** Songs the user removed are invisible to every read below. */
-const VISIBLE = 'NOT EXISTS (SELECT 1 FROM removed_tracks r WHERE r.id = t.id)';
+/** Songs the user removed, and songs in folders they switched off, are invisible to every read below. */
+const NOT_REMOVED = 'NOT EXISTS (SELECT 1 FROM removed_tracks r WHERE r.id = t.id)';
+const NOT_EXCLUDED = 'NOT EXISTS (SELECT 1 FROM excluded_folders x WHERE t.path IS NOT NULL AND substr(t.path, 1, length(x.prefix)) = x.prefix)';
+const VISIBLE = `${NOT_REMOVED} AND ${NOT_EXCLUDED}`;
 
 const SORT = `ORDER BY t.artist COLLATE NOCASE, t.album COLLATE NOCASE, IFNULL(t.disc_no,1), IFNULL(t.track_no,0), t.title COLLATE NOCASE`;
 
@@ -117,6 +119,25 @@ export class LibraryRepository {
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM ${from} ${w}`).get(...params) as { n: number }).n;
     const rows = this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM ${from} ${w} ${order} LIMIT ? OFFSET ?`).all(...params, limit, offset) as unknown as Row[];
     return { tracks: rows.map(rowToTrack), total, limit, offset };
+  }
+
+  /** Local songs with their absolute path (also those in switched-off folders with `includeExcluded`), for folder browsing. */
+  localFiles(includeExcluded = false): { track: Track; path: string }[] {
+    const rows = this.db.prepare(`SELECT t.*, (SELECT a.artwork_hash FROM track_art a WHERE a.track_id = t.id) AS fetched_hash FROM tracks t
+      WHERE t.provider_id = 'local' AND t.path IS NOT NULL AND ${includeExcluded ? NOT_REMOVED : VISIBLE}`).all() as unknown as Row[];
+    return rows.map((r) => ({ track: rowToTrack(r), path: r.path as string }));
+  }
+
+  excludedFolders(): string[] {
+    return (this.db.prepare('SELECT folder FROM excluded_folders ORDER BY folder').all() as { folder: string }[]).map((r) => r.folder);
+  }
+
+  setExcludedFolders(list: { folder: string; prefix: string }[]) {
+    transaction(this.db, () => {
+      this.db.exec('DELETE FROM excluded_folders');
+      const ins = this.db.prepare('INSERT OR REPLACE INTO excluded_folders(folder, prefix) VALUES (?, ?)');
+      for (const x of list) ins.run(x.folder, x.prefix);
+    });
   }
 
   /** Every visible song with its addedAt, for album/artist summaries (see core/browse.ts). */

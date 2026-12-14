@@ -1,5 +1,5 @@
 import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry } from '@ump/core';
-import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, GenreQuery, GenreSummary, DecadeSummary, SongSelection, SourceFilter, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
+import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, GenreQuery, GenreSummary, DecadeSummary, SongSelection, SourceFilter, FolderView, MusicFolder, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -51,6 +51,14 @@ export class HttpBackend implements Backend {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     return (await r.json()).tracks;
   }
+  async folder(path: string, signal?: AbortSignal): Promise<FolderView> {
+    const r = await fetch(`${this.base}/api/folders?${qs({ path })}`, { signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  async folderTracks(path: string) { return (await req<{ tracks: Track[] }>('GET', `${this.base}/api/folders/tracks?${qs({ path })}`)).tracks; }
+  musicFolders() { return req<{ folders: MusicFolder[]; excluded: string[] }>('GET', `${this.base}/api/folders/all`); }
+  setFolderExcluded(path: string, excluded: boolean) { return req<{ excluded: string[] }>('PUT', `${this.base}/api/folders/excluded`, { path, excluded }); }
   async browseTrackIds(sel: BrowseSelection) { return (await req<{ trackIds: string[] }>('POST', `${this.base}/api/library/browse-ids`, sel)).trackIds; }
   providers() { return req<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>('GET', `${this.base}/api/providers`); }
   async refreshAll() { await req('POST', `${this.base}/api/library/refresh?wait=false`); }

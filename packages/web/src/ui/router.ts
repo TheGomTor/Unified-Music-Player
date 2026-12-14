@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { isGuideId, type GuideId } from '../guides/guides';
 
-export type LibraryTab = 'playlists' | 'liked' | 'albums' | 'artists' | 'genres' | 'years' | 'songs' | 'removed';
+export type LibraryTab = 'playlists' | 'liked' | 'albums' | 'artists' | 'genres' | 'years' | 'folders' | 'songs' | 'removed';
 
 export type Route =
   | { kind: 'home' }
@@ -10,6 +10,7 @@ export type Route =
   | { kind: 'album'; artist: string; album: string }
   | { kind: 'artist'; name: string }
   | { kind: 'genre'; name: string }
+  | { kind: 'folder'; path: string }
   | { kind: 'years'; from: number; to: number }
   | { kind: 'playlist'; id: number }
   | { kind: 'smart'; id: string }
@@ -21,7 +22,7 @@ export type Route =
   | { kind: 'tidal' }
   | { kind: 'guide'; id: GuideId };
 
-const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'songs', 'removed'];
+const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'folders', 'songs', 'removed'];
 const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 export function parseHash(hash: string): Route {
@@ -31,6 +32,7 @@ export function parseHash(hash: string): Route {
     case 'library': return { kind: 'library', tab: TABS.includes(parts[1] as LibraryTab) ? (parts[1] as LibraryTab) : null };
     case 'album': if (parts.length >= 3) return { kind: 'album', artist: dec(parts[1]), album: dec(parts.slice(2).join('/')) }; break;
     case 'artist': if (parts[1]) return { kind: 'artist', name: dec(parts.slice(1).join('/')) }; break;
+    case 'folder': return { kind: 'folder', path: dec(parts.slice(1).join('/')) };
     case 'genre': if (parts[1]) return { kind: 'genre', name: dec(parts.slice(1).join('/')) }; break;
     case 'years': {
       const m = /^(\d{4})(?:-(\d{4}))?$/.exec(parts[1] ?? '');
@@ -56,6 +58,7 @@ export const href = {
   library: (tab?: LibraryTab) => (tab ? `#/library/${tab}` : '#/library'),
   album: (artist: string, album: string) => `#/album/${encodeURIComponent(artist)}/${encodeURIComponent(album)}`,
   artist: (name: string) => `#/artist/${encodeURIComponent(name)}`,
+  folder: (path: string) => `#/folder/${path.split('/').map(encodeURIComponent).join('/')}`,
   genre: (name: string) => `#/genre/${encodeURIComponent(name)}`,
   years: (from: number, to = from) => (to === from ? `#/years/${from}` : `#/years/${from}-${to}`),
   playlist: (id: number) => `#/playlist/${id}`,

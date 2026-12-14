@@ -1,8 +1,8 @@
-import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection } from '@ump/core';
+import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
 import type { TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection };
+export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -136,6 +136,14 @@ export interface Backend {
   years(q?: { source?: SourceFilter }, signal?: AbortSignal): Promise<{ decades: DecadeSummary[] }>;
   /** The songs of an artist (incl. songs they're featured on), a genre or a range of years. */
   browseSongs(sel: SongSelection, signal?: AbortSignal): Promise<Track[]>;
+  /** One folder of local songs ("" = the top): its sub-folders and the songs directly in it. */
+  folder(path: string, signal?: AbortSignal): Promise<FolderView>;
+  /** Every song in a folder and the folders inside it (Play / Shuffle a folder). */
+  folderTracks(path: string): Promise<Track[]>;
+  /** Folders that hold songs, incl. switched-off ones (Settings › Music folders). */
+  musicFolders(): Promise<{ folders: MusicFolder[]; excluded: string[] }>;
+  /** Switch a folder off (its songs disappear from the library, search, browsing and radio; nothing is deleted) or on again. */
+  setFolderExcluded(path: string, excluded: boolean): Promise<{ excluded: string[] }>;
   /** The songs that make up selected albums/artists, or everything the list shows for a search + source filter. */
   browseTrackIds(sel: BrowseSelection): Promise<string[]>;
   providers(): Promise<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>;

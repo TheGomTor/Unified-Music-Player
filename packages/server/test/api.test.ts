@@ -80,6 +80,24 @@ describe('library API', () => {
     expect(JSON.stringify(albums)).not.toMatch(/artworkRef|"path"/);
   });
 
+  it('browses folders and hides switched-off folders from every read', async () => {
+    const top = (await json('GET', '/api/folders')).body;
+    expect(top.totalTracks).toBe(5);
+    const all = (await json('GET', '/api/folders/all')).body;
+    expect(all.folders.reduce((n: number, f: any) => n + f.trackCount, 0)).toBe(5);
+    const target = all.folders.find((f: any) => f.path) ?? null;
+    expect(target).not.toBeNull();
+    const inIt = (await json('GET', `/api/folders/tracks?path=${enc(target.path)}`)).body.tracks.length;
+    expect(inIt).toBeGreaterThanOrEqual(target.trackCount);
+    expect((await json('PUT', '/api/folders/excluded', { path: '', excluded: true })).status).toBe(400);
+    expect((await json('PUT', '/api/folders/excluded', { path: target.path, excluded: true })).body.excluded).toEqual([target.path]);
+    expect((await json('GET', '/api/tracks?source=local')).body.total).toBe(5 - inIt);
+    expect((await json('GET', '/api/folders/all')).body.folders.find((f: any) => f.path === target.path).excluded).toBe(true);
+    expect((await json('PUT', '/api/folders/excluded', { path: target.path, excluded: false })).body.excluded).toEqual([]);
+    expect((await json('GET', '/api/tracks?source=local')).body.total).toBe(5);
+    expect(JSON.stringify(top)).not.toMatch(/"path":"\//);
+  });
+
   it('browses genres, years and an artist\'s / genre\'s / year\'s songs', async () => {
     const all = (await json('GET', '/api/tracks?limit=1000')).body.tracks as any[];
     const { genres } = (await json('GET', '/api/genres')).body;

@@ -1,5 +1,6 @@
 import type { Track, SourceKind } from './track';
 import { compareStats, type TrackSort, type TrackStats } from './stats';
+import { folderOfFile, inFolders, type FolderFile } from './folders';
 
 /**
  * In-memory catalog with the same query semantics as the server's SQLite/FTS5 index:
@@ -90,6 +91,8 @@ export class CatalogStore {
   private hidden = new Set<string>();
   /** Providers switched off by the user (phone app): all their songs are invisible until switched back on. */
   private hiddenProviders = new Set<string>();
+  /** Folders the user switched off (Settings › Music folders): the local songs in them are invisible. */
+  private hiddenFolders: string[] = [];
 
   constructor(entries: CatalogEntry[] = []) {
     for (const e of entries) this.put(e);
@@ -150,7 +153,25 @@ export class CatalogStore {
   /** Replace the set of switched-off providers (e.g. "spotify"). */
   setHiddenProviders(ids: Iterable<string>) { this.hiddenProviders = new Set(ids); this.sorted = null; }
 
-  private isHidden(e: CatalogEntry) { return this.hidden.has(e.id) || this.hiddenProviders.has(e.providerId); }
+  /** Replace the switched-off folders (folders relative to the storage root, e.g. "WhatsApp/Media"). */
+  setHiddenFolders(folders: Iterable<string>) { this.hiddenFolders = [...folders]; this.sorted = null; }
+
+  private inHiddenFolder(e: CatalogEntry) {
+    return this.hiddenFolders.length > 0 && e.kind === 'local' && !!e.path && inFolders(folderOfFile(e.path), this.hiddenFolders);
+  }
+
+  private isHidden(e: CatalogEntry) { return this.hidden.has(e.id) || this.hiddenProviders.has(e.providerId) || this.inHiddenFolder(e); }
+
+  /** Local songs with their folder: visible ones, or with `includeHiddenFolders` also those in switched-off folders. */
+  folderFiles(includeHiddenFolders = false): FolderFile[] {
+    const out: FolderFile[] = [];
+    for (const { entry: e } of this.byId.values()) {
+      if (e.kind !== 'local' || !e.path || this.hidden.has(e.id) || this.hiddenProviders.has(e.providerId)) continue;
+      if (!includeHiddenFolders && this.inHiddenFolder(e)) continue;
+      out.push({ track: this.pub(e), folder: folderOfFile(e.path) });
+    }
+    return out;
+  }
 
   /** Entry regardless of whether it was removed (for the removed-songs list). */
   getIncludingHidden(id: string): CatalogEntry | null { return this.byId.get(id)?.entry ?? null; }
