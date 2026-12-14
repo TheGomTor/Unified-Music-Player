@@ -572,6 +572,13 @@ Google/YouTube project (so no shared limits or keys inside the APK), and every s
 Bring TIDAL back once TIDAL raises the developer app's access tier for full-length playback: set `TIDAL_ENABLED` to true,
 put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note from `tidal-setup.md`, and test on the phone
 (sign-in, favourites import, search, full-length playback). Users sign out and in again after the update.
+- **Option to try if TIDAL won't raise the tier: TIDAL Embeds** (TIDAL's official embeddable iframe player, like the YouTube
+  IFrame player). It doesn't go through our developer app, so the access tier may not apply. Unknown: whether it plays full
+  songs in the WebView (probably only when the user is signed in to TIDAL in that WebView, else previews), whether TIDAL
+  allows that sign-in there, whether it reports the end of a song so the queue can move on, and what TIDAL's terms say about
+  embeds in an app. First step: a test in Settings like Spotify's in-app test (sign in, play one song, log whether it plays
+  past 30 s). Limits even if it works: its own visible player, so no EQ/crossfade through Web Audio.
+  Not an option: the Web/iOS Player SDKs (same developer app and tier, so the same previews) or bypassing the tier or DRM.
 
 ## Planned: phase 5: Google Play release (not started; the user decides when, after testing this version)
 Follow `docs/release/play-store.md` (personal developer account, worldwide; free, or paid per its Part 8). App changes to make then:
