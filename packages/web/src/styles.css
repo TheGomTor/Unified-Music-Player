@@ -692,3 +692,25 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 /* Casting (Now Playing): the Cast button lights up while connected, with a "Playing on …" line under the header. */
 .icon-btn.cast-on { color: var(--accent); }
 .cast-banner { margin: -4px 0 6px; text-align: center; color: var(--accent); }
+
+/* Radio & Podcasts */
+.rp-section { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.rp-section h2 { font-size: 20px; font-weight: 750; }
+.rp-list { display: flex; flex-direction: column; }
+.rp-row { text-decoration: none; color: inherit; }
+.rp-row.active .trow-title { color: var(--accent); }
+.rp-row.rp-played .trow-title { color: var(--muted); }
+.rp-cover { display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; overflow: hidden; background: var(--surface-2); color: var(--muted); flex: none; }
+.rp-cover.round { border-radius: 50%; }
+.rp-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rp-browse { display: flex; gap: 10px; align-items: center; }
+.rp-country { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 999px; background: var(--surface-2); color: var(--text); max-width: 100%; }
+.rp-country select { background: transparent; color: inherit; border: 0; font: inherit; font-weight: 600; min-width: 0; max-width: 60vw; outline: none; }
+.rp-country select option { background: var(--bg-2); color: var(--text); }
+.rp-progress { display: block; height: 3px; border-radius: 2px; background: var(--surface-3); overflow: hidden; margin-top: 2px; max-width: 180px; }
+.rp-progress i { display: block; height: 100%; background: var(--accent); }
+.rp-show { display: flex; gap: 16px; align-items: flex-end; margin: 4px 0 18px; }
+.rp-show .rp-cover { border-radius: 14px; box-shadow: 0 8px 24px rgb(0 0 0 / .35); }
+.rp-show-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rp-show-text h1 { font-size: 24px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.rp-show-actions { display: flex; gap: 8px; margin-top: 4px; }

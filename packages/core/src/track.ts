@@ -28,6 +28,10 @@ export interface Track {
   format?: string | null;
   /** ReplayGain track gain in dB (from the file's tags or the server), used by volume levelling. */
   replayGainDb?: number | null;
+  /** Internet radio and podcast episodes: the address the audio plays from (nothing else uses it). */
+  url?: string | null;
+  /** Internet radio and podcast episodes: the cover's address. */
+  artworkUrl?: string | null;
 }
 
 export function makeTrackId(providerId: string, sourceId: string): string {

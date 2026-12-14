@@ -1,5 +1,6 @@
 import { DuplicatesPage } from './pages/Duplicates';
 import { StatsPage } from './pages/Stats';
+import { PodcastPage, RadioPodcastsPage } from './pages/RadioPodcasts';
 import { RecapPage } from './pages/Recap';
 import { useEffect, useRef, useState } from 'react';
 import { backend } from './backend';
@@ -76,6 +77,8 @@ function Page({ route }: { route: Route }) {
     case 'liked': return <LikedSongsPage />;
     case 'duplicates': return <DuplicatesPage />;
     case 'stats': return <StatsPage />;
+    case 'radio': return <RadioPodcastsPage tab={route.tab} />;
+    case 'podcast': return <PodcastPage key={route.feed} feed={route.feed} />;
     case 'recap': return <RecapPage year={route.year} />;
     case 'queue': return <QueuePage />;
     case 'settings': return <SettingsView />;

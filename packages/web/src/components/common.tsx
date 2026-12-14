@@ -3,13 +3,13 @@ import type { Track } from '@ump/core';
 import { backend } from '../backend';
 import { Icon } from '../ui/icons';
 
-export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic', youtube: 'YouTube', spotify: 'Spotify', tidal: 'TIDAL' };
+export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic', youtube: 'YouTube', spotify: 'Spotify', tidal: 'TIDAL', radio: 'Radio', podcast: 'Podcast' };
 
 export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'kind' | 'providerId'>; compact?: boolean }) {
   const label = PROVIDER_LABEL[track.providerId] ?? track.providerId;
   return (
     <span className={`badge badge-${track.kind}`} title={`${track.kind === 'local' ? 'Local file' : 'Streaming'} · ${label}`}>
-      <span aria-hidden>{track.providerId === 'youtube' ? '▶' : track.providerId === 'spotify' ? '●' : track.providerId === 'tidal' ? '◆' : track.kind === 'local' ? '💾' : '☁'}</span>
+      <span aria-hidden>{track.providerId === 'youtube' ? '▶' : track.providerId === 'spotify' ? '●' : track.providerId === 'tidal' ? '◆' : track.providerId === 'radio' ? '📻' : track.providerId === 'podcast' ? '🎙' : track.kind === 'local' ? '💾' : '☁'}</span>
       {!compact && <span>{label}</span>}
     </span>
   );
