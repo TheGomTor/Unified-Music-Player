@@ -533,6 +533,9 @@ packages/
 - **About Tunebridge** (`components/AboutCard.tsx`, last card in Settings › Backup & help, closed by default): the app's version and
   build (`DiagnosticsPlugin.info().app`, "2.0.07 (build 164)", split by `splitAppVersion`; "Computer version" without the native
   side) and edition (Tunebridge 2 personal when `YT_BACKGROUND`, else standard 1.x). Its header line shows the version.
+  **Connected services** (`serviceLines`, `useServices`): Spotify (signed in as …, Premium/Free, switched off), YouTube (API key,
+  Google sign-in), Subsonic (server host), Last.fm and ListenBrainz (user names), Radio & Podcasts (stations, podcasts followed);
+  phone-only services are left out on the computer.
 - **Setup guides** (`docs/guides/`: README index, youtube-setup, spotify-setup, tidal-setup, scrobbling-setup): written for non-technical
   people (numbered steps, exact button names, "What you should see now", "If something goes wrong"). Bundled with Vite
   `?raw` (`web/src/guides/guides.ts`) and shown by `pages/Guide.tsx` at `#/guide/<id>` with a tiny React Markdown reader
@@ -671,7 +674,7 @@ See `.env.example`. Summary:
   DRM/permission/Premium errors, the in-app test).
 - `web/test/player.test.ts` (casting): hand-over at the same spot, skipping songs the device can't play, back to the phone paused.
 - `web/test/car.test.ts` + `web/test/player.test.ts` (in the car): Android Auto lists, tap resolution, now playing, YouTube skipped.
-- `web/test/about.test.ts`: version split and edition name.
+- `web/test/about.test.ts`: version split, edition name and the connected-services lines.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
