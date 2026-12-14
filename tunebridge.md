@@ -329,6 +329,16 @@ packages/
   screen off; `tidal/externalPlayer.ts` mirrors `playerState` (polled every 500 ms while playing), `ended` and
   `playerError` (TIDAL's error code is shown in the notice). The player is set to stereo AAC 320 (`immersiveAudio = false`, quality HIGH; the SDK defaults to Dolby Atmos + LOW). On a server error (code `0:<status>:…`) the plugin requests `/trackManifests/{id}` itself and adds TIDAL's own reason, which the SDK drops. An `ended` before any position was heard counts as a failure, not the end of the song. Without a subscription, or on TIDAL's basic client access tier (THIRD_PARTY; previewReason HIGHER_ACCESS_TIER, the user's case with a paid plan), TIDAL plays 30-second previews; the plugin also reports a preview without a reason; `preview` in the state triggers a notice
   (`controller.showNotice`). Its sound bypasses our EQ and it has no volume control (`controlsVolume = false`).
+- **Home-screen widgets** (`WidgetProvider` Small 2×2 / Wide 4×1 / Large 4×2, `WidgetRenderer`, `WidgetPlugin`,
+  `WidgetActionReceiver`; page side `player/homeWidget.ts` `useHomeWidget`, called in App's Shell): small = cover + play/pause,
+  wide = cover, title/artist, previous/play-pause/next, large = also like and a progress bar. The background is a dark tint of
+  the cover colour (`useArtColor`, `WidgetRenderer.background`). The page sends the song with `update` (on every change, and
+  every 15 s while playing for the progress bar) and the cover with `setCover` (base64 JPEG it drew, or the URL of a cover on
+  another site, e.g. Spotify/YouTube, which the phone downloads); both are kept (SharedPreferences `widget`, `widget_cover.png`)
+  so widgets show after a reboot or with the app closed. Tapping the widget opens Now Playing. While the app runs, buttons are
+  broadcasts handed to the page as `action` events; while it doesn't (`WidgetPlugin.instance` null, redrawn on load/destroy and by
+  `AppClose`, which also shows the song as paused), they open the app with the action (`ump_widget` extra, kept until the page
+  listens), which plays and then goes back to the background (`toBack`, not for YouTube songs, which only play visibly).
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -425,7 +435,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 2. [done] Lyrics: synced `.lrc` / embedded tags, missing ones from LRCLIB (not Musixmatch/Genius), shown in Now Playing.
 3. [done] Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
 4. [done] Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
-5. Home-screen widget (cover, play/pause, next).
+5. [built, testing] Home-screen widget (cover, play/pause, next): see "Home-screen widgets".
 6. Queue tools (save queue as playlist, saved queues, play album next) + endless radio from your own library.
 7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
 8. Duplicate finder + batch tag editing.
@@ -486,6 +496,7 @@ See `.env.example`. Summary:
   the daily shuffle, ready-made lists, edits and deletes on both backends.
 - `core/test/lyrics.test.ts`, `server/test/lyrics.test.ts`, `web/test/device-backend.test.ts` (lyrics): LRC parsing, LRCLIB
   matching, title cleanup, file lyrics first, caching and the off switch.
+- `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.
 

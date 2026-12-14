@@ -24,6 +24,9 @@ final class AppClose {
         final Context app = ctx.getApplicationContext();
         final Handler main = new Handler(Looper.getMainLooper());
         final boolean[] done = { false };
+        // Home-screen widgets: show the song as paused, with buttons that start the app again.
+        WidgetPlugin.instance = null;
+        try { WidgetRenderer.markStopped(app); } catch (RuntimeException ignored) { /* no widgets */ }
         final Runnable end = () -> {
             if (done[0]) return;
             done[0] = true;

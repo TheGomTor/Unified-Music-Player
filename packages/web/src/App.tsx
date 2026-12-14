@@ -4,6 +4,7 @@ import { AppDataProvider, useAppData } from './AppData';
 import { PlayerProvider, usePlayer, usePlayerState } from './player/PlayerContext';
 import { TrackMenuProvider } from './ui/TrackMenu';
 import { useApplyTheme, useArtColor } from './ui/theme';
+import { useHomeWidget } from './player/homeWidget';
 import { Icon, type IconName } from './ui/icons';
 import { href, useRoute, type Route } from './ui/router';
 import { LikedSongsPage } from './pages/Liked';
@@ -144,7 +145,9 @@ function Shell() {
   const { current, notice } = usePlayerState();
   const [npOpen, setNpOpen] = useState(false);
   const main = useRef<HTMLElement>(null);
-  useApplyTheme(useArtColor(current));
+  const artColor = useArtColor(current);
+  useApplyTheme(artColor);
+  useHomeWidget(artColor, () => setNpOpen(true));
   useKeyboardShortcuts(() => setNpOpen(true));
   // New page: start at the top (but keep position when only the library tab changes).
   const pageKey = route.kind === 'library' ? 'library' : JSON.stringify(route);
