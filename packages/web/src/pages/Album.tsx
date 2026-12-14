@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { sortAlbumTracks, type Track } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
@@ -6,6 +7,8 @@ import { TrackList } from '../components/TrackList';
 import { Artwork } from '../components/common';
 import { AlbumLikeButton } from '../components/Like';
 import { href } from '../ui/router';
+import { Icon } from '../ui/icons';
+import { BatchEditSheet, canEditInFile } from '../components/BatchEdit';
 import { PageHead, PlayRow, formatLong, plural, useLoad } from './shared';
 
 export function AlbumPage({ artist, album }: { artist: string; album: string }) {
@@ -21,6 +24,17 @@ export function AlbumPage({ artist, album }: { artist: string; album: string }) 
   const year = tracks.find((t) => t.year)?.year;
   const total = tracks.reduce((s, t) => s + (t.durationSec ?? 0), 0);
   const cover = tracks.find((t) => t.hasArtwork) ?? tracks[0] ?? null;
+  const [editing, setEditing] = useState(false);
+  const editable = tracks.some(canEditInFile);
+  // After renaming, the album lives under its new name: follow it.
+  const followRename = (updated: Track[]) => {
+    const t = updated[0];
+    if (!t) return;
+    const nextArtist = t.albumArtist || t.artist;
+    if (t.album === album && nextArtist === artist) return;
+    history.replaceState(null, '', href.album(nextArtist, t.album));
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  };
 
   return (
     <div className="page detail">
@@ -35,7 +49,11 @@ export function AlbumPage({ artist, album }: { artist: string; album: string }) 
         </div>
       </div>
       {error && <div className="notice error">{error}</div>}
-      <PlayRow tracks={tracks} title={album} subtitle={artist} extra={<AlbumLikeButton album={album} artist={artist} />} />
+      <PlayRow tracks={tracks} title={album} subtitle={artist} extra={<>
+        <AlbumLikeButton album={album} artist={artist} />
+        {editable && <button className="pill" onClick={() => setEditing(true)}><Icon name="edit" size={16} /> Edit info</button>}
+      </>} />
+      <BatchEditSheet tracks={tracks} open={editing} onDismiss={() => setEditing(false)} onDone={followRename} />
       {data && <TrackList variant="album" items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)} empty="This album has no songs in your library anymore." />}
     </div>
   );

@@ -18,6 +18,7 @@ import { GenresTab, YearsTab } from './Browse';
 import { FoldersTab } from './Folders';
 import { SelectBar, useSelection } from '../components/Select';
 import { useRemoveFromLibrary } from '../components/RemoveSongs';
+import { BatchEditSheet } from '../components/BatchEdit';
 
 const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', genres: 'Genres', years: 'Years', folders: 'Folders', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
@@ -209,16 +210,29 @@ function Songs({ q, source }: { q: string; source: SourceFilter }) {
   useEffect(() => { localStorage.setItem(SORT_KEY, sort); }, [sort]);
   useEffect(() => setExtra([]), [q, source, sort, libraryVersion]);
   const { data, error, loading } = useLoad((signal) => backend.tracks({ q, source, sort, limit: 200 }, signal), [q, source, sort, libraryVersion]);
+  const sel = useSelection([...(data?.tracks ?? []), ...extra].map((t) => t.id));
+  const [editing, setEditing] = useState(false);
   if (error) return <div className="notice error">{error}</div>;
   if (!data) return <div className="muted pad">Loading…</div>;
   const tracks = [...data.tracks, ...extra];
+  const picked = sel.selected ? tracks.filter((t) => sel.selected!.has(t.id)) : [];
   return (
     <>
-      <PlayRow tracks={tracks} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={
-        <select className="select" value={sort} onChange={(e) => setSort(cleanTrackSort(e.target.value))} aria-label="Sort songs">
-          {TRACK_SORTS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
-        </select>} />
+      {sel.selected
+        ? <SelectBar sel={sel} noun="songs" action="Edit info" icon="edit" onAction={() => setEditing(true)} />
+        : <>
+          <PlayRow tracks={tracks} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={
+            <select className="select" value={sort} onChange={(e) => setSort(cleanTrackSort(e.target.value))} aria-label="Sort songs">
+              {TRACK_SORTS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+            </select>} />
+          {tracks.length > 0 && <div className="songs-tools">
+            <button className="pill small" onClick={sel.start}><Icon name="check" size={16} /> Select</button>
+            <a className="pill small" href={href.duplicates()}><Icon name="copy" size={16} /> Find duplicates</a>
+          </div>}
+        </>}
+      <BatchEditSheet tracks={picked} open={editing} onDismiss={() => setEditing(false)} onDone={() => sel.stop()} />
       <TrackList items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)}
+        selected={sel.selected ?? undefined} onToggleSelect={sel.toggle}
         empty={q ? `No songs match “${q}”.` : 'No songs yet — rescan or add a source in Settings.'} />
       {tracks.length < data.total && (
         <div className="more"><button className="pill" disabled={loading} onClick={async () => {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, folderOfFile, inFolders, type FolderFile, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
+import { findDuplicates, cleanMerges, combineStats, browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, folderOfFile, inFolders, type FolderFile, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
@@ -136,6 +136,34 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     const playlistEntries = playlists.removeTracks(removed);
     likes.forget(removed);
     return { removed: removed.length, playlistEntries };
+  });
+  // Duplicate finder: groups of the same song (best copy first); merging keeps one copy and removes the
+  // rest, moving playlist places, likes and play counts to the kept one.
+  app.get('/api/duplicates', async () => {
+    const statsAll = stats.all();
+    return { groups: findDuplicates(library.browseTracks(), (id) => statsAll.get(id)) };
+  });
+  app.post('/api/duplicates/merge', async (req) => {
+    const visible = (id: string) => Boolean(library.getTrack(id));
+    const merges = cleanMerges((req.body as { merges?: unknown } | null)?.merges)
+      .filter((m) => visible(m.keep))
+      .map((m) => ({ keep: m.keep, remove: m.remove.filter(visible) }))
+      .filter((m) => m.remove.length);
+    const replace = new Map<string, string>();
+    const liked = new Map(likes.list().tracks.map((t) => [t.trackId, t]));
+    for (const m of merges) {
+      for (const id of m.remove) replace.set(id, m.keep);
+      const likedAt = m.remove.map((id) => liked.get(id)?.likedAt).filter((x): x is string => Boolean(x)).sort()[0];
+      const keep = library.getTrack(m.keep)!;
+      if (likedAt && !liked.has(m.keep)) likes.restore([{ trackId: keep.id, title: keep.title, artist: keep.artist, album: keep.album, likedAt }]);
+      stats.put(m.keep, combineStats(stats.get(m.keep), m.remove.map((id) => stats.get(id))));
+      stats.forget(m.remove);
+    }
+    const changed = playlists.replaceTracks(replace);
+    const removed = library.removeTracks([...replace.keys()]);
+    playlists.removeTracks(removed);
+    likes.forget(removed);
+    return { removed: removed.length, playlists: changed };
   });
   // Play counts, skips and ratings (every source; kept when a song is removed, so a restore keeps them).
   app.post('/api/stats', async (req) => stats.many(idsBody(req.body)));

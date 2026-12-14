@@ -1,9 +1,9 @@
 import {
-  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
-import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
+import type { Backend, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
 import { YouTubeService } from './youtube';
@@ -48,6 +48,8 @@ export interface MediaLibrary {
   writeTags?(id: string, tags: SongTags): Promise<{ original: SongTags; track?: NativeAudioTrack | null }>;
   /** Lyrics in a phone song's tags (null when there are none or the file type can't be read). */
   readLyrics?(id: string): Promise<string | null>;
+  /** Ask once for write access to several files (Android 11+); false if the user said no. */
+  requestWriteAccess?(ids: string[]): Promise<boolean>;
 }
 
 export interface SecretStore {
@@ -684,6 +686,38 @@ export class DeviceBackend implements Backend {
     return { removed: done.length, playlistEntries };
   }
 
+  async duplicates() {
+    await this.ready;
+    return findDuplicates(this.catalog.browseTracks(), (id) => this.statsStore.get(id));
+  }
+
+  /** Keep one copy of each song, remove the rest: playlists, likes and play counts move to the kept copy. */
+  async mergeDuplicates(input: DuplicateMerge[]) {
+    await this.ready;
+    const merges = cleanMerges(input)
+      .filter((m) => this.catalog.get(m.keep))
+      .map((m) => ({ keep: m.keep, remove: m.remove.filter((id) => this.catalog.get(id)) }))
+      .filter((m) => m.remove.length);
+    if (!merges.length) return { removed: 0, playlists: 0 };
+    const replace = new Map<string, string>();
+    const liked = new Map(this.likesStore.toJSON().tracks.map((t) => [t.trackId, t]));
+    for (const m of merges) {
+      for (const id of m.remove) replace.set(id, m.keep);
+      const likes = m.remove.map((id) => liked.get(id)).filter((t) => t);
+      const keep = this.catalog.get(m.keep)!;
+      if (likes.length && !this.likesStore.hasTrack(m.keep)) {
+        const likedAt = likes.map((t) => t!.likedAt).sort()[0];
+        this.likesStore.restoreTracks([{ trackId: keep.id, title: keep.title, artist: keep.artist, album: keep.album, likedAt }]);
+      }
+      this.statsStore.put(m.keep, combineStats(this.statsStore.get(m.keep), m.remove.map((id) => this.statsStore.get(id))));
+      this.statsStore.forget(m.remove);
+    }
+    const playlists = this.playlistStore.replaceTracks(replace);
+    await Promise.all([this.persistStats(), this.persistLikes(), playlists ? this.persistPlaylists() : null]);
+    const { removed } = await this.removeTracks([...replace.keys()]);
+    return { removed, playlists };
+  }
+
   /** Delete demo songs left from older versions everywhere: library, Liked, playlists and Removed. */
   private async purgeDemo() {
     const isDemo = (id: string) => id.startsWith('mock:');
@@ -746,6 +780,27 @@ export class DeviceBackend implements Backend {
     await this.ready;
     const clean = cleanSongTags(tags);
     return this.writeTags(this.editableEntry(trackId), clean, false);
+  }
+
+  async editTagsMany(tracks: Track[], change: BatchTagChange): Promise<BatchTagResult> {
+    await this.ready;
+    const out: BatchTagResult = { updated: [], failed: [] };
+    const editable: { track: Track; entry: CatalogEntry }[] = [];
+    for (const t of tracks) {
+      try { editable.push({ track: t, entry: this.editableEntry(t.id) }); }
+      catch (e) { out.failed.push({ track: t, error: (e as Error).message }); }
+    }
+    if (editable.length > 1 && this.deps.mediaLibrary?.requestWriteAccess) {
+      const ok = await this.deps.mediaLibrary.requestWriteAccess(editable.map((x) => x.entry.sourceId));
+      if (!ok) throw new Error("You didn't allow the app to change these files");
+    }
+    for (const { track, entry } of editable) {
+      try {
+        const tags = cleanSongTags({ title: entry.title, artist: change.artist ?? entry.artist, album: change.album ?? entry.album });
+        out.updated.push(await this.writeTags(entry, tags, false));
+      } catch (e) { out.failed.push({ track, error: (e as Error).message }); }
+    }
+    return out;
   }
 
   async resetTags(trackId: string) {

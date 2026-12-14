@@ -23,3 +23,4 @@ export * from './backup';
 export * from './m3u';
 export * from './radio';
 export * from './folders';
+export * from './duplicates';

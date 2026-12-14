@@ -141,6 +141,46 @@ public class MediaLibraryPlugin extends Plugin {
     }
 
     /**
+     * Ask once for write access to several songs (batch editing). Args: ids (MediaStore ids).
+     * Android 11+ shows one "Allow Tunebridge to modify these audio files?" prompt for all files not yet
+     * allowed; older versions resolve straight away and writeTags asks per file as before.
+     * Resolves { granted }.
+     */
+    @PluginMethod
+    public void requestWriteAccess(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        if (ids == null) { call.reject("ids is required", "BAD_REQUEST"); return; }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) { resolveGranted(call, true); return; }
+        List<Uri> need = new ArrayList<>();
+        try {
+            for (int i = 0; i < ids.length(); i++) {
+                Uri uri = uriFor(ids.getString(i));
+                int granted = getContext().checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                if (granted != PackageManager.PERMISSION_GRANTED) need.add(uri);
+            }
+        } catch (Exception e) {
+            call.reject("Bad song id: " + e.getMessage(), "BAD_REQUEST");
+            return;
+        }
+        if (need.isEmpty()) { resolveGranted(call, true); return; }
+        PendingIntent pi = MediaStore.createWriteRequest(getContext().getContentResolver(), need);
+        Intent intent = new Intent(getContext(), WriteConsentActivity.class).putExtra(WriteConsentActivity.EXTRA_SENDER, pi.getIntentSender());
+        startActivityForResult(call, intent, "onBatchWriteConsent");
+    }
+
+    @ActivityCallback
+    private void onBatchWriteConsent(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        resolveGranted(call, result.getResultCode() == Activity.RESULT_OK);
+    }
+
+    private void resolveGranted(PluginCall call, boolean granted) {
+        JSObject out = new JSObject();
+        out.put("granted", granted);
+        call.resolve(out);
+    }
+
+    /**
      * Lyrics stored in a phone song's tags. jaudiotagger needs a file, so the song is copied to the cache
      * (reading only needs READ_MEDIA_AUDIO), read and deleted. Null when there are none or the type isn't supported.
      */
