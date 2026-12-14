@@ -1,6 +1,7 @@
 import type { Playlist, PlaylistSource, PlaylistSummary } from './playlist';
 import { playlistArt } from './playlist-art';
 import type { Track } from './track';
+import { mergePlaylistIds } from './duplicates';
 
 /**
  * In-memory playlist store with the same behaviour as the server's SQLite playlists:
@@ -153,6 +154,24 @@ export class PlaylistStore {
     for (const p of this.data.playlists) {
       const kept = p.entries.filter((e) => !ids.has(e.trackId));
       if (kept.length !== p.entries.length) { n += p.entries.length - kept.length; p.entries = kept; p.updatedAt = this.now(); }
+    }
+    return n;
+  }
+
+  /**
+   * Duplicates tidied up: in every playlist a removed copy becomes the kept song in its place (or just
+   * goes, when the kept one is already there). Returns the number of playlists changed.
+   */
+  replaceTracks(replace: Map<string, string>): number {
+    let n = 0;
+    for (const p of this.data.playlists) {
+      const ids = mergePlaylistIds(p.entries.map((e) => e.trackId), replace);
+      if (!ids) continue;
+      const old = new Map(p.entries.map((e) => [e.trackId, e]));
+      const known = this.lookup(ids.filter((id) => !old.has(id)));
+      p.entries = ids.map((id) => old.get(id) ?? { trackId: id, title: known.get(id)?.title ?? null, artist: known.get(id)?.artist ?? null });
+      p.updatedAt = this.now();
+      n++;
     }
     return n;
   }

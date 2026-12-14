@@ -719,3 +719,54 @@ describe('backup and M3U on the phone', () => {
     await expect(b2.setFolderExcluded('', true)).rejects.toThrow();
   });
 });
+
+describe('DeviceBackend: duplicates and batch editing', () => {
+  it('finds copies and merges them: playlists, likes and play counts move to the kept one', async () => {
+    const { deps, state } = makeDeps({ demo: false });
+    state.rows = [row(1), row(2, { title: 'Song 1 (Remastered)', mimeType: 'audio/flac', displayName: 'song2.flac', durationMs: 181000 }), row(3, { title: 'Other' })];
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const groups = await b.duplicates();
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ keep: 'local:2' });
+    expect(groups[0].tracks.map((t) => t.id)).toEqual(['local:2', 'local:1']);
+
+    const pl = await b.createPlaylist('Mix', ['local:3', 'local:1']);
+    const both = await b.createPlaylist('Both', ['local:2', 'local:1']);
+    await b.setTracksLiked(['local:1'], true);
+    await b.recordListen('local:1', 'play');
+    await b.setRating('local:1', 4);
+
+    expect(await b.mergeDuplicates([{ keep: 'local:2', remove: ['local:1'] }])).toEqual({ removed: 1, playlists: 2 });
+    expect((await b.playlist(pl.id)).entries.map((e) => e.trackId)).toEqual(['local:3', 'local:2']);
+    expect((await b.playlist(both.id)).entries.map((e) => e.trackId)).toEqual(['local:2']);
+    expect((await b.likes()).tracks.map((t) => t.trackId)).toEqual(['local:2']);
+    expect((await b.trackStats(['local:2', 'local:1']))['local:2']).toMatchObject({ plays: 1, rating: 4 });
+    expect((await b.removedTracks()).tracks.map((t) => t.id)).toEqual(['local:1']);
+    expect(await b.duplicates()).toEqual([]);
+    expect(await b.mergeDuplicates([{ keep: 'local:2', remove: ['local:1'] }])).toEqual({ removed: 0, playlists: 0 });
+  });
+
+  it('edits artist and album of several songs, asking once for access', async () => {
+    const { deps, state } = makeDeps({ demo: false });
+    state.rows = [row(1), row(2), row(3, { mimeType: 'audio/opus', displayName: 'x.opus' })];
+    const asked: string[][] = [];
+    deps.mediaLibrary!.requestWriteAccess = async (ids) => { asked.push(ids); return true; };
+    deps.mediaLibrary!.writeTags = async (id, tags) => {
+      const i = state.rows.findIndex((r) => r.id === id);
+      const original = { title: state.rows[i].title ?? '', artist: state.rows[i].artist ?? '', album: state.rows[i].album ?? '' };
+      state.rows[i] = { ...state.rows[i], title: tags.title, artist: tags.artist, album: tags.album };
+      return { original, track: state.rows[i] };
+    };
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const tracks = (await b.tracks({})).tracks;
+    const r = await b.editTagsMany(tracks, { album: 'Greatest Hits' });
+    expect(asked).toEqual([['1', '2']]);
+    expect(r.updated.map((t) => [t.title, t.artist, t.album])).toEqual([['Song 1', 'Phone Artist', 'Greatest Hits'], ['Song 2', 'Phone Artist', 'Greatest Hits']]);
+    expect(r.failed.map((f) => f.track.id)).toEqual(['local:3']);
+    expect((await b.tagInfo('local:1')).original).toMatchObject({ album: 'Phone Album' });
+    deps.mediaLibrary!.requestWriteAccess = async () => false;
+    await expect(b.editTagsMany(tracks, { artist: 'X' })).rejects.toThrow(/didn't allow/);
+  });
+});

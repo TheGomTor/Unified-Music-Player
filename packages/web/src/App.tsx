@@ -1,3 +1,4 @@
+import { DuplicatesPage } from './pages/Duplicates';
 import { useEffect, useRef, useState } from 'react';
 import { backend } from './backend';
 import { AppDataProvider, useAppData } from './AppData';
@@ -71,6 +72,7 @@ function Page({ route }: { route: Route }) {
     case 'playlist': return <PlaylistPage key={route.id} id={route.id} />;
     case 'smart': return <SmartPlaylistPage key={route.id} id={route.id} />;
     case 'liked': return <LikedSongsPage />;
+    case 'duplicates': return <DuplicatesPage />;
     case 'queue': return <QueuePage />;
     case 'settings': return <SettingsView />;
     case 'youtube': return <YouTubeView />;

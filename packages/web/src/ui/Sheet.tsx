@@ -19,7 +19,7 @@ export function Sheet({ open, onDismiss, children, label }: { open: boolean; onD
   if (!open) return null;
   return createPortal(
     <div className="sheet-root" role="presentation">
-      <div className="sheet-backdrop" onClick={onDismiss} style={{ opacity: Math.max(0, 1 - dy / 300) }} />
+      <div className="sheet-backdrop" onClick={() => onDismiss()} style={{ opacity: Math.max(0, 1 - dy / 300) }} />
       <div className="sheet" role="dialog" aria-modal="true" aria-label={label} style={{ transform: dy ? `translateY(${dy}px)` : undefined, transition: dy ? 'none' : undefined }}>
         <div className="sheet-grab" {...drag}><span /></div>
         <div className="sheet-body">{children}</div>

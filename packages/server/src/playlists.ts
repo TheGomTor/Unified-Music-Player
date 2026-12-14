@@ -1,4 +1,4 @@
-import { cleanEntrySnapshots, playlistArt, type Playlist, type PlaylistSummary } from '@ump/core';
+import { cleanEntrySnapshots, mergePlaylistIds, playlistArt, type Playlist, type PlaylistSummary } from '@ump/core';
 import { transaction, type DB } from './db';
 import type { LibraryRepository } from './library/repository';
 
@@ -139,6 +139,27 @@ export class PlaylistRepository {
       }
     });
     return removed;
+  }
+
+  /** Duplicates tidied up: a removed copy becomes the kept song in its place (or goes, if it's already there). */
+  replaceTracks(replace: Map<string, string>): number {
+    if (!replace.size) return 0;
+    let changed = 0;
+    transaction(this.db, () => {
+      const rows = this.db.prepare('SELECT playlist_id, track_id, title_snapshot, artist_snapshot FROM playlist_entries ORDER BY playlist_id, position').all() as { playlist_id: number; track_id: string; title_snapshot: string | null; artist_snapshot: string | null }[];
+      const byPlaylist = new Map<number, typeof rows>();
+      for (const r of rows) { const l = byPlaylist.get(r.playlist_id) ?? []; l.push(r); byPlaylist.set(r.playlist_id, l); }
+      for (const [pid, list] of byPlaylist) {
+        const ids = mergePlaylistIds(list.map((r) => r.track_id), replace);
+        if (!ids) continue;
+        const old = new Map(list.map((r) => [r.track_id, { trackId: r.track_id, title: r.title_snapshot, artist: r.artist_snapshot }]));
+        this.db.prepare('DELETE FROM playlist_entries WHERE playlist_id = ?').run(pid);
+        this.writeSnapshots(pid, ids.map((id) => old.get(id) ?? { trackId: id, title: null, artist: null }));
+        this.touch(pid);
+        changed++;
+      }
+    });
+    return changed;
   }
 
   delete(id: number): boolean {

@@ -1,5 +1,5 @@
-import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry } from '@ump/core';
-import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, GenreQuery, GenreSummary, DecadeSummary, SongSelection, SourceFilter, FolderView, MusicFolder, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
+import { youtubeThumbnail, type DuplicateGroup, type DuplicateMerge, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry } from '@ump/core';
+import type { BatchTagChange, BatchTagResult, AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, GenreQuery, GenreSummary, DecadeSummary, SongSelection, SourceFilter, FolderView, MusicFolder, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -71,6 +71,8 @@ export class HttpBackend implements Backend {
   setPlaylistEntries(id: number, trackIds: string[]) { return req<Playlist>('PUT', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   appendToPlaylist(id: number, trackIds: string[]) { return req<Playlist>('POST', `${this.base}/api/playlists/${id}/entries`, { trackIds }); }
   deletePlaylist(id: number) { return req<void>('DELETE', `${this.base}/api/playlists/${id}`); }
+  duplicates() { return req<{ groups: DuplicateGroup[] }>('GET', `${this.base}/api/duplicates`).then((r) => r.groups); }
+  mergeDuplicates(merges: DuplicateMerge[]) { return req<{ removed: number; playlists: number }>('POST', `${this.base}/api/duplicates/merge`, { merges }); }
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
   lyrics(track: Track) { return req<LyricsAnswer>('GET', `${this.base}/api/tracks/${encodeURIComponent(track.id)}/lyrics`); }
   trackStats(trackIds: string[]) { return req<Record<string, TrackStats>>('POST', `${this.base}/api/stats`, { trackIds }); }
@@ -102,6 +104,14 @@ export class HttpBackend implements Backend {
   }
   async tagInfo(trackId: string) {
     return req<{ editable: boolean; original: SongTags | null }>('GET', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`);
+  }
+  async editTagsMany(tracks: Track[], change: BatchTagChange): Promise<BatchTagResult> {
+    const out: BatchTagResult = { updated: [], failed: [] };
+    for (const t of tracks) {
+      try { out.updated.push(await this.editTags(t.id, { title: t.title, artist: change.artist ?? t.artist, album: change.album ?? t.album })); }
+      catch (e) { out.failed.push({ track: t, error: (e as Error).message }); }
+    }
+    return out;
   }
   editTags(trackId: string, tags: SongTags) { return req<Track>('PUT', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`, tags); }
   resetTags(trackId: string) { return req<Track>('DELETE', `${this.base}/api/tracks/${encodeURIComponent(trackId)}/tags`); }

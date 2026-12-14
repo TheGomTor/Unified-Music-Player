@@ -63,7 +63,7 @@ packages/
            App.tsx              shell: sidebar (desktop) / bottom tab bar (phone), mini player, full-screen player, shortcuts
            ui/                  icons, router (hash routes), theme (album-art accent → --accent CSS vars),
                                 gestures (long-press, swipe), layers (Android back closes the top overlay), Sheet, TrackMenu
-           pages/               Home, Search, Library (playlists/albums/artists/genres/years/folders/songs/removed), Album, Artist, Genre/Years (Browse), Folders, Playlist, SmartPlaylist, Queue
+           pages/               Home, Search, Library (playlists/albums/artists/genres/years/folders/songs/removed), Album, Artist, Genre/Years (Browse), Folders, Duplicates, Playlist, SmartPlaylist, Queue
            components/          TrackList (swipe right = queue, left = play next, long-press = menu), Cards, Player
                                 (MiniPlayer, PlayerBar, NowPlaying), QueueList, Reorder, Settings, RemovedList
 ```
@@ -113,6 +113,21 @@ packages/
   folder can't be switched off. Phone: kv `folders.excluded.v1` (in backups), `CatalogStore.setHiddenFolders` /
   `folderFiles`. Server: table `excluded_folders` (schema v10, folder + absolute prefix), part of the repository's `VISIBLE`
   filter; `LibraryRepository.localFiles`. Backend `folder`, `folderTracks`, `musicFolders`, `setFolderExcluded`.
+- **Duplicates and batch editing** (`core/duplicates.ts`: `duplicateKey`, `findDuplicates`, `compareKeep`, `combineStats`,
+  `cleanMerges`, `mergePlaylistIds`): the same song more than once, from any source: same title and artist (case/accent-insensitive,
+  "&" = "and", upload extras like "(Remastered 2011)", "(Official Video)", "feat. X" and YouTube "Artist - Title" titles cleaned via
+  `lyricsQuery`) with lengths within 3 s. Best copy first: a file of your own over streaming, then format (lossless > AAC/Ogg >
+  MP3), then most played, then with a cover. Library › Songs › **Find duplicates** (`pages/Duplicates.tsx`, `#/duplicates`):
+  each group with the suggested copy ticked, another can be picked or "Keep all copies"; **Remove extra copies** (confirm)
+  moves playlist places (a copy becomes the kept song in its place, or goes if the kept one is already there), likes (earliest
+  like time) and play counts (summed, latest play, the kept song's rating else the best) to the kept copy, then removes the
+  others like Remove from library (Library › Removed restores them, without the moved likes/counts). Backend `duplicates`,
+  `mergeDuplicates`; `PlaylistStore.replaceTracks` / server `PlaylistRepository.replaceTracks`. **Batch Edit info**
+  (`components/BatchEdit.tsx`): artist and/or album of several songs at once, written into the files (own files of a
+  supported type only, `canEditInFile`; each keeps its title; a field left as it was keeps each song's own value), from an
+  album page's **Edit info** (follows the album to its new name) and Library › Songs › **Select** › Edit info. Backend
+  `editTagsMany` (HTTP: one PUT per song; phone: `MediaLibraryPlugin.requestWriteAccess`, one Android 11+ consent prompt for
+  all files, then the usual per-file write; originals kept for Reset to original).
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
@@ -474,7 +489,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 7. [done] Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
    - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
    - 7b [done] Folders tab + switched-off folders (see "Folders").
-8. Duplicate finder + batch tag editing.
+8. [done] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
 10. Android Auto.
 11. Casting (Chromecast) for own and Subsonic songs.
@@ -505,7 +520,7 @@ See `.env.example`. Summary:
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
 `GET /api/albums?q&artist&genre&yearFrom&yearTo&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
 `GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/folders?path` · `GET /api/folders/tracks?path` (→ `{tracks}`) ·
-`GET /api/folders/all` (→ `{folders, excluded}`) · `PUT /api/folders/excluded` (`{path, excluded}`) · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
+`GET /api/duplicates` (→ `{groups}`) · `POST /api/duplicates/merge` (`{merges: [{keep, remove}]}` → `{removed, playlists}`) · `GET /api/folders/all` (→ `{folders, excluded}`) · `PUT /api/folders/excluded` (`{path, excluded}`) · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
@@ -540,6 +555,8 @@ See `.env.example`. Summary:
   (feat., ";", known names), per-artist counts, genres, decades/years, year and genre filters on both backends.
 - `core/test/folders.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (folders): browsing levels,
   folder spelling, switched-off folders hidden from every read and kept across restarts, the top folder refused.
+- `core/test/duplicates.test.ts`, `server/test/duplicates.test.ts`, `web/test/device-backend.test.ts` (duplicates): matching,
+  keep order, merging playlists/likes/counts on both backends, batch editing with one access request.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.

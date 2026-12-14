@@ -16,7 +16,7 @@ if (typeof window !== 'undefined') {
     const top = stack.pop();
     if (!top) return;
     top.close();
-    if (top.after) { const a = top.after; setTimeout(a, 0); }
+    if (typeof top.after === 'function') { const a = top.after; setTimeout(() => a(), 0); }
   });
 }
 
@@ -41,8 +41,10 @@ export function useBackLayer(open: boolean, onClose: () => void) {
   }, [open]);
 
   return (then?: () => void) => {
+    // Only a function: used straight as a click handler, this gets the click event, which must never run.
+    const next = typeof then === 'function' ? then : null;
     const l = layer.current;
-    if (l && stack[stack.length - 1] === l) { l.after = then ?? null; history.back(); }
-    else { closeRef.current(); then?.(); }
+    if (l && stack[stack.length - 1] === l) { l.after = next; history.back(); }
+    else { closeRef.current(); next?.(); }
   };
 }

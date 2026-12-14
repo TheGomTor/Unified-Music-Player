@@ -1,5 +1,5 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
-import type { TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry } from '@ump/core';
+import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder };
@@ -162,6 +162,10 @@ export interface Backend {
   deletePlaylist(id: number): Promise<void>;
   /** Remove songs from the library and from every playlist. Syncs won't bring them back until restored. */
   removeTracks(trackIds: string[]): Promise<{ removed: number; playlistEntries: number }>;
+  /** The same song more than once in the library, best copy to keep first. */
+  duplicates(): Promise<DuplicateGroup[]>;
+  /** Keep one copy of each group and remove the rest; playlists, likes and play counts move to the kept copy. */
+  mergeDuplicates(merges: DuplicateMerge[]): Promise<{ removed: number; playlists: number }>;
   removedTracks(): Promise<{ tracks: RemovedTrack[] }>;
   /** Put removed songs back in the library ('all' restores everything). Playlists are not refilled. */
   restoreTracks(trackIds: string[] | 'all'): Promise<{ restored: number }>;
@@ -172,6 +176,11 @@ export interface Backend {
   tagInfo(trackId: string): Promise<{ editable: boolean; original: SongTags | null }>;
   /** Write title/artist/album into the song's own file. Returns the updated song. */
   editTags(trackId: string, tags: SongTags): Promise<Track>;
+  /**
+   * Set the artist and/or album of several songs at once (written into the files; songs that can't be
+   * edited, e.g. streaming ones, are listed in `failed`). On the phone Android asks once for all of them.
+   */
+  editTagsMany(tracks: Track[], change: BatchTagChange): Promise<BatchTagResult>;
   /** Write the original tags back into the file. Returns the updated song. */
   resetTags(trackId: string): Promise<Track>;
   /** Everything a backup file holds that this backend keeps (no keys, tokens or passwords). */
@@ -250,3 +259,7 @@ export interface Backend {
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */
 export interface EntrySnapshot { trackId: string; title: string | null; artist: string | null }
+
+/** A batch edit: only the fields given change; each song keeps its own title. */
+export interface BatchTagChange { artist?: string; album?: string }
+export interface BatchTagResult { updated: Track[]; failed: { track: Track; error: string }[] }

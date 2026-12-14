@@ -14,6 +14,7 @@ interface MediaLibraryPlugin {
   listTracks(): Promise<{ tracks: NativeAudioTrack[] }>;
   writeTags(o: { id: string; title: string; artist: string; album: string }): Promise<{ original: SongTags; track?: NativeAudioTrack }>;
   readLyrics(o: { id: string }): Promise<{ lyrics: string | null }>;
+  requestWriteAccess(o: { ids: string[] }): Promise<{ granted: boolean }>;
 }
 
 const MediaLibraryNative = registerPlugin<MediaLibraryPlugin>('MediaLibrary');
@@ -31,6 +32,9 @@ export const nativeMediaLibrary: MediaLibrary = {
   },
   async writeTags(id, tags) {
     return MediaLibraryNative.writeTags({ id, ...tags });
+  },
+  async requestWriteAccess(ids) {
+    return (await MediaLibraryNative.requestWriteAccess({ ids })).granted;
   },
   async readLyrics(id) {
     return (await MediaLibraryNative.readLyrics({ id })).lyrics;
