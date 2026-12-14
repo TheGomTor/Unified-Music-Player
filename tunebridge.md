@@ -382,7 +382,7 @@ Follow `docs/release/play-store.md` (personal developer account, worldwide; free
 
 ## Planned: phase 6: features from other music apps (one chunk at a time; each its own branch and APK, tested before the next)
 Order agreed with the user; tick a chunk off once it's tested and merged.
-1. [built, testing] Play counts, skips + 1–5 star ratings (see "Play counts, skips and ratings").
+1. [done] Play counts, skips + 1–5 star ratings (see "Play counts, skips and ratings").
 2. Lyrics: synced `.lrc` / embedded tags, missing ones from LRCLIB (not Musixmatch/Genius), shown in Now Playing.
 3. Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
 4. Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
