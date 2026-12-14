@@ -41,7 +41,7 @@ automatically).
 2. Tap **Spotify**. Settings opens at the Spotify card.
 3. Paste the Client ID into **Client ID** and tap **Save client ID**.
 4. Tap **Sign in to Spotify**. Spotify's own login page opens: log in and tap **Agree**.
-5. You're taken back to Tunebridge. If asked, tap **Connect the Spotify app** and allow it.
+5. You're taken back to Tunebridge. (If the Spotify app asks to allow Tunebridge the first time a Spotify song plays, tap **Agree**.)
 
 > **Done!** The Streaming button shows a 🟢 green light for Spotify. To bring in your music, tap **Choose what to import**
 > in the Spotify card, tick the playlists you want (and **Liked Songs** if you like) and tap **Import**. Nothing is

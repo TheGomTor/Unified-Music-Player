@@ -379,8 +379,8 @@ packages/
   user-read-playback-state), now asked for at every sign-in but optional (older sign-ins sign in again;
   `SpotifyService.playbackToken()`). Settings › Spotify › **Play inside Tunebridge (test)** (`spotify/InAppSection.tsx`,
   `testSpotifyInApp`) checks Widevine, sign-in, permissions, the SDK's ready event and a few seconds of a song, logs the result,
-  and only then offers the switch (`ump.spotifyInAppTested.v1`). With it on, "Install Spotify"/"Connect the Spotify app" are
-  hidden. Spotify documents the SDK for browsers, not app WebViews, and its developer terms may not allow it in a mobile app:
+  and only then offers the switch (`ump.spotifyInAppTested.v1`). With it on, "Install Spotify" is hidden. There's no
+  "Connect the Spotify app" button: when Spotify songs play in the Spotify app, the connection is made by itself on the first one. Spotify documents the SDK for browsers, not app WebViews, and its developer terms may not allow it in a mobile app:
   check before phase 5. YouTube already needs no YouTube app (official IFrame player in the WebView; "Open in YouTube Music" is
   optional), so `android-youtube-player` (a native wrapper of the same IFrame API) isn't used.
   **One queue:** Spotify songs mix with every other source (the user chose this knowing Spotify's developer rules
