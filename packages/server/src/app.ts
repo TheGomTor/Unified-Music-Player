@@ -10,6 +10,7 @@ import { LibraryService } from './library/service';
 import { PlaylistRepository } from './playlists';
 import { LikesRepository } from './likes';
 import { StatsRepository } from './stats';
+import { SmartRepository } from './smart';
 import { LyricsService } from './lyrics';
 import { ProviderRegistry } from './providers/registry';
 import { LocalFileProvider } from './providers/local';
@@ -93,6 +94,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const { library, playlists, providers, service, art } = ctx;
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
   const stats = new StatsRepository(ctx.db);
+  const smart = new SmartRepository(ctx.db, library);
   const lyricsService = ctx.lyrics ?? new LyricsService(ctx.db, { online: config.fetchLyrics });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
@@ -145,6 +147,15 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     if (typeof b.trackId !== 'string' || !b.trackId) return reply.code(400).send({ error: 'trackId is required' });
     return stats.setRating(b.trackId, b.rating);
   });
+  // Smart playlists: rules only; the songs are worked out from the library and play counts on every read.
+  const smartInput = <T>(f: () => T) => {
+    try { return f(); } catch (e) { throw Object.assign(e as Error, { statusCode: (e as { statusCode?: number }).statusCode ?? 400 }); }
+  };
+  app.get('/api/smart', async () => smart.list());
+  app.get('/api/smart/:id', async (req, reply) => smart.get((req.params as { id: string }).id) ?? reply.code(404).send({ error: 'smart playlist not found' }));
+  app.post('/api/smart', async (req) => smartInput(() => smart.create(req.body)));
+  app.put('/api/smart/:id', async (req, reply) => smartInput(() => smart.update((req.params as { id: string }).id, req.body)) ?? reply.code(404).send({ error: 'smart playlist not found' }));
+  app.delete('/api/smart/:id', async (req, reply) => smart.delete((req.params as { id: string }).id) ? { ok: true } : reply.code(404).send({ error: 'smart playlist not found' }));
   // Liked songs and albums (every source).
   app.get('/api/likes', async () => likes.list());
   app.get('/api/likes/songs', async () => likes.songs());

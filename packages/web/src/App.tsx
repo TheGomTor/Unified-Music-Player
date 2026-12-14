@@ -16,6 +16,7 @@ import { Library } from './pages/Library';
 import { AlbumPage } from './pages/Album';
 import { ArtistPage } from './pages/Artist';
 import { PlaylistPage } from './pages/Playlist';
+import { SmartPlaylistPage } from './pages/SmartPlaylist';
 import { QueuePage } from './pages/Queue';
 import { SettingsView } from './components/SettingsView';
 import { YouTubeView } from './youtube/YouTubeView';
@@ -29,7 +30,7 @@ type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: 
 const BASE_TABS: Tab[] = [
   { key: 'home', label: 'Home', icon: 'home', to: href.home(), match: (r) => r.kind === 'home' || r.kind === 'settings' },
   { key: 'search', label: 'Search', icon: 'search', to: href.search(), match: (r) => r.kind === 'search' },
-  { key: 'library', label: 'Library', icon: 'library', to: href.library(), match: (r) => ['library', 'album', 'artist', 'playlist'].includes(r.kind) },
+  { key: 'library', label: 'Library', icon: 'library', to: href.library(), match: (r) => ['library', 'album', 'artist', 'playlist', 'smart'].includes(r.kind) },
 ];
 const isStreamingRoute = (r: Route) => r.kind === 'youtube' || r.kind === 'spotify' || r.kind === 'tidal';
 
@@ -62,6 +63,7 @@ function Page({ route }: { route: Route }) {
     case 'album': return <AlbumPage key={`${route.artist}/${route.album}`} artist={route.artist} album={route.album} />;
     case 'artist': return <ArtistPage key={route.name} name={route.name} />;
     case 'playlist': return <PlaylistPage key={route.id} id={route.id} />;
+    case 'smart': return <SmartPlaylistPage key={route.id} id={route.id} />;
     case 'liked': return <LikedSongsPage />;
     case 'queue': return <QueuePage />;
     case 'settings': return <SettingsView />;
@@ -73,7 +75,7 @@ function Page({ route }: { route: Route }) {
 }
 
 function Sidebar({ route }: { route: Route }) {
-  const { playlists } = useAppData();
+  const { playlists, smartPlaylists } = useAppData();
   return (
     <nav className="sidebar" aria-label="Main">
       <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /> Tunebridge</div>
@@ -83,7 +85,12 @@ function Sidebar({ route }: { route: Route }) {
       <a href={href.settings()} className={`side-link${route.kind === 'settings' ? ' on' : ''}`}><Icon name="settings" /> Settings</a>
       <div className="side-head">Playlists</div>
       <div className="side-list">
-        {playlists.length === 0 && <div className="muted small pad">No playlists yet</div>}
+        {playlists.length === 0 && smartPlaylists.length === 0 && <div className="muted small pad">No playlists yet</div>}
+        {smartPlaylists.map((p) => (
+          <a key={p.id} href={href.smart(p.id)} className={`side-pl${route.kind === 'smart' && route.id === p.id ? ' on' : ''}`}>
+            <PlaylistTile name={p.name} size={32} art={p.art} smart /><span className="ellipsis">{p.name}</span>
+          </a>
+        ))}
         {playlists.map((p) => (
           <a key={p.id} href={href.playlist(p.id)} className={`side-pl${route.kind === 'playlist' && route.id === p.id ? ' on' : ''}`}>
             <PlaylistTile name={p.name} size={32} art={p.art} /><span className="ellipsis">{p.name}</span>

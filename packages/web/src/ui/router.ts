@@ -10,6 +10,7 @@ export type Route =
   | { kind: 'album'; artist: string; album: string }
   | { kind: 'artist'; name: string }
   | { kind: 'playlist'; id: number }
+  | { kind: 'smart'; id: string }
   | { kind: 'liked' }
   | { kind: 'queue' }
   | { kind: 'settings' }
@@ -29,6 +30,7 @@ export function parseHash(hash: string): Route {
     case 'album': if (parts.length >= 3) return { kind: 'album', artist: dec(parts[1]), album: dec(parts.slice(2).join('/')) }; break;
     case 'artist': if (parts[1]) return { kind: 'artist', name: dec(parts.slice(1).join('/')) }; break;
     case 'playlist': if (/^\d+$/.test(parts[1] ?? '')) return { kind: 'playlist', id: Number(parts[1]) }; break;
+    case 'smart': if (parts[1]) return { kind: 'smart', id: dec(parts[1]) }; break;
     case 'liked': return { kind: 'liked' };
     case 'queue': return { kind: 'queue' };
     case 'settings': return { kind: 'settings' };
@@ -47,6 +49,7 @@ export const href = {
   album: (artist: string, album: string) => `#/album/${encodeURIComponent(artist)}/${encodeURIComponent(album)}`,
   artist: (name: string) => `#/artist/${encodeURIComponent(name)}`,
   playlist: (id: number) => `#/playlist/${id}`,
+  smart: (id: string) => `#/smart/${encodeURIComponent(id)}`,
   liked: () => '#/liked',
   queue: () => '#/queue',
   settings: () => '#/settings',

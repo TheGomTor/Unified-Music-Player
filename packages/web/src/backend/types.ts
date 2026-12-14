@@ -1,5 +1,5 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary } from '@ump/core';
-import type { TrackStats, TrackSort, ListenOutcome, LyricsAnswer } from '@ump/core';
+import type { TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
@@ -158,6 +158,12 @@ export interface Backend {
   editTags(trackId: string, tags: SongTags): Promise<Track>;
   /** Write the original tags back into the file. Returns the updated song. */
   resetTags(trackId: string): Promise<Track>;
+  /** Smart playlists (rules only; songs worked out on every read). The ready-made ones are added the first time. */
+  smartPlaylists(): Promise<{ playlists: SmartSummary[] }>;
+  smartPlaylist(id: string): Promise<SmartDetail>;
+  createSmartPlaylist(input: SmartPlaylistInput): Promise<SmartPlaylist>;
+  updateSmartPlaylist(id: string, input: SmartPlaylistInput): Promise<SmartPlaylist>;
+  deleteSmartPlaylist(id: string): Promise<void>;
   /** Play counts, skips and ratings of the given songs (songs without any are left out). */
   trackStats(trackIds: string[]): Promise<Record<string, TrackStats>>;
   /** Count one listen (core listenOutcome: Last.fm's rule). */

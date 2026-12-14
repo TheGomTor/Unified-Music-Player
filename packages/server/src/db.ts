@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -157,6 +157,13 @@ const MIGRATIONS: Record<number, string> = {
     CREATE TABLE lyrics_cache (
       track_id TEXT PRIMARY KEY,
       data     TEXT NOT NULL
+    );
+  `,
+  // Smart playlists: core SmartStore as JSON in one row (only the rules; songs are worked out on every read).
+  9: `
+    CREATE TABLE smart_store (
+      id   INTEGER PRIMARY KEY CHECK (id = 1),
+      data TEXT NOT NULL
     );
   `,
 };

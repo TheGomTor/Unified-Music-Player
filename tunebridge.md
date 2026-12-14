@@ -131,6 +131,16 @@ packages/
   (`components/Stars.tsx`, tapping the current rating clears it) with "Played N times" in Now Playing and the song menu
   (`components/useStats.ts`). Library › Songs sorts by Artist & album / Most played / Highest rated / Recently played
   (`TracksQuery.sort`, `ump.songSort.v1`; ties keep the default order on both backends, parity-tested).
+- **Smart playlists** (`core/smart.ts`: `SmartRule`/`SmartPlaylist`, `cleanSmartInput`, `evaluateSmart`, `describeSmart`,
+  `SmartStore`, `smartSummary`): rules on plays, skips, rating, added / last played (in or not in the last N days, never played),
+  genre (any part of the tag), artist, album (is/contains/isn't, case- and accent-insensitive) and year range, matched all or any;
+  a limit and an order (most played, top rated, recently played, recently added, shuffled once a day, artist & album; ties keep the
+  default order). Only the rules are stored; the songs are worked out from the library and play counts on every read, so both
+  backends agree. Four ready-made lists are added once (Most played, Not heard lately, Recently added, Top rated) and stay deleted
+  if deleted. Server: table `smart_store` (schema v9, the store as JSON), `server/src/smart.ts`; phone: kv `smart.v1`. UI: with the
+  playlists (Library › Playlists, Home "Your playlists" (non-empty ones), sidebar) with a ✨ mark (`PlaylistTile smart`,
+  `SmartCard`), `#/smart/<id>` (`pages/SmartPlaylist.tsx`: rules in words, Play/Shuffle, Edit, Delete), editor sheet
+  `components/SmartEditor.tsx`. AppData reloads their counts 1.5 s after a play count or rating changes (`onStatsChange`).
 - **Lyrics** (`core/lyrics.ts`: `parseLyrics` for LRC/plain, `activeLyricLine`, `lyricsQuery` strips YouTube title noise,
   `fetchLrclib`, cache rules): the song's own lyrics first (a `.lrc` file next to it, then the file's tags: server
   `LocalFileProvider.readLyrics` via music-metadata incl. SYLT; phone `MediaLibraryPlugin.readLyrics` → `TagEditor.readLyrics` on a
@@ -394,7 +404,7 @@ Follow `docs/release/play-store.md` (personal developer account, worldwide; free
 Order agreed with the user; tick a chunk off once it's tested and merged.
 1. [done] Play counts, skips + 1–5 star ratings (see "Play counts, skips and ratings").
 2. [done] Lyrics: synced `.lrc` / embedded tags, missing ones from LRCLIB (not Musixmatch/Genius), shown in Now Playing.
-3. Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
+3. [built, testing] Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
 4. Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
 5. Home-screen widget (cover, play/pause, next).
 6. Queue tools (save queue as playlist, saved queues, play album next) + endless radio from your own library.
@@ -436,7 +446,7 @@ See `.env.example`. Summary:
 `POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
-`GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
+`GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
 `GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·
 `PUT /api/likes/albums/restore` (`{albums}`) · `PUT /api/playlists/:id/entries/restore` (`{entries: [{trackId, title, artist}]}`). Track ids contain `:`, so URL-encode them.
 
@@ -451,6 +461,8 @@ See `.env.example`. Summary:
   sources, error skipping and persistence.
 - `core/test/stats.test.ts` + `server/test/catalog-parity.test.ts` (stats sorts) + `web/test/player.test.ts` (play counting):
   Last.fm rule, skips, seeking, restarts; same order on both backends.
+- `core/test/smart.test.ts`, `server/test/api.test.ts` + `web/test/device-backend.test.ts` (smart): every rule, any/all, limits,
+  the daily shuffle, ready-made lists, edits and deletes on both backends.
 - `core/test/lyrics.test.ts`, `server/test/lyrics.test.ts`, `web/test/device-backend.test.ts` (lyrics): LRC parsing, LRCLIB
   matching, title cleanup, file lyrics first, caching and the off switch.
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,

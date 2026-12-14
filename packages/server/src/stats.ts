@@ -12,6 +12,13 @@ export class StatsRepository {
     return r ? toStats(r) : { plays: 0, skips: 0, lastPlayed: null, rating: 0 };
   }
 
+  /** Every song that has stats. */
+  all(): Map<string, TrackStats> {
+    const out = new Map<string, TrackStats>();
+    for (const r of this.db.prepare('SELECT * FROM track_stats').all()) out.set((r as any).track_id, toStats(r));
+    return out;
+  }
+
   /** Songs without stats are left out. */
   many(ids: string[]): Record<string, TrackStats> {
     const out: Record<string, TrackStats> = {};
