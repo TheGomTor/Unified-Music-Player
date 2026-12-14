@@ -1,4 +1,5 @@
 import type { Track, SourceKind } from './track';
+import { compareStats, type TrackSort, type TrackStats } from './stats';
 
 /**
  * In-memory catalog with the same query semantics as the server's SQLite/FTS5 index:
@@ -18,6 +19,8 @@ export interface TrackQuery {
   album?: string;
   /** Album artist when tagged, otherwise track artist (matches AlbumSummary.artist). */
   albumArtist?: string;
+  /** Stats sorts (most played, highest rated, recently played); they replace the search ranking too. */
+  sort?: TrackSort;
   limit?: number;
   offset?: number;
 }
@@ -172,7 +175,8 @@ export class CatalogStore {
     return s;
   }
 
-  query(qy: TrackQuery = {}): TrackPage {
+  /** `statsOf` gives each song's play stats, for the stats sorts. */
+  query(qy: TrackQuery = {}, statsOf?: (id: string) => TrackStats): TrackPage {
     const limit = Math.min(Math.max(qy.limit ?? 100, 1), 1000);
     const offset = Math.max(qy.offset ?? 0, 0);
     const terms = qy.q ? searchTerms(qy.q) : [];
@@ -205,6 +209,14 @@ export class CatalogStore {
       }
       scored.sort((a, b) => b.score - a.score || cmp(a.ix.entry.title, b.ix.entry.title));
       result = scored.map((s) => s.ix);
+    }
+    if (qy.sort && qy.sort !== 'default' && statsOf) {
+      const sort = qy.sort;
+      // Stable: songs that tie keep the default order (artist, album, disc, track), as on the server.
+      result = (terms.length ? [...result].sort((a, b) => compareTracks(a.entry, b.entry)) : [...result])
+        .map((ix) => ({ ix, st: statsOf(ix.entry.id) }))
+        .sort((a, b) => compareStats(sort, a.st, b.st))
+        .map((x) => x.ix);
     }
     return { tracks: result.slice(offset, offset + limit).map((ix) => this.pub(ix.entry)), total: result.length, limit, offset };
   }

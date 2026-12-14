@@ -555,3 +555,10 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .log-level { font-weight: 600; }
 .log-msg { font-size: 14px; overflow-wrap: anywhere; margin-top: 2px; }
 .log-detail { font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; color: var(--muted); max-height: 240px; overflow-y: auto; }
+
+/* ---------- ratings and play counts ---------- */
+.song-stats { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stars { display: flex; gap: 2px; }
+.icon-btn.star { color: var(--muted); padding: 4px; }
+.icon-btn.star.on { color: #f5b942; }
+.sheet-stats { padding: 0 16px 8px; }

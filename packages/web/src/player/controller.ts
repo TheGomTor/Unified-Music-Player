@@ -1,5 +1,5 @@
 import {
-  isSpotifyTrack, isYouTubeTrack,
+  isSpotifyTrack, isYouTubeTrack, listenOutcome, playThreshold, type ListenOutcome,
   createQueue, queueReducer, currentItem, peekNext, hasNext, hasPrevious,
   type QueueAction, type QueueState, type RepeatMode, type Track,
 } from '@ump/core';
@@ -58,12 +58,21 @@ export class PlayerController {
   /** Songs that can only play while visible (YouTube); skipped in the background. */
   private sleep: SleepState | null = null;
   private sleepTimer: ReturnType<typeof setInterval> | null = null;
+  /**
+   * Play counting (Last.fm's rule, core listenOutcome): seconds actually heard of the current song.
+   * A play is reported as soon as the threshold is reached; a skip when the user moves on before it.
+   */
+  private listen: { track: Track; heard: number; lastPos: number | null; counted: boolean } | null = null;
+  /** The user asked for another song (next, previous, tapped one): leaving the current one early is a skip. */
+  private movedOn = false;
+  /** Called with each counted play or skip (the app saves it through the backend). */
+  onListen: ((trackId: string, outcome: ListenOutcome) => void) | null = null;
   private visibleOnly = (t: Track | null | undefined) => Boolean(t && isYouTubeTrack(t) && this.engine.isExternal(t));
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
     this.snapshot = this.build();
-    engine.on('state', (st) => { if (st.status === 'playing') this.quietErrors = false; this.publish(); });
+    engine.on('state', (st) => { if (st.status === 'playing') this.quietErrors = false; this.trackListen(st); this.publish(); });
     engine.on('ended', () => this.onEnded());
     engine.on('error', (id, msg) => this.onError(id, msg));
     this.restore();
@@ -94,6 +103,8 @@ export class PlayerController {
     this.queue = queueReducer(this.queue, action);
     if (this.hidden) this.skipExternal(action.type === 'previous' ? 'previous' : 'next');
     const after = currentItem(this.queue);
+    if (before?.uid !== after?.uid || opts.forceReload) this.endListen(this.movedOn);
+    this.movedOn = false;
 
     if (!after) {
       this.engine.stop();
@@ -153,6 +164,39 @@ export class PlayerController {
       q = queueReducer(q, { type: 'next', auto: true });
     }
     return null;
+  }
+
+  // ---------- play counting ----------
+
+  private trackListen(st: EngineState) {
+    if (!st.trackId) return;
+    if (this.listen?.track.id !== st.trackId) {
+      const cur = currentItem(this.queue)?.track;
+      if (!cur || cur.id !== st.trackId) return;
+      this.listen = { track: cur, heard: 0, lastPos: null, counted: false };
+    }
+    const l = this.listen;
+    const pos = st.currentTime;
+    // Only steady progress counts: seeking (a jump) or going back adds nothing. Externals report less often.
+    if (st.status === 'playing' && l.lastPos != null) {
+      const d = pos - l.lastPos;
+      if (d > 0 && d <= 10) l.heard += d;
+    }
+    l.lastPos = pos;
+    const threshold = playThreshold(st.duration ?? l.track.durationSec);
+    if (!l.counted && threshold != null && l.heard >= threshold) {
+      l.counted = true;
+      this.onListen?.(l.track.id, 'play');
+    }
+  }
+
+  /** The current song is left: a skip if the user moved on before it counted as played. */
+  private endListen(movedOn: boolean) {
+    const l = this.listen;
+    this.listen = null;
+    if (!l || l.counted) return;
+    const outcome = listenOutcome(l.heard, this.engine.state.duration ?? l.track.durationSec, movedOn);
+    if (outcome) this.onListen?.(l.track.id, outcome);
   }
 
   private onEnded() {
@@ -221,6 +265,7 @@ export class PlayerController {
   private userStarted() { this.quietErrors = false; this.consecutiveErrors = 0; }
   playTracks(tracks: Track[], startIndex = 0) {
     this.userStarted();
+    this.movedOn = true;
     this.apply({ type: 'set', tracks, startIndex }, { forceReload: true });
   }
   enqueue(tracks: Track[]) { if (tracks.length) this.apply({ type: 'enqueue', tracks }, { autoplay: this.queue.order.length === 0 }); }
@@ -256,17 +301,20 @@ export class PlayerController {
     this.publish();
   }
   move(from: number, to: number) { this.apply({ type: 'move', from, to }); }
-  jump(uid: string) { this.userStarted(); this.apply({ type: 'jump', uid }, { forceReload: true }); }
+  jump(uid: string) { this.userStarted(); this.movedOn = true; this.apply({ type: 'jump', uid }, { forceReload: true }); }
   clear() { this.apply({ type: 'clear' }); }
 
-  next() { this.userStarted(); this.apply({ type: 'next' }); }
+  next() { this.userStarted(); this.movedOn = true; this.apply({ type: 'next' }); }
   previous() {
     this.quietErrors = false;
     if (this.engine.state.currentTime > RESTART_THRESHOLD_SEC || !hasPrevious(this.queue)) {
+      // Starting the song over: a new listen (the earlier one counts only if it was a play).
+      this.endListen(false);
       this.engine.seek(0);
       if (this.engine.state.status === 'paused') this.engine.play();
       return;
     }
+    this.movedOn = true;
     this.apply({ type: 'previous' });
   }
 

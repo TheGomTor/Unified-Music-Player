@@ -1,7 +1,8 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { TrackStats, TrackSort, ListenOutcome } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
+export type { TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -113,7 +114,7 @@ export interface TidalSource {
 export interface RefreshResult { providerId: string; added: number; updated: number; removed: number; total: number; errors: string[]; durationMs: number }
 export interface RefreshStatus { running: boolean; providerId: string | null; progress: { phase: string; processed: number; total: number } | null; lastResults: Record<string, RefreshResult> }
 
-export interface TracksQuery { q?: string; source?: SourceFilter; provider?: string; artist?: string; album?: string; albumArtist?: string; limit?: number; offset?: number }
+export interface TracksQuery { q?: string; source?: SourceFilter; provider?: string; artist?: string; album?: string; albumArtist?: string; sort?: TrackSort; limit?: number; offset?: number }
 
 /** Subsonic connection as shown in Settings (the password itself is never read back). */
 export interface SubsonicSettings { url: string; user: string; hasPassword: boolean; transcodeFormat: string }
@@ -157,6 +158,12 @@ export interface Backend {
   editTags(trackId: string, tags: SongTags): Promise<Track>;
   /** Write the original tags back into the file. Returns the updated song. */
   resetTags(trackId: string): Promise<Track>;
+  /** Play counts, skips and ratings of the given songs (songs without any are left out). */
+  trackStats(trackIds: string[]): Promise<Record<string, TrackStats>>;
+  /** Count one listen (core listenOutcome: Last.fm's rule). */
+  recordListen(trackId: string, outcome: ListenOutcome): Promise<void>;
+  /** 1–5 stars, 0 clears the rating. */
+  setRating(trackId: string, rating: number): Promise<TrackStats>;
   /** Liked songs and albums from every source. */
   likes(): Promise<LikesState>;
   /** Like/unlike songs. Songs must be in the library (see saveTracks for YouTube songs). */

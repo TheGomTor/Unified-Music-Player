@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists } from '@ump/core';
+import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, cleanTrackSort } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
 import { LibraryService } from './library/service';
 import { PlaylistRepository } from './playlists';
 import { LikesRepository } from './likes';
+import { StatsRepository } from './stats';
 import { ProviderRegistry } from './providers/registry';
 import { LocalFileProvider } from './providers/local';
 import { MockStreamingProvider } from './providers/mock';
@@ -71,6 +72,7 @@ function purgeDemo(db: DB, library: LibraryRepository, playlists: PlaylistReposi
   const ids = rows.map((r) => r.id);
   playlists.removeTracks(ids);
   likes.forget(ids);
+  new StatsRepository(db).forget(ids);
   db.prepare(`DELETE FROM removed_tracks WHERE id LIKE 'mock:%'`).run();
   library.prune('mock', library.nextGeneration('mock'));
 }
@@ -87,6 +89,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 16 * 1024 * 1024 });
   const { library, playlists, providers, service, art } = ctx;
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
+  const stats = new StatsRepository(ctx.db);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const code = err instanceof ProviderError ? err.statusCode : err.statusCode ?? 500;
@@ -125,6 +128,19 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     likes.forget(removed);
     return { removed: removed.length, playlistEntries };
   });
+  // Play counts, skips and ratings (every source; kept when a song is removed, so a restore keeps them).
+  app.post('/api/stats', async (req) => stats.many(idsBody(req.body)));
+  app.post('/api/stats/listen', async (req, reply) => {
+    const b = (req.body ?? {}) as { trackId?: unknown; outcome?: unknown };
+    if (typeof b.trackId !== 'string' || !b.trackId) return reply.code(400).send({ error: 'trackId is required' });
+    if (b.outcome !== 'play' && b.outcome !== 'skip') return reply.code(400).send({ error: 'outcome must be play or skip' });
+    return stats.record(b.trackId, b.outcome);
+  });
+  app.put('/api/stats/rating', async (req, reply) => {
+    const b = (req.body ?? {}) as { trackId?: unknown; rating?: unknown };
+    if (typeof b.trackId !== 'string' || !b.trackId) return reply.code(400).send({ error: 'trackId is required' });
+    return stats.setRating(b.trackId, b.rating);
+  });
   // Liked songs and albums (every source).
   app.get('/api/likes', async () => likes.list());
   app.get('/api/likes/songs', async () => likes.songs());
@@ -159,12 +175,12 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const sourceOf = (s?: string) => (['all', 'local', 'streaming'].includes(s ?? '') ? s : 'all') as SourceFilter;
   const num = (s?: string) => (s ? Number(s) : undefined);
 
-  app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; albumArtist?: string; limit?: string; offset?: string } }>(
+  app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; albumArtist?: string; sort?: string; limit?: string; offset?: string } }>(
     '/api/tracks', async (req) => {
       const q = req.query;
       return library.query({
         q: q.q, source: sourceOf(q.source), providerId: q.provider || undefined, artist: q.artist || undefined, album: q.album || undefined,
-        albumArtist: q.albumArtist || undefined, limit: num(q.limit), offset: num(q.offset),
+        albumArtist: q.albumArtist || undefined, sort: cleanTrackSort(q.sort), limit: num(q.limit), offset: num(q.offset),
       });
     });
 

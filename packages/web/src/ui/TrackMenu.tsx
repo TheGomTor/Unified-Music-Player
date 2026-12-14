@@ -10,6 +10,7 @@ import { Sheet } from './Sheet';
 import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
 import { useBackLayer } from './layers';
 import { go, href } from './router';
+import { SongStats } from '../components/Stars';
 
 /** One extra entry for a song menu (e.g. "Remove from this playlist"). */
 export interface MenuAction { label: string; icon: IconName; danger?: boolean; run: () => void | Promise<void> }
@@ -90,6 +91,7 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
       </div>
     </div>
   );
+  const stats = one ? <SongStats track={one} size={20} /> : null;
 
   if (mode === 'edit' && one) {
     return (
@@ -120,6 +122,7 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
   return (
     <>
       {head}
+      {stats && <div className="sheet-stats">{stats}</div>}
       <div className="sheet-list">
         <Item icon={allLiked ? 'heartFill' : 'heart'} label={allLiked ? 'Remove from Liked songs' : n > 1 ? 'Like all' : 'Like'} disabled={!n} onClick={like} />
         <Item icon="playNext" label="Play next" disabled={!n} onClick={() => run(() => { player.playNext(tracks); toast(`${what} will play next`); })} />

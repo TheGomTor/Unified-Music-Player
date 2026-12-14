@@ -548,3 +548,22 @@ describe('DeviceBackend: the demo stream is gone', () => {
     expect((await again.tracks({})).tracks.every((t) => t.providerId !== 'mock')).toBe(true);
   });
 });
+
+describe('play counts and ratings on the phone', () => {
+  it('records plays, skips and ratings, sorts by them and keeps them across restarts', async () => {
+    const { deps } = makeDeps({ demo: false });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect(await b.trackStats(['local:1'])).toEqual({});
+    await b.recordListen('local:2', 'play');
+    await b.recordListen('local:2', 'skip');
+    expect((await b.setRating('local:1', 5)).rating).toBe(5);
+    expect((await b.tracks({ sort: 'plays' })).tracks[0].id).toBe('local:2');
+    expect((await b.tracks({ sort: 'rating' })).tracks[0].id).toBe('local:1');
+    const b2 = new DeviceBackend(deps);
+    expect(await b2.trackStats(['local:1', 'local:2'])).toEqual({
+      'local:1': { plays: 0, skips: 0, lastPlayed: null, rating: 5 },
+      'local:2': { plays: 1, skips: 1, lastPlayed: expect.any(String), rating: 0 },
+    });
+  });
+});

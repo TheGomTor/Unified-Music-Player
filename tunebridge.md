@@ -123,6 +123,14 @@ packages/
   (`useSelection`, `SelectBar`), `AlbumCard` `selected`/`onToggle`, toasts with an action (`toast(msg, {label, run})`).
   Restores are written oldest first so likes from the same moment keep their order. Server `setEntries` keeps the
   snapshot of an entry that's unavailable but kept (same as core `PlaylistStore`).
+- **Play counts, skips and ratings** (`core/stats.ts`: `StatsStore`, `listenOutcome`, `compareStats`; all sources, by global id,
+  kept when a song is removed): Last.fm's rule, a play after half the song or 4 minutes (songs over 30 s), a skip when the user
+  moves on (next, previous, tapping a song) before that; an error, a stop or seeking to the end counts as nothing, and only steady
+  progress counts as heard (jumps of over 10 s are seeks). The controller (`trackListen`/`endListen`, `onListen`) reports a play as
+  soon as the threshold is reached. Server table `track_stats` (schema v7, `stats.ts`), phone `stats.v1` in IndexedDB. 1–5 stars
+  (`components/Stars.tsx`, tapping the current rating clears it) with "Played N times" in Now Playing and the song menu
+  (`components/useStats.ts`). Library › Songs sorts by Artist & album / Most played / Highest rated / Recently played
+  (`TracksQuery.sort`, `ump.songSort.v1`; ties keep the default order on both backends, parity-tested).
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -372,6 +380,25 @@ Follow `docs/release/play-store.md` (personal developer account, worldwide; free
 - If paid (guide Part 8): decide paid vs free with an unlock (Google Play Billing) before the first release, since a free
   app can't become paid; check Spotify's ban on commercial use and YouTube's on charging for its content first.
 
+## Planned: phase 6: features from other music apps (one chunk at a time; each its own branch and APK, tested before the next)
+Order agreed with the user; tick a chunk off once it's tested and merged.
+1. [built, testing] Play counts, skips + 1–5 star ratings (see "Play counts, skips and ratings").
+2. Lyrics: synced `.lrc` / embedded tags, missing ones from LRCLIB (not Musixmatch/Genius), shown in Now Playing.
+3. Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
+4. Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
+5. Home-screen widget (cover, play/pause, next).
+6. Queue tools (save queue as playlist, saved queues, play album next) + endless radio from your own library.
+7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
+8. Duplicate finder + batch tag editing.
+9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
+10. Android Auto.
+11. Casting (Chromecast) for own and Subsonic songs.
+12. Internet radio (radio-browser.info) + podcasts (RSS).
+13. Jellyfin + Plex.
+14. Google Drive / OneDrive folders.
+Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
+verification, never offline downloads of Spotify/YouTube songs.
+
 ## Environment variables
 See `.env.example`. Summary:
 
@@ -398,6 +425,7 @@ See `.env.example`. Summary:
 `POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
+`POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
 `GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·
 `PUT /api/likes/albums/restore` (`{albums}`) · `PUT /api/playlists/:id/entries/restore` (`{entries: [{trackId, title, artist}]}`). Track ids contain `:`, so URL-encode them.
 
@@ -410,6 +438,8 @@ See `.env.example`. Summary:
   mixed playlists, error mapping and SPA serving.
 - `web/test/player.test.ts`: engine and controller with `FakeAudio`, covering gapless swap, auto-advance across
   sources, error skipping and persistence.
+- `core/test/stats.test.ts` + `server/test/catalog-parity.test.ts` (stats sorts) + `web/test/player.test.ts` (play counting):
+  Last.fm rule, skips, seeking, restarts; same order on both backends.
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.
 
