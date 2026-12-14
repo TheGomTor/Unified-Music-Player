@@ -404,7 +404,7 @@ Follow `docs/release/play-store.md` (personal developer account, worldwide; free
 Order agreed with the user; tick a chunk off once it's tested and merged.
 1. [done] Play counts, skips + 1–5 star ratings (see "Play counts, skips and ratings").
 2. [done] Lyrics: synced `.lrc` / embedded tags, missing ones from LRCLIB (not Musixmatch/Genius), shown in Now Playing.
-3. [built, testing] Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
+3. [done] Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
 4. Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
 5. Home-screen widget (cover, play/pause, next).
 6. Queue tools (save queue as playlist, saved queues, play album next) + endless radio from your own library.
