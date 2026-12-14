@@ -63,7 +63,7 @@ packages/
            App.tsx              shell: sidebar (desktop) / bottom tab bar (phone), mini player, full-screen player, shortcuts
            ui/                  icons, router (hash routes), theme (album-art accent → --accent CSS vars),
                                 gestures (long-press, swipe), layers (Android back closes the top overlay), Sheet, TrackMenu
-           pages/               Home, Search, Library (playlists/albums/artists/songs/removed), Album, Artist, Playlist, Queue
+           pages/               Home, Search, Library (playlists/albums/artists/songs/removed), Album, Artist, Playlist, SmartPlaylist, Queue
            components/          TrackList (swipe right = queue, left = play next, long-press = menu), Cards, Player
                                 (MiniPlayer, PlayerBar, NowPlaying), QueueList, Reorder, Settings, RemovedList
 ```
