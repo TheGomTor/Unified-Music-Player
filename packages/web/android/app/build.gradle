@@ -61,6 +61,9 @@ dependencies {
     implementation project(':capacitor-android')
     // Android Auto: MediaBrowserServiceCompat + MediaSessionCompat (CarMediaService).
     implementation 'androidx.media:media:1.7.0'
+    // Google Cast (Chromecast): Cast framework + AndroidX MediaRouter's device list.
+    implementation "com.google.android.gms:play-services-cast-framework:21.5.0"
+    implementation "androidx.mediarouter:mediarouter:1.7.0"
     // Reads/writes title, artist and album tags in phone music files (TagEditor.java).
     implementation "net.jthink:jaudiotagger:3.0.1"
     // Remote-controls the Spotify app to play Spotify songs (SpotifyPlugin.java). Needs Gson.

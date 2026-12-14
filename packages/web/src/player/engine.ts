@@ -277,8 +277,8 @@ export class PlaybackEngine {
   get preloadedTrackId(): string | null { return this.standbyTrackId; }
 
   /** Players for tracks our <audio> elements can't play (YouTube's visible player, the Spotify app). */
-  addExternalPlayer(p: ExternalPlayer) {
-    this.externals.push(p);
+  addExternalPlayer(p: ExternalPlayer, opts: { first?: boolean } = {}) {
+    if (opts.first) this.externals.unshift(p); else this.externals.push(p);
     // A song this player handles was loaded before it was added (e.g. the song restored at start-up): hand it over.
     if (this.activeTrack && !this.externalActive && p.handles(this.activeTrack)) {
       const st = this._state;

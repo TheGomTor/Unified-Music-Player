@@ -465,6 +465,45 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
   });
 
+  it('casting: hands the current song over at its spot, skips songs the device can\'t play, and comes back paused', async () => {
+    class FakeCast extends FakeExternal {
+      connected = false;
+      handles(t: Track) { return this.connected && (t.providerId === 'local' || t.providerId === 'subsonic'); }
+    }
+    const cast = new FakeCast();
+    engine.addExternalPlayer(cast, { first: true });
+    const castable = (t: Track) => t.providerId === 'local' || t.providerId === 'subsonic';
+    player.playTracks([tr('L1'), yt('Y1'), tr('L2')]);
+    await flush();
+    active()!.currentTime = 42;
+    active()!.dispatchEvent(new Event('timeupdate'));
+    cast.connected = true;
+    player.setCasting(castable);
+    expect(cast.log.at(-1)).toBe('load local:L1 true');
+    expect(active()).toBeNull(); // the phone stops playing
+    // The YouTube song is skipped while casting.
+    cast.events!.ended();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L2');
+    expect(cast.log.at(-1)).toBe('load local:L2 true');
+    expect(ext.log).toEqual([]);
+    expect(player.getSnapshot().notice).toMatch(/can't be cast/);
+    // The device disconnects: the song comes back to the phone, paused.
+    cast.connected = false;
+    player.setCasting(null);
+    expect(cast.log.at(-1)).toBe('stop');
+    expect(engine.state.trackId).toBe('local:L2');
+    expect(engine.state.status).toBe('paused');
+  });
+
+  it('casting starts on a YouTube song: it moves on to the next song the device can play', async () => {
+    player.playTracks([yt('Y1'), tr('L1')]);
+    player.setCasting((t) => t.providerId === 'local');
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    expect(player.getSnapshot().notice).toMatch(/can't be cast/);
+  });
+
   it('Tunebridge 2: YouTube songs keep playing hidden, with the screen off and in the car', async () => {
     player.setBackgroundVideo(true);
     player.playTracks([yt('Y1'), tr('L1'), yt('Y2')]);

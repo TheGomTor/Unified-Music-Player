@@ -85,6 +85,10 @@ export class PlayerController {
   private radioSource: RadioSource | null = null;
   private radioPending = false;
   private visibleOnly = (t: Track | null | undefined) => Boolean(t && isYouTubeTrack(t) && this.engine.isExternal(t));
+  /** While casting: which songs the device can play (others are skipped); null when not casting. */
+  private casting: ((t: Track) => boolean) | null = null;
+  /** Songs to move past right now: YouTube while hidden, and songs the cast device can't play. */
+  private blocked = (t: Track | null | undefined) => Boolean(t && ((this.hidden && this.visibleOnly(t)) || (this.casting && !this.casting(t))));
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
@@ -119,7 +123,9 @@ export class PlayerController {
   private apply(action: QueueAction, opts: { autoplay?: boolean; forceReload?: boolean } = {}) {
     const before = currentItem(this.queue);
     this.queue = queueReducer(this.queue, action);
-    if (this.hidden) this.skipExternal(action.type === 'previous' ? 'previous' : 'next');
+    if ((this.hidden || this.casting) && this.skipExternal(action.type === 'previous' ? 'previous' : 'next') && this.casting && !this.hidden) {
+      this.flash('Spotify and YouTube songs can\'t be cast, so they\'re skipped.');
+    }
     const after = currentItem(this.queue);
     if (before?.uid !== after?.uid || opts.forceReload) this.endListen(this.movedOn);
     this.movedOn = false;
@@ -194,14 +200,40 @@ export class PlayerController {
   }
 
   /** While hidden, move past songs only the (visible) external player can play. */
-  private skipExternal(dir: 'next' | 'previous') {
+  private skipExternal(dir: 'next' | 'previous'): boolean {
+    let skipped = false;
     for (let guard = this.queue.order.length; guard > 0; guard--) {
       const cur = currentItem(this.queue);
-      if (!cur || !this.visibleOnly(cur.track) || this.queue.ended) return;
+      if (!cur || !this.blocked(cur.track) || this.queue.ended) return skipped;
       const more = dir === 'next' ? hasNext(this.queue) : hasPrevious(this.queue);
-      if (!more) return;
+      if (!more) return skipped;
       this.queue = queueReducer(this.queue, { type: dir });
+      skipped = true;
     }
+    return skipped;
+  }
+
+  /**
+   * A cast device connected (pred = which songs it can play) or the session ended (null). The current song moves
+   * over at the same spot: to the device, playing if it was, or back to the phone, paused. A current song the device
+   * can't play is skipped.
+   */
+  setCasting(pred: ((t: Track) => boolean) | null) {
+    this.casting = pred;
+    const cur = currentItem(this.queue);
+    if (!cur) return;
+    const st = this.engine.state;
+    const playing = st.status === 'playing' || st.status === 'loading';
+    if (pred && !pred(cur.track)) {
+      this.engine.pause();
+      this.flash(`"${cur.track.title}" can't be cast, so it was skipped.`);
+      this.apply({ type: 'next' }, { autoplay: playing });
+      return;
+    }
+    this.wantPlay = pred ? playing : false;
+    this.engine.load(cur.track, { autoplay: this.wantPlay, startAt: st.currentTime || undefined });
+    this.engine.preload(this.nextPlayable());
+    this.publish();
   }
 
   /**
@@ -259,11 +291,11 @@ export class PlayerController {
   /** The next track to preload: while hidden, YouTube songs will be skipped, so look past them. */
   private nextPlayable(): Track | null {
     if (this.queue.ended) return null;
-    if (!this.hidden) return peekNext(this.queue)?.track ?? null;
+    if (!this.hidden && !this.casting) return peekNext(this.queue)?.track ?? null;
     let q = this.queue;
     for (let guard = q.order.length; guard > 0; guard--) {
       const n = peekNext(q)?.track;
-      if (!n || !this.visibleOnly(n)) return n ?? null;
+      if (!n || !this.blocked(n)) return n ?? null;
       q = queueReducer(q, { type: 'next', auto: true });
     }
     return null;
