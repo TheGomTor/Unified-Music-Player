@@ -471,9 +471,9 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 4. [done] Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
 5. [done] Home-screen widget (cover, play/pause, next): see "Home-screen widgets".
 6. [done] Queue tools + endless radio: see "Queue tools and endless radio" (the user picked only Save as playlist from the queue tools).
-7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
+7. [done] Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
    - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
-   - 7b [built, testing] Folders tab + switched-off folders (see "Folders").
+   - 7b [done] Folders tab + switched-off folders (see "Folders").
 8. Duplicate finder + batch tag editing.
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
 10. Android Auto.
