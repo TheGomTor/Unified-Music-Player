@@ -18,6 +18,8 @@ export interface PlayerSnapshot {
   history: Track[];
   /** Sleep timer: stops at `endsAt` (ms since epoch), or after the current song. Null when off. */
   sleep: SleepState | null;
+  /** Endless radio: similar library songs are added before the queue runs out. */
+  endless: boolean;
 }
 
 export type SleepState = { endsAt: number; endOfTrack: false } | { endsAt: null; endOfTrack: true };
@@ -28,6 +30,12 @@ export interface StorageLike { getItem(k: string): string | null; setItem(k: str
 
 const STORAGE_KEY = 'ump.player.v1';
 const HISTORY_KEY = 'ump.history.v1';
+const ENDLESS_KEY = 'ump.endless.v1';
+/** Endless radio asks for more songs once fewer than this many are left after the current one. */
+const RADIO_LOW_WATER = 2;
+/** Songs added by endless radio at a time. */
+const RADIO_BATCH = 10;
+export type RadioSource = (seeds: Track[], exclude: string[], count: number) => Promise<Track[]>;
 export const HISTORY_SIZE = 50;
 /** "Previous" restarts the current track if we're further in than this. */
 export const RESTART_THRESHOLD_SEC = 3;
@@ -67,6 +75,9 @@ export class PlayerController {
   private movedOn = false;
   /** Called with each counted play or skip (the app saves it through the backend). */
   onListen: ((trackId: string, outcome: ListenOutcome) => void) | null = null;
+  private endless = false;
+  private radioSource: RadioSource | null = null;
+  private radioPending = false;
   private visibleOnly = (t: Track | null | undefined) => Boolean(t && isYouTubeTrack(t) && this.engine.isExternal(t));
 
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
@@ -76,6 +87,7 @@ export class PlayerController {
     engine.on('ended', () => this.onEnded());
     engine.on('error', (id, msg) => this.onError(id, msg));
     this.restore();
+    this.snapshot = this.build();
   }
 
   // ---------- subscription ----------
@@ -84,7 +96,7 @@ export class PlayerController {
 
   private build(): PlayerSnapshot {
     const cur = currentItem(this.queue);
-    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.hiddenProviders.size ? this.history.filter((t) => !this.hiddenProviders.has(t.providerId)) : this.history, sleep: this.sleep };
+    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.hiddenProviders.size ? this.history.filter((t) => !this.hiddenProviders.has(t.providerId)) : this.history, sleep: this.sleep, endless: this.endless };
   }
 
   private publish() {
@@ -115,6 +127,64 @@ export class PlayerController {
     this.engine.preload(this.nextPlayable());
     this.persist();
     this.publish();
+    this.topUpRadio();
+  }
+
+  // ---------- endless radio ----------
+
+  /** Where endless radio gets its songs (the backend's radio). */
+  setRadioSource(fn: RadioSource | null) { this.radioSource = fn; this.topUpRadio(); }
+
+  setEndless(on: boolean) {
+    if (this.endless === on) return;
+    this.endless = on;
+    try { this.storage?.setItem(ENDLESS_KEY, on ? '1' : '0'); } catch { /* storage unavailable */ }
+    this.publish();
+    this.topUpRadio();
+  }
+
+  /**
+   * With endless on, ask for similar songs when the queue is about to run out (fewer than two left).
+   * Repeat keeps its own meaning: with repeat on, the queue loops instead. If the queue already ended
+   * while waiting, the first new song starts.
+   */
+  private topUpRadio() {
+    if (!this.endless || !this.radioSource || this.radioPending || this.queue.repeat !== 'off') return;
+    const cur = currentItem(this.queue);
+    if (!cur) return;
+    const idx = this.queue.order.indexOf(cur.uid);
+    const left = this.queue.ended ? 0 : this.queue.order.length - 1 - idx;
+    if (left >= RADIO_LOW_WATER) return;
+    const byUid = new Map(this.queue.items.map((i) => [i.uid, i.track]));
+    const seeds = this.queue.order.slice(Math.max(0, idx - 4), idx + 1).map((u) => byUid.get(u)).filter((t): t is Track => Boolean(t));
+    // Leave out what's still to come and what was heard lately; songs from earlier in the queue may come back.
+    const upcoming = this.queue.order.slice(idx).map((u) => byUid.get(u)?.id).filter((x): x is string => Boolean(x));
+    const recent = [...new Set([...upcoming, ...this.history.slice(0, 10).map((t) => t.id)])];
+    const src = this.radioSource;
+    this.radioPending = true;
+    src(seeds, recent, RADIO_BATCH)
+      // A small library may have nothing left: then only the upcoming songs are left out.
+      .then((tracks) => (tracks.length || recent.length === upcoming.length ? tracks : src(seeds, upcoming, RADIO_BATCH)))
+      .then((tracks) => {
+      this.radioPending = false;
+      if (!this.endless) return;
+      const cur2 = currentItem(this.queue);
+      const at = cur2 ? this.queue.order.indexOf(cur2.uid) : -1;
+      const ahead = new Set(this.queue.order.slice(Math.max(0, at)).map((u) => this.queue.items.find((i) => i.uid === u)?.track.id));
+      const fresh = tracks.filter((t) => !ahead.has(t.id) && !this.hiddenProviders.has(t.providerId));
+      if (!fresh.length) return;
+      const wasEnded = this.queue.ended;
+      const before = new Set(this.queue.items.map((i) => i.uid));
+      this.queue = queueReducer(this.queue, { type: 'enqueue', tracks: fresh });
+      const first = this.queue.items.find((i) => !before.has(i.uid));
+      if (wasEnded && first) {
+        this.apply({ type: 'jump', uid: first.uid }, { forceReload: true });
+        return;
+      }
+      this.engine.preload(this.nextPlayable());
+      this.persist();
+      this.publish();
+    }).catch(() => { this.radioPending = false; });
   }
 
   /** While hidden, move past songs only the (visible) external player can play. */
@@ -405,6 +475,7 @@ export class PlayerController {
       const h = JSON.parse(this.storage.getItem(HISTORY_KEY) ?? '[]');
       if (Array.isArray(h)) this.history = h.filter((t) => t && typeof t.id === 'string').slice(0, HISTORY_SIZE);
     } catch { /* corrupt history */ }
+    try { this.endless = this.storage.getItem(ENDLESS_KEY) === '1'; } catch { /* unavailable */ }
     try {
       const raw = this.storage.getItem(STORAGE_KEY);
       if (!raw) return;

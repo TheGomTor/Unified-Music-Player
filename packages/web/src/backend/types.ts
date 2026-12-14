@@ -138,6 +138,8 @@ export interface Backend {
   playlists(): Promise<{ playlists: PlaylistSummary[] }>;
   playlist(id: number): Promise<Playlist>;
   createPlaylist(name: string, trackIds?: string[]): Promise<Playlist>;
+  /** Endless radio: up to `count` library songs like `seeds` (the last songs played), none of `exclude`. */
+  radio(seeds: Track[], exclude: string[], count: number): Promise<Track[]>;
   renamePlaylist(id: number, name: string): Promise<Playlist>;
   setPlaylistEntries(id: number, trackIds: string[]): Promise<Playlist>;
   /** Undo: put back an earlier list of entries (unavailable songs keep their saved title/artist). */

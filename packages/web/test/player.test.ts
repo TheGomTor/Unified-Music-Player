@@ -330,6 +330,66 @@ class FakeExternal implements ExternalPlayer {
   setVolume() { /* not tracked */ }
 }
 
+describe('endless radio', () => {
+  it('adds similar songs before the queue runs out, only when switched on', async () => {
+    const calls: { seeds: string[]; exclude: string[] }[] = [];
+    let n = 0;
+    player.setRadioSource(async (seeds, exclude) => {
+      calls.push({ seeds: seeds.map((t) => t.id), exclude });
+      return [tr(`L${100 + ++n}`), tr(`L${100 + ++n}`), tr('L3')]; // L3 is still to come
+    });
+    player.playTracks([tr('L1'), tr('L2'), tr('L3')]);
+    await flush();
+    expect(calls).toHaveLength(0); // off by default
+    player.setEndless(true);
+    expect(player.getSnapshot().endless).toBe(true);
+    await flush();
+    expect(calls).toHaveLength(0); // two songs left: not yet
+    player.next();
+    await flush();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].seeds).toEqual(['local:L1', 'local:L2']);
+    expect(calls[0].exclude).toEqual(expect.arrayContaining(['local:L2', 'local:L3']));
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'local:L2', 'local:L3', 'local:L101', 'local:L102']);
+    expect(engine.preloadedTrackId).toBe('local:L3');
+  });
+
+  it('continues with the new songs if the queue ended while waiting, and leaves repeat alone', async () => {
+    let resolve: (t: Track[]) => void = () => {};
+    let calls = 0;
+    player.setRadioSource(() => { calls++; return new Promise((r) => { resolve = r; }); });
+    player.setEndless(true);
+    player.playTracks([tr('L1')]);
+    await flush();
+    expect(calls).toBe(1);
+    active()!.end();
+    await flush();
+    expect(player.getSnapshot().queue.ended).toBe(true);
+    resolve([tr('L9')]);
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L9');
+    expect(active()!.src).toBe('/s/local:L9');
+
+
+    // With repeat on, the queue loops instead: radio isn't asked.
+    let c2 = 0;
+    const p2 = new PlayerController(engine, null, 1);
+    p2.setRadioSource(async () => { c2++; return []; });
+    p2.cycleRepeat();
+    p2.setEndless(true);
+    p2.playTracks([tr('L2')]);
+    await flush();
+    expect(c2).toBe(0);
+  });
+
+  it('remembers the switch', () => {
+    const store = new Map<string, string>();
+    const storage: StorageLike = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, v); } };
+    new PlayerController(engine, storage, 1).setEndless(true);
+    expect(new PlayerController(engine, storage, 1).getSnapshot().endless).toBe(true);
+  });
+});
+
 describe('YouTube songs in the queue (external player)', () => {
   let ext: FakeExternal;
   beforeEach(() => { ext = new FakeExternal(); engine.setExternalPlayer(ext); });

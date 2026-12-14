@@ -17,6 +17,7 @@ const paths = {
   prev: <><path d="M19 5.6v12.8a.8.8 0 0 1-1.2.68L8.2 12.68a.8.8 0 0 1 0-1.36l9.6-6.4A.8.8 0 0 1 19 5.6z" fill="currentColor" stroke="none" /><rect x="4.4" y="4.5" width="2.6" height="15" rx="1" fill="currentColor" stroke="none" /></>,
   shuffle: <><path d="M16 3.5h4.5V8M4 20 20.5 3.5M20.5 16v4.5H16M14.5 14.5l6 6M4 4l5 5" /></>,
   repeat: <><path d="m17 2.5 3.5 3.5L17 9.5" /><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13" /><path d="M7 21.5 3.5 18 7 14.5" /><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13" /></>,
+  infinity: <path d="M12 12c-1.8-2.4-3.4-3.8-5.4-3.8a3.8 3.8 0 0 0 0 7.6c2 0 3.6-1.4 5.4-3.8zm0 0c1.8 2.4 3.4 3.8 5.4 3.8a3.8 3.8 0 0 0 0-7.6c-2 0-3.6 1.4-5.4 3.8z" />,
   repeatOne: <><path d="m17 2.5 3.5 3.5L17 9.5" /><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13" /><path d="M7 21.5 3.5 18 7 14.5" /><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13" /><path d="M11 10.5h1.2v4" strokeWidth="1.8" /></>,
   more: <><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none" /></>,
   plus: <path d="M12 5v14M5 12h14" />,

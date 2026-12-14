@@ -327,6 +327,20 @@ describe('liked songs and albums', () => {
     expect((await call('POST', '/api/stats', { trackIds: [x.id] })).body).toEqual({});
   });
 
+  it('picks endless radio songs from the library', async () => {
+    const all = (await call('GET', '/api/tracks?limit=500')).body.tracks as { id: string }[];
+    const [seed, ...rest] = all;
+    let r = await call('POST', '/api/radio', { seeds: [seed], exclude: [rest[0].id], count: 3 });
+    expect(r.status).toBe(200);
+    const ids = (r.body.tracks as { id: string }[]).map((t) => t.id);
+    expect(ids.length).toBe(Math.min(3, all.length - 2));
+    expect(ids).not.toContain(seed.id);
+    expect(ids).not.toContain(rest[0].id);
+    expect(r.body.tracks[0]).not.toHaveProperty('addedAt');
+    r = await call('POST', '/api/radio', { seeds: [] });
+    expect(r.status).toBe(400);
+  });
+
   it('keeps smart playlists: ready-made ones, rules, songs and edits', async () => {
     let r = await call('GET', '/api/smart');
     expect(r.body.playlists.map((p: { name: string }) => p.name)).toEqual(['Most played', 'Not heard lately', 'Recently added', 'Top rated']);

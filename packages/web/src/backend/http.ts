@@ -41,6 +41,7 @@ export class HttpBackend implements Backend {
   async refreshAll() { await req('POST', `${this.base}/api/library/refresh?wait=false`); }
   playlists() { return req<{ playlists: PlaylistSummary[] }>('GET', `${this.base}/api/playlists`); }
   playlist(id: number) { return req<Playlist>('GET', `${this.base}/api/playlists/${id}`); }
+  radio(seeds: Track[], exclude: string[], count: number) { return req<{ tracks: Track[] }>('POST', `${this.base}/api/radio`, { seeds, exclude, count }).then((r) => r.tracks); }
   createPlaylist(name: string, trackIds: string[] = []) { return req<Playlist>('POST', `${this.base}/api/playlists`, { name, trackIds }); }
   renamePlaylist(id: number, name: string) { return req<Playlist>('PATCH', `${this.base}/api/playlists/${id}`, { name }); }
   restorePlaylistEntries(id: number, entries: EntrySnapshot[]) { return req<Playlist>('PUT', `${this.base}/api/playlists/${id}/entries/restore`, { entries }); }

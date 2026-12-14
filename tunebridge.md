@@ -160,6 +160,16 @@ packages/
   playlists (Library › Playlists, Home "Your playlists" (non-empty ones), sidebar) with a ✨ mark (`PlaylistTile smart`,
   `SmartCard`), `#/smart/<id>` (`pages/SmartPlaylist.tsx`: rules in words, Play/Shuffle, Edit, Delete), editor sheet
   `components/SmartEditor.tsx`. AppData reloads their counts 1.5 s after a play count or rating changes (`onStatsChange`).
+- **Queue tools and endless radio** (`core/radio.ts`: `pickRadio`, `similarity`, `favouriteScore`, `oftenSkipped`,
+  `radioFromLibrary`; `components/QueueTools.tsx`): the Queue page's **Save as playlist** makes a playlist of the queue in play
+  order. **Endless** (switch on the Queue page and in Now Playing's Up next, off by default, `ump.endless.v1`, in backups) asks
+  `Backend.radio(seeds, exclude, count)` (server `POST /api/radio`) for 10 more songs once fewer than two are left after the
+  current one (`controller.topUpRadio`, after every queue change; not with repeat on, which loops instead). Seeds = the current
+  song and up to 4 before it; left out = songs still to come and the last 10 heard (if that leaves nothing, a small library, only
+  the songs still to come). Picks: same artist (album artist, accent-insensitive) counts most, then the first genre, then a year
+  within 5; liked, rated and often-played songs are likelier (weighted random), songs skipped more than played (3+ skips) are left
+  out, at most 3 per artist per batch when there's a choice. Any saved song can be picked, Spotify/YouTube included (the user's
+  choice). If the queue ended while waiting, the first new song starts.
 - **Lyrics** (`core/lyrics.ts`: `parseLyrics` for LRC/plain, `activeLyricLine`, `lyricsQuery` strips YouTube title noise,
   `fetchLrclib`, cache rules): the song's own lyrics first (a `.lrc` file next to it, then the file's tags: server
   `LocalFileProvider.readLyrics` via music-metadata incl. SYLT; phone `MediaLibraryPlugin.readLyrics` → `TagEditor.readLyrics` on a
@@ -439,7 +449,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 3. [done] Smart playlists: rule-based lists (most played, not heard lately, added this month, genre, year).
 4. [done] Backup/restore (playlists, likes, Removed, ratings, EQ presets, settings in one file) + M3U playlist import/export.
 5. [done] Home-screen widget (cover, play/pause, next): see "Home-screen widgets".
-6. Queue tools (save queue as playlist, saved queues, play album next) + endless radio from your own library.
+6. [built, testing] Queue tools + endless radio: see "Queue tools and endless radio" (the user picked only Save as playlist from the queue tools).
 7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
 8. Duplicate finder + batch tag editing.
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
@@ -478,7 +488,7 @@ See `.env.example`. Summary:
 `POST /api/library/browse-ids` (`{kind: albums|artists, keys?, q?, source?}` → `{trackIds}`) ·
 `GET|PUT|DELETE /api/tracks/:id/tags` (info + original / write `{title, artist, album}` / reset to original) ·
 `GET /api/artwork/status` · `POST /api/artwork/fetch[?wait=false]` ·
-`GET /api/backup` · `POST /api/backup/merge` (backup `data`) · `POST /api/m3u/export` (`{trackIds, name}` → .m3u8 text) · `POST /api/m3u/import` (`{text, name}`) · `GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
+`GET /api/backup` · `POST /api/backup/merge` (backup `data`) · `POST /api/m3u/export` (`{trackIds, name}` → .m3u8 text) · `POST /api/m3u/import` (`{text, name}`) · `POST /api/radio` (`{seeds, exclude, count}` → `{tracks}`) · `GET|POST /api/smart` · `GET|PUT|DELETE /api/smart/:id` (`{name, match, rules, limit, sort}`) · `GET /api/tracks/:id/lyrics` (`{lyrics, status: found|none|off|error}`) · `POST /api/stats` (`{trackIds}`) · `POST /api/stats/listen` (`{trackId, outcome: play|skip}`) · `PUT /api/stats/rating` (`{trackId, rating}`) · `GET /api/tracks?sort=default|plays|rating|recent` ·
 `GET /api/likes` · `GET /api/likes/songs` · `PUT /api/likes/tracks` (`{trackIds, liked}`) · `PUT /api/likes/tracks/restore` (`{tracks}`: undo an unlike) · `PUT /api/likes/albums` (`{album, artist, liked}`) · `PUT /api/likes/albums/remove` (`{keys}`) ·
 `PUT /api/likes/albums/restore` (`{albums}`) · `PUT /api/playlists/:id/entries/restore` (`{entries: [{trackId, title, artist}]}`). Track ids contain `:`, so URL-encode them.
 
@@ -499,6 +509,8 @@ See `.env.example`. Summary:
   the daily shuffle, ready-made lists, edits and deletes on both backends.
 - `core/test/lyrics.test.ts`, `server/test/lyrics.test.ts`, `web/test/device-backend.test.ts` (lyrics): LRC parsing, LRCLIB
   matching, title cleanup, file lyrics first, caching and the off switch.
+- `core/test/radio.test.ts`, `web/test/player.test.ts` (endless radio), `server/test/api.test.ts` + `web/test/device-backend.test.ts`
+  (radio): similarity order, skipped songs left out, favourites preferred, top-up timing, ended queue, repeat.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.

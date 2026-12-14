@@ -588,3 +588,13 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .smart-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .smart-actions { justify-content: flex-end; }
 .detail-text .muted.small + .muted.small { margin-top: 2px; }
+
+/* Endless radio switch (Queue page, Now Playing's Up next) */
+.endless-switch { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 4px 0 12px; border-radius: 14px; background: rgb(255 255 255 / 0.05); cursor: pointer; }
+.endless-switch > svg { color: var(--accent); flex: none; }
+.endless-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.endless-label { font-weight: 600; }
+.endless-hint { font-size: 13px; color: var(--muted, rgb(255 255 255 / 0.6)); }
+.endless-switch.compact { padding: 4px 10px; margin: 0; background: none; gap: 6px; }
+.np-queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.np-queue-head h2 { margin: 0; }

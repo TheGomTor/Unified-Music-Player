@@ -567,6 +567,21 @@ describe('play counts and ratings on the phone', () => {
     });
   });
 
+  it('picks endless radio songs from the library, leaving out removed songs', async () => {
+    const { deps } = makeDeps({ demo: false });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const all = (await b.tracks({})).tracks;
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    let out = await b.radio([all[0]], [], 10);
+    expect(out.map((t) => t.id).sort()).toEqual(all.slice(1).map((t) => t.id).sort());
+    expect(out[0]).not.toHaveProperty('addedAt');
+    await b.removeTracks([all[1].id]);
+    out = await b.radio([all[0]], [], 10);
+    expect(out.map((t) => t.id)).not.toContain(all[1].id);
+    expect(out).toHaveLength(all.length - 2);
+  });
+
   it('keeps smart playlists: ready-made ones, own rules, edits and deletes, across restarts', async () => {
     const { deps } = makeDeps({ demo: false });
     const b = new DeviceBackend(deps);
