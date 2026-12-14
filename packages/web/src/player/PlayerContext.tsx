@@ -4,7 +4,7 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
-import { nativeAudioEffects, nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
+import { nativeAudioEffects, nativeCast, nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
 import { NativeExternalEffects } from './externalEffects';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { SpotifyInAppPlayer, sharedSpotifyDriver } from '../spotify/webPlayer';
@@ -18,6 +18,7 @@ import { logWarn } from '../log/errorLog';
 import { notifyStats } from '../components/useStats';
 import { loadLyrics } from '../components/lyricsCache';
 import { YT_BACKGROUND } from '../backend/features';
+import { CastPlayer, connectCast } from './cast';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -50,6 +51,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     // TIDAL songs play through TIDAL's player SDK inside the app (Android app only).
     if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
+    // Casting: checked before every other player, but only takes songs while a device is connected.
+    const cast = nativeCast ? new CastPlayer(nativeCast, { url: (t) => backend.streamUrl(t), art: (t) => backend.artworkUrl(t, 512) }) : null;
+    if (cast) engine.addExternalPlayer(cast, { first: true });
     // Created after the external players, so a saved YouTube/Spotify song is restored into the right player.
     const controller = new PlayerController(engine, window.localStorage);
     controller.onListen = (id, outcome, info) => { backend.recordListen(id, outcome, info).then(() => notifyStats(id), (e) => logWarn('playback', `Couldn't save a play count: ${e instanceof Error ? e.message : e}`)); };
@@ -57,6 +61,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     controller.setHidden(vis.hidden());
     if (YT_BACKGROUND) { controller.setBackgroundVideo(true); youtube.backgroundPlay = true; }
     controller.setHiddenProviders(streamingOff());
+    if (cast && nativeCast) { cast.onNotice = (msg) => controller.showNotice(msg); connectCast(nativeCast, cast, controller); }
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
     return { controller, youtube };

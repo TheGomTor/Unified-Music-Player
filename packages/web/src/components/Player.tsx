@@ -15,6 +15,9 @@ import { EndlessSwitch } from './QueueTools';
 import { usePip } from '../ui/pip';
 import { Sheet } from '../ui/Sheet';
 import { SoundPanel } from './SoundPanel';
+import { useAppData } from '../AppData';
+import { nativeCast } from '../backend/native';
+import { useCastStatus } from '../player/cast';
 
 function useProgress() {
   const { engine, current } = usePlayerState();
@@ -181,8 +184,10 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       <header className="np-head" {...drag}>
         <button className="icon-btn" onClick={() => dismiss()} aria-label="Close player"><Icon name="chevronDown" size={28} /></button>
         <div className="np-head-text"><span className="eyebrow">Now playing</span><span className="small ellipsis">{t.album}</span></div>
+        <CastButton />
         <button className="icon-btn" onClick={() => openMenu({ tracks: [t] })} aria-label="More actions"><Icon name="more" /></button>
       </header>
+      <CastBanner />
 
       {isYouTubeTrack(t) && panel !== 'cover' && <YouTubeStage small />}
       {showQueue ? (
@@ -231,5 +236,29 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <SoundPanel track={s.current} />
       </Sheet>
     </div>
+  );
+}
+
+/** Google Cast: opens Android's device list (or, while casting, the device's volume / Stop casting dialog). */
+function CastButton() {
+  const cast = useCastStatus(nativeCast);
+  const { toast } = useAppData();
+  if (!nativeCast || !cast.available) return null;
+  const on = cast.state !== 'none';
+  return (
+    <button className={`icon-btn${on ? ' cast-on' : ''}`} onClick={() => { void nativeCast!.pick().catch((e) => toast(e instanceof Error ? e.message : String(e))); }}
+      aria-label={on ? `Casting to ${cast.device ?? 'a device'}` : 'Cast to a device'}>
+      <Icon name="cast" />
+    </button>
+  );
+}
+
+function CastBanner() {
+  const cast = useCastStatus(nativeCast);
+  if (cast.state === 'none') return null;
+  return (
+    <p className="cast-banner small">
+      {cast.state === 'connecting' ? 'Connecting…' : `Playing on ${cast.device ?? 'your device'}`}
+    </p>
   );
 }

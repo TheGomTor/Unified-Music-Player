@@ -205,3 +205,22 @@ export interface DiagnosticsNative {
 const DiagnosticsJs = registerPlugin<DiagnosticsNative>('Diagnostics');
 /** Present only inside the Android app. */
 export const nativeDiagnostics: DiagnosticsNative | null = Capacitor.isNativePlatform() ? DiagnosticsJs : null;
+
+export type CastSessionState = 'none' | 'connecting' | 'connected';
+export interface CastNative {
+  status(): Promise<{ available: boolean; state: CastSessionState; device: string | null }>;
+  pick(): Promise<void>;
+  disconnect(): Promise<void>;
+  loadMedia(o: { url: string; contentType: string; title: string; artist: string; album: string; art: string | null; durationSec: number | null; startSec: number; play: boolean }): Promise<void>;
+  play(): Promise<void>;
+  pause(): Promise<void>;
+  stopMedia(): Promise<void>;
+  seek(o: { sec: number }): Promise<void>;
+  setVolume(o: { volume: number; muted: boolean }): Promise<void>;
+  addListener(e: 'session', cb: (s: { state: CastSessionState; device: string | null }) => void): Promise<PluginListenerHandle>;
+  addListener(e: 'state', cb: (s: { status?: 'playing' | 'paused' | 'loading'; time?: number; duration?: number }) => void): Promise<PluginListenerHandle>;
+  addListener(e: 'ended', cb: () => void): Promise<PluginListenerHandle>;
+  addListener(e: 'error', cb: (e: { message: string }) => void): Promise<PluginListenerHandle>;
+}
+/** Google Cast (Chromecast and speakers/TVs with it built in): Android app only. */
+export const nativeCast: CastNative | null = Capacitor.isNativePlatform() ? registerPlugin<CastNative>('Cast') : null;

@@ -453,6 +453,20 @@ packages/
   active only while connected (or when the car browses). `controller.setInCar(on)`: `hidden` = `appHidden || inCar`, so YouTube
   songs are skipped in the car ("can't play in the car"). Only Android Auto callers (gearhead, mediasimulator, Assistant) may browse.
   Sideloaded APKs need Android Auto › Developer settings › Unknown sources (the guide).
+- **Casting** (Google Cast: Chromecast, Google/Nest speakers, TVs with Chromecast built in; `CastPlugin.java`, `CastServer.java`,
+  `CastOptionsProvider.java`, `player/cast.ts`; `play-services-cast-framework` + `androidx.mediarouter`): Google's Default Media
+  Receiver (no receiver app to register); Cast's own notification and media session are off, ours stay. The **Cast** button in
+  Now Playing's header (only with Google Play services) opens Android's device list, or while casting the device's dialog (volume,
+  Stop casting); a "Playing on <device>" line shows under the header. The queue stays in Tunebridge: `CastPlayer` is the engine's
+  first external player (`addExternalPlayer(p, {first: true})`) and takes songs only while connected; `connectCast` follows the
+  session and calls `controller.setCasting(castable | null)`: the current song moves to the device at its spot (playing if it was),
+  and back to the phone paused when casting ends. Castable = the phone's own songs and Subsonic songs; others (Spotify, YouTube)
+  are skipped while casting ("can't be cast", `controller.blocked`, also when preloading). Phone songs are served on the Wi-Fi by
+  `CastServer` while a session is on: a socket on the phone's Wi-Fi/Ethernet IPv4, paths only under a random 32-hex token
+  (`/<token>/m/<audio id>` with Range, `/<token>/a/<album id>` covers via `MediaWebViewClient.artBytes`); the page's
+  `/_ump_media_/` and `/_ump_art_/` URLs are rewritten to it. Subsonic songs go straight from the server (its stream URL, with the
+  salted-token auth, is sent to the device). The device keeps its own volume (`controlsVolume = false`). An `ended` only counts
+  after the device reported playing (`sawPlaying`), so the previous song's idle state doesn't skip the new one.
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -564,7 +578,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 8. [done] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
 9. [done] Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap (see "Scrobbling and listening stats").
 10. [done] Android Auto (see "Android Auto").
-11. Casting (Chromecast) for own and Subsonic songs.
+11. [built, testing] Casting (Chromecast) for own and Subsonic songs (see "Casting").
 12. Internet radio (radio-browser.info) + podcasts (RSS).
 13. Jellyfin + Plex.
 14. Google Drive / OneDrive folders.
@@ -634,6 +648,7 @@ See `.env.example`. Summary:
   retries and sign-outs, offline queue, secrets only in the keystore.
 - `web/test/spotify-web.test.ts`: Spotify Web Playback SDK adapter with a fake SDK (device play request, state, seek, volume, end,
   DRM/permission/Premium errors, the in-app test).
+- `web/test/player.test.ts` (casting): hand-over at the same spot, skipping songs the device can't play, back to the phone paused.
 - `web/test/car.test.ts` + `web/test/player.test.ts` (in the car): Android Auto lists, tap resolution, now playing, YouTube skipped.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).

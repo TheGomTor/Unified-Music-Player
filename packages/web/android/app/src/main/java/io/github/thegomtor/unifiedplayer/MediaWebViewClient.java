@@ -172,18 +172,21 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new ByteArrayInputStream(data));
     }
 
-    private byte[] loadArt(long albumId) {
+    private byte[] loadArt(long albumId) { return artBytes(resolver(), albumId); }
+
+    /** An album's cover as JPEG bytes (also served to a Chromecast by CastServer), or null. */
+    static byte[] artBytes(ContentResolver resolver, long albumId) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 Uri album = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId);
-                Bitmap bmp = resolver().loadThumbnail(album, new Size(512, 512), null);
+                Bitmap bmp = resolver.loadThumbnail(album, new Size(512, 512), null);
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 bmp.compress(Bitmap.CompressFormat.JPEG, 85, out);
                 bmp.recycle();
                 return out.toByteArray();
             }
             Uri legacy = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId);
-            try (InputStream in = resolver().openInputStream(legacy)) {
+            try (InputStream in = resolver.openInputStream(legacy)) {
                 if (in == null) return null;
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buf = new byte[16384];
