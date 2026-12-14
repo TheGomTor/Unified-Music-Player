@@ -461,7 +461,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 5. [done] Home-screen widget (cover, play/pause, next): see "Home-screen widgets".
 6. [done] Queue tools + endless radio: see "Queue tools and endless radio" (the user picked only Save as playlist from the queue tools).
 7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
-   - 7a [built, testing] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
+   - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
    - 7b Folders tab + excluded folders.
 8. Duplicate finder + batch tag editing.
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
