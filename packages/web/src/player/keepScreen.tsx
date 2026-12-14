@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isYouTubeTrack } from '@ump/core';
 import type { PlayerController } from './controller';
 import { nativePlayback } from '../backend/native';
+import { YT_BACKGROUND } from '../backend/features';
 import { usePip } from '../ui/pip';
 
 /**
@@ -36,7 +37,7 @@ export function useLockScreenSetting(): boolean { return useSyncExternalStore(su
  */
 export function ShowOverLockScreen({ controller: c }: { controller: PlayerController }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
-  const on = useLockScreenSetting() && s.current !== null && isYouTubeTrack(s.current);
+  const on = !YT_BACKGROUND && useLockScreenSetting() && s.current !== null && isYouTubeTrack(s.current);
   useEffect(() => {
     if (!nativePlayback || !on) return;
     nativePlayback.setShowWhenLocked({ on: true }).catch(() => {});
@@ -61,7 +62,7 @@ async function holdScreen(): Promise<() => void> {
 export function KeepScreenOn({ controller: c }: { controller: PlayerController }) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const enabled = useKeepScreenOnSetting();
-  const active = enabled && s.engine.status === 'playing' && s.current !== null && isYouTubeTrack(s.current);
+  const active = !YT_BACKGROUND && enabled && s.engine.status === 'playing' && s.current !== null && isYouTubeTrack(s.current);
   const pip = usePip(); // no dimming in the floating window: it would dim the whole screen
   const [dimmed, setDimmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

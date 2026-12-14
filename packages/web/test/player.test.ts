@@ -465,6 +465,25 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
   });
 
+  it('Tunebridge 2: YouTube songs keep playing hidden, with the screen off and in the car', async () => {
+    player.setBackgroundVideo(true);
+    player.playTracks([yt('Y1'), tr('L1'), yt('Y2')]);
+    player.setHidden(true);
+    player.setHidden(true, { screenOff: true });
+    player.setInCar(true);
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('youtube:Y1');
+    expect(ext.log).not.toContain('pause');
+    expect(player.getSnapshot().notice).toBeNull();
+    player.next();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    expect(engine.preloadedTrackId).toBeNull(); // YouTube songs are never preloaded
+    player.next();
+    await flush();
+    expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
+  });
+
   it('when the screen goes off, pauses the YouTube song and continues it on wake instead of skipping', async () => {
     player.playTracks([yt('Y1'), tr('L1')]);
     ext.hidden = true;

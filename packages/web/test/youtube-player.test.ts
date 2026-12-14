@@ -49,4 +49,26 @@ describe('YouTube player state', () => {
     await flush();
     expect(states.at(-1)).toBe('playing');
   });
+
+  it('Tunebridge 2: keeps playing with the app hidden, and plays on if YouTube pauses it by itself', async () => {
+    let hidden = false;
+    const p = new YouTubeExternalPlayer(() => hidden);
+    p.backgroundPlay = true;
+    const states: string[] = [];
+    p.attach(el() as unknown as HTMLElement);
+    p.load(yt, { autoplay: true }, { state: (s) => { if (s.status) states.push(s.status); }, ended() {}, error() {} });
+    await flush();
+    hidden = true;
+    p.appHidden();
+    expect(fake.state).toBe(YTState.PLAYING);
+    fake.setState(YTState.PAUSED); // YouTube pausing on its own in the background
+    await new Promise((r) => setTimeout(r, 350));
+    expect(fake.state).toBe(YTState.PLAYING);
+    expect(states.at(-1)).toBe('playing');
+    // A pause asked for (e.g. from the lock screen) stays paused.
+    p.pause();
+    await new Promise((r) => setTimeout(r, 350));
+    expect(fake.state).toBe(YTState.PAUSED);
+    expect(states.at(-1)).toBe('paused');
+  });
 });

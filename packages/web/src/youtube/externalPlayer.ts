@@ -58,7 +58,10 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
   private volume = { volume: 1, muted: false };
   private needStage = new Set<() => void>();
 
-  constructor(private isHidden: () => boolean) {}
+  constructor(private appIsHidden: () => boolean) {}
+
+  /** Hidden for YouTube's purposes: never in Tunebridge 2, which plays in the background. */
+  private isHidden() { return !this.backgroundPlay && this.appIsHidden(); }
 
   readonly effectsTarget = 'youtube';
   handles(t: Track) { return isYouTubeTrack(t); }
@@ -94,8 +97,10 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
   /** A stage going away: only detaches if it's still the current one (another may have taken over). */
   release(el: HTMLElement | null) { if (el && el === this.stage) this.attach(null); }
 
-  /** The app went to the background: YouTube may not play there. */
-  appHidden() { if (this.videoId) this.pauseNow(false); }
+  /** Tunebridge 2: keep playing when the app is hidden (the WebView reports itself as still visible). */
+  backgroundPlay = false;
+  /** The app went to the background: YouTube may not play there (except in Tunebridge 2). */
+  appHidden() { if (this.videoId && !this.backgroundPlay) this.pauseNow(false); }
 
   load(track: Track, opts: { autoplay: boolean; startAt?: number }, events: ExternalEvents) {
     this.events = events;
@@ -197,6 +202,10 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
       this.events.state({ status: 'playing' });
       this.startTimer();
     } else if (state === YTState.BUFFERING) this.events.state({ status: 'loading' });
+    else if (state === YTState.PAUSED && this.backgroundPlay && this.wantPlay && this.appIsHidden()) {
+      // Tunebridge 2: YouTube paused it by itself because the app is in the background: play on.
+      setTimeout(() => { if (this.wantPlay && this.appIsHidden()) this.yt?.playVideo(); }, 300);
+    }
     else if (state === YTState.PAUSED || state === YTState.CUED) { this.events.state({ status: 'paused' }); this.tick(); this.stopTimer(); }
     else if (state === YTState.ENDED) { this.stopTimer(); this.events.ended(); }
   }

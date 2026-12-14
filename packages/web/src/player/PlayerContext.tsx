@@ -17,6 +17,7 @@ import { streamingOff, subscribeStreamingOn } from '../backend/streamingSwitch';
 import { logWarn } from '../log/errorLog';
 import { notifyStats } from '../components/useStats';
 import { loadLyrics } from '../components/lyricsCache';
+import { YT_BACKGROUND } from '../backend/features';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -54,6 +55,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     controller.onListen = (id, outcome, info) => { backend.recordListen(id, outcome, info).then(() => notifyStats(id), (e) => logWarn('playback', `Couldn't save a play count: ${e instanceof Error ? e.message : e}`)); };
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
+    if (YT_BACKGROUND) { controller.setBackgroundVideo(true); youtube.backgroundPlay = true; }
     controller.setHiddenProviders(streamingOff());
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
@@ -94,7 +96,7 @@ export const BATTERY_ASKED_KEY = 'ump.batteryAsked.v1';
 function useBackgroundPlayback(c: PlayerController) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const status = s.engine.status;
-  const awake = (status === 'playing' || status === 'loading') && s.current !== null && !isYouTubeTrack(s.current);
+  const awake = (status === 'playing' || status === 'loading') && s.current !== null && (YT_BACKGROUND || !isYouTubeTrack(s.current));
   useEffect(() => {
     if (!nativePlayback) return;
     nativePlayback.setKeepAwake({ on: awake }).catch(() => {});
@@ -161,7 +163,8 @@ function useMediaSession(c: PlayerController) {
 function usePictureInPicture(c: PlayerController) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const playing = s.engine.status === 'playing' || s.engine.status === 'loading';
-  const auto = playing && s.current !== null && isYouTubeTrack(s.current);
+  // Tunebridge 2 plays YouTube songs in the background, so minimising needs no window.
+  const auto = !YT_BACKGROUND && playing && s.current !== null && isYouTubeTrack(s.current);
   useEffect(() => {
     if (!nativePlayback) return;
     nativePlayback.setPip({ auto, playing }).catch(() => {});

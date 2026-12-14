@@ -330,7 +330,18 @@ packages/
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
-  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number, versionName `1.2.NN` with NN = run number − 106 as two digits (1.2.00 = run #106; was 1.1.<run> for #102–105, 1.0.x up to #101).
+  Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number. **Two editions from the same code**, built in every run with the same versionCode (either
+  installs over the other, keeping the app's data, if it's from the same or a later run): **1.x** (artifact `Tunebridge-apk`,
+  `Tunebridge-1.2.NN.apk`, NN = run − 106; was 1.1.<run> for #102–105, 1.0.x up to #101) and **Tunebridge 2** (artifact
+  `Tunebridge-2-apk`, `Tunebridge-2.0.NN.apk`, NN = run − 157; personal, see below). After .99 the middle number goes up
+  (1.2.99 → 1.3.00, 2.0.99 → 2.1.00). Every change and chunk goes into main and so into both editions.
+- **Tunebridge 2 (personal edition)**: built with `VITE_EDITION=personal` + `UMP_EDITION=personal` (web `YT_BACKGROUND` in
+  `backend/features.ts`, Android `BuildConfig.YT_BACKGROUND`). YouTube songs keep playing with the screen off, locked, with
+  another app open and in the car, like YouTube Premium: `KeepAliveWebView` (our `capacitor_bridge_layout_main.xml` replaces
+  Capacitor's WebView) always reports the window as visible (leaving the app reports GONE), `controller.setBackgroundVideo(true)` (nothing is "hidden"),
+  `YouTubeExternalPlayer.backgroundPlay` (no pause on `umphidden`, no "never play unseen" check, and a pause YouTube makes by itself while the app is hidden is undone after 300 ms), the wake/Wi-Fi lock covers YouTube songs, no
+  picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
+  API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list) via the YouTube Data API v3 with the
   user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`, never in IndexedDB or the repo).
