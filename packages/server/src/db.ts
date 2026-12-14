@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -150,6 +150,13 @@ const MIGRATIONS: Record<number, string> = {
       skips       INTEGER NOT NULL DEFAULT 0,
       last_played TEXT,
       rating      INTEGER NOT NULL DEFAULT 0
+    );
+  `,
+  // Lyrics looked up online (LRCLIB), or that none were found (core LyricsCacheEntry as JSON). File lyrics aren't cached.
+  8: `
+    CREATE TABLE lyrics_cache (
+      track_id TEXT PRIMARY KEY,
+      data     TEXT NOT NULL
     );
   `,
 };

@@ -567,3 +567,48 @@ describe('play counts and ratings on the phone', () => {
     });
   });
 });
+
+describe('lyrics on the phone', () => {
+  const song = { id: 'youtube:abc', providerId: 'youtube', sourceId: 'abc', kind: 'streaming' as const, title: 'Queen - Bohemian Rhapsody (Official Video)', artist: 'Queen Official', album: '', durationSec: 359, hasArtwork: true };
+  const lrclib = (body: unknown) => {
+    const calls: string[] = [];
+    const fn = (async (url: string) => {
+      if (!String(url).startsWith('http://lrclib.test')) return new Response('', { status: 404 }); // cover-art probes
+      calls.push(String(url));
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as unknown as typeof fetch;
+    return { fn, calls };
+  };
+
+  it('reads a phone song\'s own lyrics first, else LRCLIB, and remembers them', async () => {
+    const net = lrclib([{ duration: 359, syncedLyrics: '[00:01.00]Is this the real life' }]);
+    const reads: string[] = [];
+    const made = makeDeps({ demo: false, fetch: net.fn, lrclibUrl: 'http://lrclib.test' });
+    made.deps.mediaLibrary = { ...made.deps.mediaLibrary!, readLyrics: async (id) => { reads.push(id); return id === '1' ? 'Own words' : null; } };
+    const b = new DeviceBackend(made.deps);
+    await b.refreshAll();
+    const local = (await b.tracks({})).tracks.find((t) => t.id === 'local:1')!;
+    expect(await b.lyrics(local)).toMatchObject({ status: 'found', lyrics: { synced: false, source: 'file', lines: [{ text: 'Own words' }] } });
+    const yt = await b.lyrics(song);
+    expect(yt).toMatchObject({ status: 'found', lyrics: { synced: true, source: 'lrclib' } });
+    expect(net.calls[0]).toContain('track_name=Bohemian+Rhapsody&artist_name=Queen');
+    await b.lyrics(song);
+    await b.lyrics(local);
+    expect(net.calls.length).toBe(1);
+    expect(reads).toEqual(['1']);
+  });
+
+  it('respects online lookup off and Wi-Fi only', async () => {
+    let type = 'cellular';
+    const net = lrclib([]);
+    const { deps } = makeDeps({ demo: false, fetch: net.fn, lrclibUrl: 'http://lrclib.test', connectionType: () => type });
+    const b = new DeviceBackend(deps);
+    await b.lyricsSettings!.set({ wifiOnly: true });
+    expect((await b.lyrics(song)).status).toBe('off');
+    type = 'wifi';
+    expect((await b.lyrics(song)).status).toBe('none');
+    await b.lyricsSettings!.set({ online: false });
+    expect(await new DeviceBackend(deps).lyricsSettings!.get()).toEqual({ online: false, wifiOnly: true });
+    expect((await b.lyrics({ ...song, id: 'youtube:other', sourceId: 'other' })).status).toBe('off');
+  });
+});

@@ -5,6 +5,7 @@ import { nativePlayback } from '../backend/native';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead, plural } from '../pages/shared';
+import { forgetLyrics } from './lyricsCache';
 import { Icon } from '../ui/icons';
 import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
@@ -47,6 +48,7 @@ export function SettingsView() {
         <SoundPanel showSleep={false} />
       </div>
       <ArtCard />
+      <LyricsCard />
 
       {backend.youtube && <YouTubeKeyForm />}
       {backend.youtubeAccount && <YouTubeAccountCard />}
@@ -157,6 +159,22 @@ function ArtCard() {
       <div className="actions-row">
         <button className="pill" onClick={now} disabled={st.running || st.missing === 0}><Icon name="refresh" size={16} className={st.running ? 'spin' : ''} /> Look now</button>
       </div>
+    </div>
+  );
+}
+
+/** Online lyrics lookup (phone; the server uses FETCH_LYRICS). */
+function LyricsCard() {
+  const [o, setO] = useState<{ online: boolean; wifiOnly: boolean } | null>(null);
+  useEffect(() => { void backend.lyricsSettings?.get().then(setO); }, []);
+  if (!backend.lyricsSettings || !o) return null;
+  const set = async (p: Partial<{ online: boolean; wifiOnly: boolean }>) => { setO(await backend.lyricsSettings!.set(p)); forgetLyrics(); };
+  return (
+    <div className="card">
+      <h2>Lyrics</h2>
+      <p className="muted small">Lyrics come from the song file first. Songs without them, including Spotify and YouTube songs, are looked up on LRCLIB (a free, open lyrics database) when they start playing. Only the song's title, artist, album and length are sent. Found lyrics are kept on the phone.</p>
+      <label className="toggle"><input type="checkbox" checked={o.online} onChange={(e) => set({ online: e.target.checked })} /> Look up lyrics online</label>
+      <label className="toggle"><input type="checkbox" checked={o.wifiOnly} disabled={!o.online} onChange={(e) => set({ wifiOnly: e.target.checked })} /> Only on Wi-Fi</label>
     </div>
   );
 }

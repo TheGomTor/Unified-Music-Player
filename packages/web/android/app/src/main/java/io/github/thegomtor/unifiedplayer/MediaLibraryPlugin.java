@@ -20,6 +20,7 @@ import androidx.activity.result.ActivityResult;
 import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import org.json.JSONObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -137,6 +138,44 @@ public class MediaLibraryPlugin extends Plugin {
             return;
         }
         ensureWriteAccess(call, uriFor(id));
+    }
+
+    /**
+     * Lyrics stored in a phone song's tags. jaudiotagger needs a file, so the song is copied to the cache
+     * (reading only needs READ_MEDIA_AUDIO), read and deleted. Null when there are none or the type isn't supported.
+     */
+    @PluginMethod
+    public void readLyrics(PluginCall call) {
+        String id = call.getString("id");
+        if (id == null) { call.reject("id is required", "BAD_REQUEST"); return; }
+        getBridge().execute(() -> {
+            File work = null;
+            try {
+                Uri uri = uriFor(id);
+                ContentResolver resolver = getContext().getContentResolver();
+                String displayName = null;
+                try (Cursor c = resolver.query(uri, new String[] { MediaStore.Audio.Media.DISPLAY_NAME }, null, null, null)) {
+                    if (c != null && c.moveToFirst()) displayName = c.getString(0);
+                }
+                String ext = TagEditor.supportedExtension(displayName);
+                JSObject out = new JSObject();
+                if (ext == null) { out.put("lyrics", JSONObject.NULL); call.resolve(out); return; }
+                File dir = new File(getContext().getCacheDir(), "lyrics-read");
+                if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("no cache space");
+                work = new File(dir, id + "." + ext);
+                try (InputStream in = resolver.openInputStream(uri); OutputStream o = new FileOutputStream(work)) {
+                    if (in == null) throw new IllegalStateException("can't read the file");
+                    copy(in, o);
+                }
+                String lyrics = TagEditor.readLyrics(work);
+                out.put("lyrics", lyrics == null ? JSONObject.NULL : lyrics);
+                call.resolve(out);
+            } catch (Exception e) {
+                call.reject("Couldn't read the song's lyrics: " + e.getMessage(), "READ_FAILED", e);
+            } finally {
+                if (work != null) work.delete();
+            }
+        });
     }
 
     private Uri uriFor(String id) {

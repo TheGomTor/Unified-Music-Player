@@ -16,6 +16,8 @@ export interface Config {
   mockStreaming: boolean;
   /** Download covers for songs without artwork (MusicBrainz + Cover Art Archive). */
   fetchArtwork: boolean;
+  /** Look up missing lyrics on LRCLIB (lrclib.net). */
+  fetchLyrics: boolean;
   musicBrainzUrl?: string;
   coverArtUrl?: string;
   subsonic: { url: string; user: string; password: string; clientName: string } | null;
@@ -43,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     scanOnStart: bool(env.SCAN_ON_START, true),
     mockStreaming: bool(env.MOCK_STREAMING, false),
     fetchArtwork: bool(env.FETCH_ARTWORK, true),
+    fetchLyrics: bool(env.FETCH_LYRICS, true),
     musicBrainzUrl: env.MUSICBRAINZ_URL?.trim() || undefined,
     coverArtUrl: env.COVERART_URL?.trim() || undefined,
     subsonic:

@@ -15,6 +15,7 @@ import { getSound, subscribeSound } from './soundSettings';
 import { streamingOff, subscribeStreamingOn } from '../backend/streamingSwitch';
 import { logWarn } from '../log/errorLog';
 import { notifyStats } from '../components/useStats';
+import { loadLyrics } from '../components/lyricsCache';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
@@ -53,6 +54,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
+  usePrefetchLyrics(controller);
   usePictureInPicture(controller);
   return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></YtCtx.Provider></Ctx.Provider>;
 }
@@ -97,6 +99,18 @@ function useBackgroundPlayback(c: PlayerController) {
       .then((b) => (b.unrestricted ? undefined : nativePlayback!.requestUnrestrictedBattery()))
       .catch(() => {});
   }, [status]);
+}
+
+/** Look up the lyrics of a song once it has been playing for a moment, so they're ready when Lyrics is opened. */
+function usePrefetchLyrics(c: PlayerController) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
+  const t = s.current;
+  const playing = s.engine.status === 'playing';
+  useEffect(() => {
+    if (!t || !playing) return;
+    const timer = setTimeout(() => { void loadLyrics(t); }, 2000);
+    return () => clearTimeout(timer);
+  }, [t?.id, playing]);
 }
 
 /** Lock-screen / notification / headset controls. */

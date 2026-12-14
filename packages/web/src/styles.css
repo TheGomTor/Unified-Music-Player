@@ -562,3 +562,15 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .icon-btn.star { color: var(--muted); padding: 4px; }
 .icon-btn.star.on { color: #f5b942; }
 .sheet-stats { padding: 0 16px 8px; }
+
+/* ---------- lyrics ---------- */
+.np-foot { gap: 8px; flex-wrap: wrap; }
+.np-lyrics { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lyrics { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; padding: 8px 2px 40px; display: flex; flex-direction: column; gap: 4px;
+  mask-image: linear-gradient(to bottom, transparent, #000 6%, #000 88%, transparent); }
+.lyric-line { font-size: 22px; font-weight: 750; line-height: 1.3; text-align: left; color: rgb(255 255 255 / .45); background: none; border: 0; padding: 6px 0; cursor: pointer; transition: color .25s, transform .25s; }
+.lyric-line.past { color: rgb(255 255 255 / .6); }
+.lyric-line.on { color: #fff; }
+.lyric-line.plain { cursor: default; font-size: 19px; font-weight: 650; color: rgb(255 255 255 / .85); padding: 1px 0; margin: 0; }
+.lyrics-source { margin-top: 18px; }
+.lyrics-empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; }

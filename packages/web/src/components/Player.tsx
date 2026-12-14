@@ -9,6 +9,7 @@ import { go, href } from '../ui/router';
 import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
 import { SongStats } from './Stars';
+import { LyricsPanel } from './Lyrics';
 import { QueueList } from './QueueList';
 import { usePip } from '../ui/pip';
 import { Sheet } from '../ui/Sheet';
@@ -144,14 +145,15 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const openMenu = useTrackMenu();
   const dismiss = useBackLayer(open, onClose);
   const [dy, setDy] = useState(0);
-  const [showQueue, setShowQueue] = useState(false);
+  const [panel, setPanel] = useState<'cover' | 'queue' | 'lyrics'>('cover');
+  const showQueue = panel === 'queue';
   const [showSound, setShowSound] = useState(false);
   const closeSound = useBackLayer(showSound, () => setShowSound(false));
   const drag = useDragDismiss(() => dismiss(), setDy, 120);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const pip = usePip();
-  useEffect(() => { if (pip) setShowQueue(false); }, [pip]);
-  useEffect(() => { if (open) { setDy(0); setShowQueue(false); } }, [open]);
+  useEffect(() => { if (pip) setPanel('cover'); }, [pip]);
+  useEffect(() => { if (open) { setDy(0); setPanel('cover'); } }, [open]);
   useEffect(() => { if (open && !s.current) dismiss(); }, [open, s.current]); // queue cleared
   if (!open || !s.current) return null;
   const t = s.current;
@@ -166,9 +168,11 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <button className="icon-btn" onClick={() => openMenu({ tracks: [t] })} aria-label="More actions"><Icon name="more" /></button>
       </header>
 
-      {isYouTubeTrack(t) && showQueue && <YouTubeStage small />}
+      {isYouTubeTrack(t) && panel !== 'cover' && <YouTubeStage small />}
       {showQueue ? (
         <div className="np-queue"><h2>Up next</h2><QueueList compact /></div>
+      ) : panel === 'lyrics' ? (
+        <div className="np-lyrics"><LyricsPanel track={t} /></div>
       ) : (
         <div className="np-cover" {...drag}
           onPointerDown={(e) => { drag.onPointerDown(e); swipe.current = { x: e.clientX, y: e.clientY }; }}
@@ -200,8 +204,11 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <button className={`pill${s.sleep ? ' accent' : ''}`} onClick={() => setShowSound(true)} aria-label="Sound and sleep timer">
           <Icon name={s.sleep ? 'clock' : 'eq'} size={18} /> Sound
         </button>
-        <button className={`pill${showQueue ? ' on' : ''}`} onClick={() => setShowQueue((q) => !q)}>
-          <Icon name="queue" size={18} /> {showQueue ? 'Show cover' : `Up next${upNext > 0 ? ` · ${upNext}` : ''}`}
+        <button className={`pill${panel === 'lyrics' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'lyrics' ? 'cover' : 'lyrics'))} aria-pressed={panel === 'lyrics'}>
+          <Icon name="mic" size={18} /> Lyrics
+        </button>
+        <button className={`pill${showQueue ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'queue' ? 'cover' : 'queue'))} aria-pressed={showQueue}>
+          <Icon name="queue" size={18} /> {`Up next${upNext > 0 ? ` · ${upNext}` : ''}`}
         </button>
       </footer>
       <Sheet open={showSound} onDismiss={closeSound} label="Sound">
