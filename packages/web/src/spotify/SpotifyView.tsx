@@ -1,3 +1,4 @@
+import { useSpotifyInApp } from './InAppSection';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { SpotifyAlbum, Track } from '@ump/core';
 import { backend } from '../backend';
@@ -51,6 +52,7 @@ export function SpotifyView() {
   const sp = backend.spotify;
   const player = usePlayer();
   const st = useSpotifyStatus();
+  const inApp = useSpotifyInApp();
   const [query, setQuery] = useState(memory.query);
   const [kind, setKind] = useState<Kind>(memory.kind);
   const [songs, setSongs] = useState(memory.songs);
@@ -90,7 +92,7 @@ export function SpotifyView() {
     <div className="page youtube spotify">
       <PageHead brand title="Spotify" />
       {st && !ready && <div className="notice"><span>Connect your Spotify account in <a href="#/settings">⚙ Settings</a> to search Spotify.</span></div>}
-      {st?.appInstalled === false && <div className="notice">Spotify songs play in the Spotify app. <button className="pill small" onClick={() => void sp.openStore()}>Install Spotify</button></div>}
+      {st?.appInstalled === false && !inApp && <div className="notice">Spotify songs play in the Spotify app. <button className="pill small" onClick={() => void sp.openStore()}>Install Spotify</button></div>}
       {st?.premium === false && <div className="notice">Playing chosen Spotify songs needs Spotify Premium. You can still search, like and save songs.</div>}
       <form className="search-box" onSubmit={submit} role="search">
         <Icon name="search" size={20} />

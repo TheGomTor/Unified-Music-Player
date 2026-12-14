@@ -14,6 +14,7 @@ import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
 import { useTidalStatus } from '../tidal/TidalView';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
+import { SpotifyInAppSection, useSpotifyInApp } from '../spotify/InAppSection';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn } from './useStreaming';
 import { ImportSection } from './ImportPicker';
@@ -356,6 +357,7 @@ function SpotifyCard() {
   const { toast } = useAppData();
   const sp = backend.spotify!;
   const st = useSpotifyStatus();
+  const inApp = useSpotifyInApp();
   const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
@@ -386,12 +388,13 @@ function SpotifyCard() {
           <p className="small">{st.signedIn ? <>Signed in{st.user ? <> as <b>{st.user}</b></> : null}{st.premium === false ? ' · Spotify Premium is needed to play songs' : ''}</> : 'Not signed in'}</p>
           <div className="actions-row">
             {!st.signedIn && <button className="pill accent" disabled={busy} onClick={() => void act(async () => { await sp.signIn(); })}>Sign in to Spotify</button>}
-            {st.signedIn && <button className="pill" disabled={busy} onClick={() => void act(() => sp.connectApp())}>Connect the Spotify app</button>}
-            {st.appInstalled === false && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
+            {st.signedIn && !inApp && <button className="pill" disabled={busy} onClick={() => void act(() => sp.connectApp())}>Connect the Spotify app</button>}
+            {st.appInstalled === false && !inApp && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
             {st.signedIn && <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>}
           </div>
         </>
       )}
+      {st?.signedIn && <SpotifyInAppSection sp={sp} />}
       {st?.signedIn && sync && <ImportSection source={sp} service="Spotify" sync={sync} />}
       {sync?.error && <div className="notice error">{sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}

@@ -75,6 +75,8 @@ export interface SpotifySource extends PlaylistImporter {
   status(): Promise<SpotifyStatus>;
   getClientId(): Promise<string | null>;
   setClientId(id: string): Promise<{ ok: boolean; message: string }>;
+  /** A current access token for Spotify's Web Playback SDK, and whether the sign-in allows playback ("streaming"). */
+  playbackToken(): Promise<{ token: string | null; playbackScopes: boolean }>;
   /** Opens Spotify's sign-in page; the app comes back by itself when it's done. */
   signIn(): Promise<void>;
   signOut(): Promise<void>;

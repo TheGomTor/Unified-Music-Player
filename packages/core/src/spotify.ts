@@ -13,6 +13,16 @@ export const spotifyTrackUri = (t: Pick<Track, 'sourceId'>) => `spotify:track:${
 
 /** user-read-private lets searches use the account's country (market=from_token) and shows whether it's Premium. */
 export const SPOTIFY_SCOPES = ['user-read-private', 'user-library-read', 'playlist-read-private', 'playlist-read-collaborative'];
+/**
+ * Extra permissions for playing inside Tunebridge with Spotify's Web Playback SDK (no Spotify app). Asked for at sign-in,
+ * but optional: a sign-in without them still works for search, likes and App Remote playback.
+ */
+export const SPOTIFY_PLAYBACK_SCOPES = ['streaming', 'user-read-email', 'user-modify-playback-state', 'user-read-playback-state'];
+export function hasSpotifyPlaybackScopes(granted: string | null | undefined): boolean {
+  if (granted == null) return false;
+  const have = new Set(granted.split(/\s+/).filter(Boolean));
+  return SPOTIFY_PLAYBACK_SCOPES.every((s) => have.has(s));
+}
 /** Results per search page: the most Spotify allows apps in development mode. */
 export const SPOTIFY_SEARCH_LIMIT = 10;
 /** Message for a sign-in that is missing permissions this version needs. */

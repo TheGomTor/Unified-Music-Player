@@ -14,9 +14,12 @@ const END_SLACK_MS = 1500;
  * End of song: Spotify reports a different song (it moved on by itself) or stops at the end; then we
  * report "ended" and the controller plays the next song of our queue.
  */
+/** What the adapter needs from whatever plays Spotify: the App Remote plugin, or the Web Playback SDK (spotify/webPlayer.ts). */
+export type SpotifyRemote = Pick<SpotifyNative, 'connect' | 'play' | 'pause' | 'resume' | 'seekTo' | 'addListener'>;
+
 export class SpotifyExternalPlayer implements ExternalPlayer {
-  readonly controlsVolume = false;
-  readonly effectsTarget = 'spotify';
+  readonly controlsVolume: boolean = false;
+  readonly effectsTarget: string = 'spotify';
   private events: ExternalEvents | null = null;
   private uri: string | null = null;
   /** Spotify is playing (or was asked to play) our song. */
@@ -30,7 +33,7 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
   private early: SpotifyPlayerState | null = null;
 
   constructor(
-    private native: SpotifyNative,
+    protected native: SpotifyRemote,
     private clientId: () => Promise<string | null>,
     private now: () => number = () => Date.now(),
   ) {
@@ -126,7 +129,7 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
   prepare() { void this.ensureConnected().catch(() => {}); }
 
   /** The Spotify app has its own volume (the phone's media volume). */
-  setVolume() {}
+  setVolume(_volume?: number, _muted?: boolean) {}
 
   private currentSec(): number {
     if (!this.last) return this.startAt;

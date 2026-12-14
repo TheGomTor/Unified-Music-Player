@@ -675,3 +675,10 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .recap-summary { display: flex; gap: 22px; margin: 8px 0; }
 .recap-num { font-size: 34px; font-weight: 900; }
 .recap .pill.accent { margin-top: 14px; }
+
+/* Settings › Spotify › Play inside Tunebridge */
+.inapp { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.inapp h3 { margin: 0; font-size: 15px; }
+.inapp-steps { list-style: none; margin: 4px 0; padding: 0; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+.inapp-steps .ok { color: var(--ok); }
+.inapp-steps .bad { color: var(--danger); }

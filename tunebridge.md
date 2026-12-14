@@ -369,6 +369,20 @@ packages/
   client's page size to 10 and retries, and paging follows the items received. Spotify songs (`spotify:<id>`) are saved to the library like YouTube songs. **Playback** remote-controls the Spotify app
   (Premium) with the vendored App Remote SDK (`android/app/libs/spotify-app-remote-release-0.8.0.aar` + Gson):
   `SpotifyPlugin.java` ↔ `spotify/externalPlayer.ts`, which detects the end of a song from the player state.
+  **Playing inside Tunebridge without the Spotify app** (test, off by default): `spotify/webPlayer.ts` runs Spotify's official
+  Web Playback SDK (`sdk.scdn.co/spotify-player.js`) in our WebView. `SpotifyWebDriver` has the App Remote plugin's interface
+  (`SpotifyRemote`), so `SpotifyInAppPlayer extends SpotifyExternalPlayer` reuses its queue/seek/end logic; songs start on our
+  SDK device ("Tunebridge") with `PUT /me/player/play?device_id=` (relinked songs reported by `linked_from`); volume works and the
+  phone EQ targets the whole output like YouTube. It's registered before the App Remote adapter and handles Spotify songs only
+  while `ump.spotifyInApp.v1` is on. Needs Premium, Widevine (Capacitor's `BridgeWebChromeClient` grants the WebView's
+  protected-media request) and the scopes `SPOTIFY_PLAYBACK_SCOPES` (streaming, user-read-email, user-modify-playback-state,
+  user-read-playback-state), now asked for at every sign-in but optional (older sign-ins sign in again;
+  `SpotifyService.playbackToken()`). Settings › Spotify › **Play inside Tunebridge (test)** (`spotify/InAppSection.tsx`,
+  `testSpotifyInApp`) checks Widevine, sign-in, permissions, the SDK's ready event and a few seconds of a song, logs the result,
+  and only then offers the switch (`ump.spotifyInAppTested.v1`). With it on, "Install Spotify"/"Connect the Spotify app" are
+  hidden. Spotify documents the SDK for browsers, not app WebViews, and its developer terms may not allow it in a mobile app:
+  check before phase 5. YouTube already needs no YouTube app (official IFrame player in the WebView; "Open in YouTube Music" is
+  optional), so `android-youtube-player` (a native wrapper of the same IFrame API) isn't used.
   **One queue:** Spotify songs mix with every other source (the user chose this knowing Spotify's developer rules
   forbid mixing, which can get the client ID revoked). The engine calls `prepare()` when a Spotify song is next, which
   connects early (one connection at a time: `ensureConnected` shares a pending connect, and `SpotifyPlugin.connect` makes later
@@ -580,6 +594,8 @@ See `.env.example`. Summary:
 - `core/test/listening.test.ts`, `core/test/scrobble.test.ts`, `server/test/listening.test.ts`, `web/test/device-backend.test.ts`
   (scrobbling): stats periods/ranking/artist splitting, recaps, Last.fm signing and requests, ListenBrainz payloads, batching,
   retries and sign-outs, offline queue, secrets only in the keystore.
+- `web/test/spotify-web.test.ts`: Spotify Web Playback SDK adapter with a fake SDK (device play request, state, seek, volume, end,
+  DRM/permission/Premium errors, the in-app test).
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.
