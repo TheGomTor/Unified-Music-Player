@@ -5,6 +5,8 @@ export class FakeAudio extends EventTarget implements AudioLike {
   static all: FakeAudio[] = [];
   /** URLs that fail with MEDIA_ERR_SRC_NOT_SUPPORTED when loaded. */
   static failing = new Set<string>();
+  /** Also fail any URL this matches. */
+  static failingIf: ((src: string) => boolean) | null = null;
   /** When set, play() rejects with this error name (e.g. autoplay policy). */
   static playRejection: string | null = null;
 
@@ -32,7 +34,7 @@ export class FakeAudio extends EventTarget implements AudioLike {
     this.currentTime = 0;
     this.error = null;
     if (!this.src) { this.duration = NaN; return; }
-    if (FakeAudio.failing.has(this.src)) { this.error = { code: 4 }; this.fire('error'); return; }
+    if (FakeAudio.failing.has(this.src) || FakeAudio.failingIf?.(this.src)) { this.error = { code: 4 }; this.fire('error'); return; }
     this.duration = 100;
     this.fire('loadedmetadata');
   }
@@ -57,5 +59,5 @@ export class FakeAudio extends EventTarget implements AudioLike {
   tick(t: number) { this.currentTime = t; this.fire('timeupdate'); }
   end() { this.currentTime = this.duration; this.paused = true; this.fire('pause'); this.fire('ended'); }
 
-  static reset() { FakeAudio.all = []; FakeAudio.failing.clear(); FakeAudio.playRejection = null; }
+  static reset() { FakeAudio.all = []; FakeAudio.failing.clear(); FakeAudio.failingIf = null; FakeAudio.playRejection = null; }
 }

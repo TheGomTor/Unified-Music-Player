@@ -485,7 +485,10 @@ packages/
   on the Track, which both backends' `streamUrl`/`artworkUrl` return as is) and **replaces the queue** when played; it never counts
   as a play or skip (`trackListen` skips `radio`), endless radio leaves it alone, and Now Playing shows LIVE. It always plays
   what's on now: the engine ignores a saved spot for it (`isLiveStream`) and reconnects when it's played after a pause, instead
-  of carrying on from the audio buffered when it paused. **Podcasts**: search via
+  of carrying on from the audio buffered when it paused. Each connection gets a fresh address (`?ump_live=<time>`,
+  engine `liveUrl`) so the WebView can't hand back audio it kept from an earlier connection to the same address (that started
+  where the old connection started); a station that refuses the mark is retried once on its plain address (`plainLive`).
+  Stations are never preloaded. **Podcasts**: search via
   Apple's directory (iTunes Search API, `media=podcast`), RSS feeds parsed by core `parseFeed` (audio enclosures only, newest 50,
   id `podcast:<md5(feed+guid)>`). Follow keeps the show and its episodes; episodes out before following aren't new (`newSince`); New
   episodes = later and not played, "Mark all as seen" clears them. Followed feeds are checked at start-up (at most hourly,

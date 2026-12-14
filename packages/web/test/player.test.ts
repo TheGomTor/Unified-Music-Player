@@ -699,6 +699,34 @@ describe('Radio & Podcasts in the player', () => {
     expect(player.getSnapshot().engine.status === 'playing' || player.getSnapshot().engine.status === 'loading').toBe(true);
   });
 
+  it('connects a station afresh every time, so the phone cannot replay audio it kept', async () => {
+    const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
+    player.playTracks([station, tr('L1')]);
+    await flush();
+    const first = active()!.src;
+    expect(first).toMatch(/^\/s\/radio:S1\?ump_live=/);
+    // Never preloaded (a buffered station would be old by the time it plays).
+    expect(FakeAudio.all.some((a) => a.paused && a.src.includes('radio:S1'))).toBe(false);
+    player.next();
+    await flush();
+    player.playTracks([station]);
+    await new Promise((r) => setTimeout(r, 5));
+    await flush();
+    expect(active()!.src).toMatch(/ump_live=/);
+    expect(active()!.src).not.toBe(first);
+  });
+
+  it('plays a station from its plain address if it refuses the fresh-connection mark', async () => {
+    FakeAudio.failingIf = (src) => src.includes('ump_live');
+    const errors: string[] = [];
+    engine.on('error', (id) => errors.push(id));
+    player.playTracks([{ ...tr('S2', 'radio'), durationSec: null, url: 'https://r/s2' }]);
+    await flush(); await flush();
+    expect(active()!.src).toBe('/s/radio:S2');
+    expect(player.getSnapshot().engine.status).not.toBe('error');
+    expect(errors).toEqual([]);
+  });
+
   it('a radio station never counts as a play or skip, and endless radio leaves it alone', async () => {
     const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
     const listens: string[] = [];
