@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
@@ -275,6 +275,9 @@ export class DeviceBackend implements Backend {
 
   async albums(q: AlbumQuery = {}) { await this.ready; return summarizeAlbums(this.catalog.browseTracks(), q); }
   async artists(q: ArtistQuery = {}) { await this.ready; return summarizeArtists(this.catalog.browseTracks(), q); }
+  async genres(q: GenreQuery = {}) { await this.ready; return summarizeGenres(this.catalog.browseTracks(), q); }
+  async years(q: { source?: SourceFilter } = {}) { await this.ready; return summarizeYears(this.catalog.browseTracks(), q); }
+  async browseSongs(sel: SongSelection) { await this.ready; return browseSongs(this.catalog.browseTracks(), sel); }
   async browseTrackIds(sel: BrowseSelection) { await this.ready; return browseTrackIds(this.catalog.browseTracks(), sel); }
 
   async providers() {

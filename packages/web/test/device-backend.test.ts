@@ -493,6 +493,9 @@ describe('DeviceBackend likes and saved YouTube songs', () => {
     expect(found[0]).toMatchObject({ kind: 'streaming', album: 'Tube Album', hasArtwork: true });
     expect(b.artworkUrl(found[0])).toBe('https://i.ytimg.com/vi/abc/mqdefault.jpg');
     expect((await b.albums({ q: 'Tube Album' })).albums[0]).toMatchObject({ album: 'Tube Album', artist: 'Tuber', trackCount: 1 });
+    expect((await b.browseSongs({ artist: 'tuber' })).map((t) => t.id)).toContain('youtube:abc');
+    expect((await b.genres()).genres).toEqual(expect.any(Array));
+    expect((await b.years()).decades).toEqual(expect.any(Array));
 
     // A mixed playlist and liked songs.
     const pl = await b.createPlaylist('Mix', ['local:1', 'youtube:abc', 'local:2']);

@@ -80,6 +80,28 @@ describe('library API', () => {
     expect(JSON.stringify(albums)).not.toMatch(/artworkRef|"path"/);
   });
 
+  it('browses genres, years and an artist\'s / genre\'s / year\'s songs', async () => {
+    const all = (await json('GET', '/api/tracks?limit=1000')).body.tracks as any[];
+    const { genres } = (await json('GET', '/api/genres')).body;
+    const tagged = all.filter((t) => t.genre);
+    expect(genres.length > 0).toBe(tagged.length > 0);
+    if (genres.length) {
+      const g = genres[0];
+      const songs = (await json('GET', `/api/browse/songs?genre=${enc(g.name)}`)).body.tracks;
+      expect(songs).toHaveLength(g.trackCount);
+      expect((await json('GET', `/api/albums?genre=${enc(g.name)}`)).body.total).toBe(g.albumCount);
+    }
+    const { decades } = (await json('GET', '/api/years')).body;
+    expect(decades.reduce((n: number, d: any) => n + d.trackCount, 0)).toBe(all.filter((t) => t.year).length);
+    if (decades.length) {
+      const y = decades[0].years[0];
+      expect((await json('GET', `/api/browse/songs?yearFrom=${y.year}&yearTo=${y.year}`)).body.tracks).toHaveLength(y.trackCount);
+    }
+    expect((await json('GET', '/api/browse/songs?yearFrom=abc')).body.tracks).toHaveLength(all.length);
+    const artist = all[0].albumArtist || all[0].artist;
+    expect((await json('GET', `/api/browse/songs?artist=${enc(artist)}`)).body.tracks.map((t: any) => t.id)).toContain(all[0].id);
+  });
+
   it('lists the songs of selected albums/artists, or of everything a search shows', async () => {
     const albums = (await json('GET', '/api/albums?limit=1000')).body.albums;
     const one = albums[0];

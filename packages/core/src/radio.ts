@@ -2,6 +2,7 @@ import type { Track } from './track';
 import { normalizeText } from './catalog';
 import { EMPTY_STATS, type TrackStats } from './stats';
 import { mulberry32 } from './random';
+import { artistsOf } from './browse';
 
 /**
  * Endless radio from the user's own library: when the queue is about to run out, more songs like the
@@ -48,13 +49,16 @@ export function favouriteScore(id: string, s: TrackStats | undefined, liked: Rea
 /** How close a song is to the seeds: same artist counts most, then genre, then a similar year. */
 export function similarity(t: Track, seeds: readonly Track[]): number {
   if (!seeds.length) return 0;
-  const a = artistKey(t), g = genreKey(t);
+  const g = genreKey(t);
+  // "A feat. B" shares an artist with A's and with B's songs.
+  const names = (x: Track) => artistsOf(x).map((n) => normalizeText(n.trim())).filter(Boolean);
+  const mine = new Set(names(t));
   let best = 0;
   seeds.forEach((s, i) => {
     // The newest seeds count most.
     const w = 0.6 + 0.4 * ((i + 1) / seeds.length);
     let v = 0;
-    if (a && a === artistKey(s)) v += 4;
+    if (names(s).some((n) => mine.has(n))) v += 4;
     if (g && g === genreKey(s)) v += 2.5;
     if (t.year && s.year && Math.abs(t.year - s.year) <= 5) v += 0.8;
     best = Math.max(best, v * w);

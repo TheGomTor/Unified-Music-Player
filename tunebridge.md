@@ -63,7 +63,7 @@ packages/
            App.tsx              shell: sidebar (desktop) / bottom tab bar (phone), mini player, full-screen player, shortcuts
            ui/                  icons, router (hash routes), theme (album-art accent → --accent CSS vars),
                                 gestures (long-press, swipe), layers (Android back closes the top overlay), Sheet, TrackMenu
-           pages/               Home, Search, Library (playlists/albums/artists/songs/removed), Album, Artist, Playlist, SmartPlaylist, Queue
+           pages/               Home, Search, Library (playlists/albums/artists/genres/years/songs/removed), Album, Artist, Genre/Years (Browse), Playlist, SmartPlaylist, Queue
            components/          TrackList (swipe right = queue, left = play next, long-press = menu), Cards, Player
                                 (MiniPlayer, PlayerBar, NowPlaying), QueueList, Reorder, Settings, RemovedList
 ```
@@ -92,6 +92,16 @@ packages/
   across syncs; its **Clear** (Home) asks: "Just clear the list" (only albums added after that moment show, localStorage
   `ump.recentClearedAt.v1`) or "Also remove the songs" (the shown albums' songs via `browseTrackIds` + `useRemoveFromLibrary`,
   restorable from Library › Removed); "Recently played" is the player's local history (`ump.history.v1`, 50 entries).
+- **Genres, years and several artists** (`core/browse.ts`): `splitArtists` always splits feat./ft./featuring, ";" and
+  " / ", and "&", "," and "/" only when the tag has ";" or every part is a known artist (`knownArtists`: album artists and
+  feat.-split names), so "Simon & Garfunkel" and "AC/DC" stay one. `artistsOf` = tagged album artist + those names: a song
+  counts under each for Library › Artists, artist pages (`browseSongs`, albums filtered by any of them), Remove artists and
+  endless radio's "same artist". Albums still group by album artist. `mainArtistOf` (album artist, else the first name) is
+  where Now Playing's artist link goes; the song menu shows "Go to <name>" per artist. `genresOf` splits genre tags on
+  `; , / |`; `summarizeGenres` (a song under each genre, 2×2 cover mosaic), `summarizeYears` (decades, then years, newest
+  first; albums by their own year). Library › **Genres** and **Years** tabs, `#/genre/<name>` and `#/years/<y>` or
+  `#/years/<from>-<to>` (`pages/Browse.tsx`: albums shelf + songs). Backend `genres`, `years`, `browseSongs`; `albums`
+  takes `genre`, `yearFrom`, `yearTo`.
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read
   filters it out, and since syncs/rescans only rewrite `tracks`, they can't bring it back. Device: `removed.v1` in
@@ -451,6 +461,8 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 5. [done] Home-screen widget (cover, play/pause, next): see "Home-screen widgets".
 6. [done] Queue tools + endless radio: see "Queue tools and endless radio" (the user picked only Save as playlist from the queue tools).
 7. Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
+   - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
+   - 7b Folders tab + excluded folders.
 8. Duplicate finder + batch tag editing.
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
 10. Android Auto.
@@ -480,7 +492,8 @@ See `.env.example`. Summary:
 ## API
 `GET /api/tracks?q&source=all|local|streaming&provider&artist&album&limit&offset` ·
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
-`GET /api/albums?q&artist&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
+`GET /api/albums?q&artist&genre&yearFrom&yearTo&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
+`GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
 `DELETE /api/playlists/:id/entries/:position` · `POST /api/library/remove` (`{trackIds}`) · `GET /api/library/removed` ·
@@ -511,6 +524,8 @@ See `.env.example`. Summary:
   matching, title cleanup, file lyrics first, caching and the off switch.
 - `core/test/radio.test.ts`, `web/test/player.test.ts` (endless radio), `server/test/api.test.ts` + `web/test/device-backend.test.ts`
   (radio): similarity order, skipped songs left out, favourites preferred, top-up timing, ended queue, repeat.
+- `core/test/browse.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (browse): artist splitting
+  (feat., ";", known names), per-artist counts, genres, decades/years, year and genre filters on both backends.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.
