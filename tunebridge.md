@@ -462,6 +462,13 @@ packages/
   Recently played. The switch stays visible while off, even if no longer set up, so it can be switched back on.
   `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
+- **Settings layout** (`components/Fold.tsx`, `SettingsView.tsx`): cards in groups (Library, Playback & sound, Streaming
+  services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
+  as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
+  set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
+  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). **Open all / Close all** at the top. Closed
+  bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
+  the service's card before scrolling to it (`setFoldOpen`).
 - **Setup guides** (`docs/guides/`: README index, youtube-setup, spotify-setup, tidal-setup, scrobbling-setup): written for non-technical
   people (numbered steps, exact button names, "What you should see now", "If something goes wrong"). Bundled with Vite
   `?raw` (`web/src/guides/guides.ts`) and shown by `pages/Guide.tsx` at `#/guide/<id>` with a tiny React Markdown reader
@@ -596,6 +603,7 @@ See `.env.example`. Summary:
   retries and sign-outs, offline queue, secrets only in the keystore.
 - `web/test/spotify-web.test.ts`: Spotify Web Playback SDK adapter with a fake SDK (device play request, state, seek, volume, end,
   DRM/permission/Premium errors, the in-app test).
+- `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,
   sleep timer; presets and settings normalisation.

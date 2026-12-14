@@ -682,3 +682,17 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .inapp-steps { list-style: none; margin: 4px 0; padding: 0; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
 .inapp-steps .ok { color: var(--ok); }
 .inapp-steps .bad { color: var(--danger); }
+
+/* Settings: groups of folding cards (components/Fold.tsx) */
+.settings-tools { display: flex; justify-content: flex-end; max-width: 680px; }
+.settings-group { margin: 14px 4px 0; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); max-width: 680px; }
+.settings .card.fold { gap: 0; padding: 0; }
+.fold-head { display: flex; align-items: center; gap: 12px; padding: 0 18px 0 0; }
+.fold-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 16px 0 16px 18px; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
+.fold-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fold-status { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold-chev { flex: none; color: var(--muted); transition: transform .18s; }
+.fold.open .fold-chev, .flip { transform: rotate(180deg); }
+.fold-body { display: flex; flex-direction: column; gap: 12px; padding: 0 18px 18px; }
+.fold-body[hidden] { display: none; }
+.small-pill { font-size: 13px; padding: 6px 12px; min-height: 0; }

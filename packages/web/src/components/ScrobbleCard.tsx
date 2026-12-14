@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Fold } from './Fold';
 import { backend } from '../backend';
 import type { ScrobbleStatus } from '../backend/types';
 import { useAppData } from '../AppData';
@@ -69,8 +70,7 @@ export function ScrobbleCard() {
   };
 
   return (
-    <div className="card" id="service-scrobble">
-      <h2>Scrobbling</h2>
+    <Fold id="service-scrobble" title="Scrobbling" status={[st.lastfm.user && `Last.fm: ${st.lastfm.user}`, st.listenbrainz.user && `ListenBrainz: ${st.listenbrainz.user}`].filter(Boolean).join(' · ') || 'Not set up'} defaultOpen={Boolean(st.lastfm.user || st.listenbrainz.user)}>
       <p className="muted small">Send the songs you play to Last.fm and/or ListenBrainz. A song counts once you've heard half of it or 4 minutes, like your play counts. Plays made offline wait on the phone and are sent later.</p>
 
       <h3>Last.fm</h3>
@@ -124,6 +124,6 @@ export function ScrobbleCard() {
         {st.queued > 0 && <div className="actions-row"><button className="pill" disabled={busy === 'send'} onClick={async () => { setBusy('send'); try { await sc.flush(); } finally { setBusy(''); } }}>{busy === 'send' ? 'Sending…' : 'Send now'}</button></div>}
       </>}
       <div className="actions-row"><a className="pill" href={href.stats()}>Your listening stats</a></div>
-    </div>
+    </Fold>
   );
 }
