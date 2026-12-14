@@ -484,6 +484,22 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(ext.log.length).toBe(n);
   });
 
+  it('in the car (Android Auto), skips YouTube songs even with the phone in front', async () => {
+    player.playTracks([yt('Y1'), tr('L1'), yt('Y2'), tr('L2')]);
+    player.setInCar(true);
+    await flush();
+    expect(ext.log).toContain('pause');
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    expect(engine.preloadedTrackId).toBe('local:L2'); // looks past Y2
+    expect(player.getSnapshot().notice).toMatch(/in the car/);
+    // The screen going off in the car changes nothing; leaving the car lets YouTube songs play again.
+    player.setHidden(true, { screenOff: true });
+    player.setHidden(false);
+    player.setInCar(false);
+    player.jump(player.getSnapshot().queue.items[2].uid);
+    expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
+  });
+
   it('a paused YouTube song stays put in the background; nothing left to play stops there', async () => {
     player.playTracks([yt('Y1'), tr('L1')]);
     player.pause();

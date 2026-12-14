@@ -36,14 +36,14 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 const yt: Track = { id: 'youtube:v1', providerId: 'youtube', sourceId: 'v1', kind: 'streaming', title: 'T', artist: 'A', album: 'B', durationSec: 100, hasArtwork: false };
 
 describe('YouTube player state', () => {
-  it("doesn't stay on loading when the video moves between Now Playing and the floating box", async () => {
+  it("doesn't stay on loading when the video moves between Now Playing and the mini player", async () => {
     const p = new YouTubeExternalPlayer(() => false);
     const states: string[] = [];
     p.attach(el() as unknown as HTMLElement);
     p.load(yt, { autoplay: true }, { state: (s) => { if (s.status) states.push(s.status); }, ended() {}, error() {} });
     await flush();
     expect(states.at(-1)).toBe('playing');
-    // Now Playing closes and the floating box takes over in the same moment; the video never stops.
+    // Now Playing closes and the mini player takes over in the same moment; the video never stops.
     p.attach(null);
     p.attach(el() as unknown as HTMLElement);
     await flush();

@@ -7,6 +7,7 @@ service needs a one-time setup. These guides walk you through it step by step. N
 - [Spotify](spotify-setup.md): about 5 minutes. You need Spotify Premium to play songs.
 - [Scrobbling to Last.fm and ListenBrainz](scrobbling-setup.md): about 5 minutes, free. Sends the songs you play
   to your profile there.
+- [Android Auto (in the car)](android-auto-setup.md): about 3 minutes, one time. Shows Tunebridge on your car's screen.
 
 The same guides are inside the app: open **Settings**, find the service and tap **Show me how**.
 

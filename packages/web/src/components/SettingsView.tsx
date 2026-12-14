@@ -5,7 +5,8 @@ import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
 import { backend, type SubsonicSettings } from '../backend';
-import { nativePlayback } from '../backend/native';
+import { nativeCar, nativePlayback } from '../backend/native';
+import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead, plural } from '../pages/shared';
@@ -57,6 +58,7 @@ export function SettingsView() {
       </Fold>
       {nativePlayback && <BackgroundCard />}
       {backend.youtube && <ScreenCard />}
+      {nativeCar && <CarCard />}
 
       <h3 className="settings-group">Streaming services</h3>
       {backend.youtube && <YouTubeKeyForm />}
@@ -101,7 +103,7 @@ function ScreenCard() {
   const youtube = useStreamingSetup().youtube;
   return (
     <Fold id="youtube-playback" title="YouTube playback" status={!youtube ? 'YouTube not set up' : [on && 'Screen stays on', lock && 'Over lock screen'].filter(Boolean).join(' · ') || 'Off'} defaultOpen={youtube && (on || lock)}>
-      <p className="muted small">YouTube songs only play while the video is on screen (in Now Playing or the small floating box above the player), so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With “Keep screen on”, the screen doesn't switch off while a YouTube song plays; it only dims after 30 seconds without a touch (tap to brighten).</p>
+      <p className="muted small">YouTube songs only play while the video is on screen (in Now Playing or the mini player's cover), so they pause when the phone locks. Minimising the app while one plays shows it in a small floating window instead. With “Keep screen on”, the screen doesn't switch off while a YouTube song plays; it only dims after 30 seconds without a touch (tap to brighten).</p>
       <label className="toggle"><input type="checkbox" checked={on} onChange={(e) => setKeepScreenOnEnabled(e.target.checked)} /> Keep screen on for YouTube</label>
       <p className="muted small">With “Show over the lock screen”, the player stays on top of the lock screen while a YouTube song is on, so it keeps playing there without unlocking. The power button still turns the screen off (no app can stop that): the song pauses and continues when you wake the phone.</p>
       <label className="toggle"><input type="checkbox" checked={lock} onChange={(e) => setLockScreenEnabled(e.target.checked)} /> Show over the lock screen</label>
@@ -110,6 +112,21 @@ function ScreenCard() {
 }
 
 /** Keep playing with the screen off: battery exemption status and shortcuts (Android only). */
+function CarCard() {
+  const connected = useCarConnected();
+  return (
+    <Fold id="android-auto" title="Android Auto" status={connected ? 'Connected to the car' : 'Not connected'} defaultOpen={false}>
+      <p className="muted">
+        Tunebridge shows on your car's screen with Android Auto: Recently played, Playlists and Liked songs, and the
+        car's buttons control the music. YouTube songs are skipped while the phone is connected to the car (YouTube
+        needs its video showing). Because Tunebridge isn't from the Play Store, Android Auto needs one setting switched
+        on first.
+      </p>
+      <GuideLink id="auto" />
+    </Fold>
+  );
+}
+
 function BackgroundCard() {
   const [unrestricted, setUnrestricted] = useState<boolean | null>(null);
   const check = () => { nativePlayback?.batteryStatus().then((b) => setUnrestricted(b.unrestricted), () => {}); };

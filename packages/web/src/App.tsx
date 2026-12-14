@@ -8,11 +8,11 @@ import { PlayerProvider, usePlayer, usePlayerState } from './player/PlayerContex
 import { TrackMenuProvider } from './ui/TrackMenu';
 import { useApplyTheme, useArtColor } from './ui/theme';
 import { useHomeWidget } from './player/homeWidget';
+import { useCar } from './player/car';
 import { Icon, type IconName } from './ui/icons';
 import { href, useRoute, type Route } from './ui/router';
 import { LikedSongsPage } from './pages/Liked';
 import { MiniPlayer, NowPlaying, PlayerBar } from './components/Player';
-import { YouTubeFloat } from './components/YouTubeFloat';
 import { PlaylistTile } from './components/Cards';
 import { Home } from './pages/Home';
 import { Search } from './pages/Search';
@@ -159,6 +159,7 @@ function Shell() {
   const artColor = useArtColor(current);
   useApplyTheme(artColor);
   useHomeWidget(artColor, () => setNpOpen(true));
+  useCar();
   useKeyboardShortcuts(() => setNpOpen(true));
   // New page: start at the top (but keep position when only the library tab changes).
   const pageKey = route.kind === 'library' ? 'library' : JSON.stringify(route);
@@ -181,12 +182,10 @@ function Shell() {
             {t.action && <button className="toast-action" onClick={() => { dismissToast(t.id); t.action!.run(); }}>{t.action.label}</button>}
           </div>
         ))}</div>
-        <div className="phone-only"><MiniPlayer onOpen={() => setNpOpen(true)} /></div>
+        <div className="phone-only"><MiniPlayer npOpen={npOpen} onOpen={() => setNpOpen(true)} /></div>
         <div className="desktop-only"><PlayerBar onOpen={() => setNpOpen(true)} /></div>
         <TabBar route={route} />
       </div>
-      {/* A YouTube song can only play visibly: with Now Playing closed it plays in a floating box. */}
-      <YouTubeFloat npOpen={npOpen} onOpen={() => setNpOpen(true)} />
       <NowPlaying open={npOpen} onClose={() => setNpOpen(false)} />
     </div>
   );

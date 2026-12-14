@@ -60,7 +60,11 @@ export class PlayerController {
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   private history: Track[] = [];
   /** App in the background / screen off: YouTube songs can't play then, so they're skipped. */
-  private hidden = false;
+  /** The app is in the background (or the screen is off). */
+  private appHidden = false;
+  /** Android Auto is connected: the phone's screen isn't what the user looks at, so YouTube songs can't play. */
+  private inCar = false;
+  private get hidden() { return this.appHidden || this.inCar; }
   /** The YouTube song paused because the screen went off: it continues when the screen comes back. */
   private resumeOnWake: string | null = null;
   /** Songs that can only play while visible (YouTube); skipped in the background. */
@@ -204,8 +208,25 @@ export class PlayerController {
    * screen merely went off (power button), the song is paused instead and continues when the phone wakes.
    */
   setHidden(hidden: boolean, opts: { screenOff?: boolean } = {}) {
-    if (this.hidden === hidden) return;
-    this.hidden = hidden;
+    if (this.appHidden === hidden) return;
+    const before = this.hidden;
+    this.appHidden = hidden;
+    if (before !== this.hidden) this.hiddenChanged(opts.screenOff ? 'screenOff' : 'background');
+  }
+
+  /**
+   * Android Auto connected or disconnected. In the car YouTube songs are skipped like in the background
+   * (they need a visible video, which Android Auto doesn't allow while driving).
+   */
+  setInCar(on: boolean) {
+    if (this.inCar === on) return;
+    const before = this.hidden;
+    this.inCar = on;
+    if (before !== this.hidden) this.hiddenChanged('car');
+  }
+
+  private hiddenChanged(why: 'background' | 'screenOff' | 'car') {
+    const hidden = this.hidden;
     const cur = currentItem(this.queue);
     if (!hidden) {
       const resume = this.resumeOnWake;
@@ -216,9 +237,11 @@ export class PlayerController {
     const wasPlaying = this.engine.state.status === 'playing' || this.engine.state.status === 'loading';
     this.engine.pause();
     if (!wasPlaying) return;
-    if (opts.screenOff) { this.resumeOnWake = cur.uid; return; }
+    if (why === 'screenOff') { this.resumeOnWake = cur.uid; return; }
     const uid = cur.uid;
-    this.flash('YouTube songs can\'t play with the screen off, so they were skipped. Use “Open in YouTube Music” to keep listening to them.');
+    this.flash(why === 'car'
+      ? 'YouTube songs can\'t play in the car, so they\'re skipped.'
+      : 'YouTube songs can\'t play with the screen off, so they were skipped. Use “Open in YouTube Music” to keep listening to them.');
     this.apply({ type: 'next' });
     if (currentItem(this.queue)?.uid === uid || this.visibleOnly(currentItem(this.queue)?.track)) this.engine.pause();
   }

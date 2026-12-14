@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AudioEffectsPlugin.class);
         registerPlugin(DiagnosticsPlugin.class);
         registerPlugin(WidgetPlugin.class);
+        registerPlugin(CarPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Serve phone audio/artwork with proper Range support (see MediaWebViewClient).

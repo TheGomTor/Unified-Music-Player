@@ -341,9 +341,11 @@ packages/
   engine hands these tracks to an `ExternalPlayer` (`youtube/externalPlayer.ts`, the official IFrame player) instead of
   `<audio>`. The iframe lives in one fixed `.yt-host` that follows the stage in Now Playing (moving an iframe reloads it):
   the `.np-art-video` square in the cover's place, so a YouTube song looks like any other, or `.np-video.small` above the
-  queue; with Now Playing closed it plays in a 200×200 box floating above the mini player
-  (`components/YouTubeFloat.tsx`: drag the bar to switch corners, tap to open Now Playing, ✕ pauses; the box shows
-  while a YouTube song plays or loads). Stages hand over with `attach(el)` / `release(el)` (release only detaches its
+  queue; with Now Playing closed it plays in the mini player's 42 px cover square (`MiniVideo` in `components/Player.tsx`,
+  stage `data-yt-mini`, host class `mini-stage` with `pointer-events: none` so taps open Now Playing). This is below
+  YouTube's 200×200 minimum player size, which the user accepted because this build is for their own use only (the
+  floating 200×200 box, `YouTubeFloat`, was removed; bring it back before any public release). In PiP the square fills
+  the window. Stages hand over with `attach(el)` / `release(el)` (release only detaches its
   own stage, and a detach only pauses if no stage attached in the same tick). In the background
   (`visibilitychange`, plus `umphidden`/`umpvisible` document events from `MainActivity.onStop/onStart`, since Capacitor
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
@@ -425,6 +427,21 @@ packages/
   lands on one (`controller.landsOnVisibleOnly`, sent as `ytPlay`/`ytNext`/`ytPrev`) opens the app even while it runs; the page
   un-hides the player (`setHidden(false)`, so the song isn't skipped as if in the background) and, once it plays, `enterPip`
   shrinks the app into the floating picture-in-picture window (after onResume, 300 ms later). PiP turned off: it plays in the app.
+- **Android Auto** (`CarMediaService.java`, `CarPlugin.java`, `player/car.ts` `useCar`, guide `docs/guides/android-auto-setup.md`
+  = `#/guide/auto`, Settings › Android Auto card): our own `MediaBrowserServiceCompat` + `MediaSessionCompat` (`androidx.media:media`,
+  manifest meta-data `com.google.android.gms.car.application` → `xml/automotive_app_desc`), separate from capgo's media session.
+  Browse tree: root → Recently played (`recent`), Playlists (`playlists` → `pl:<id>` / `sm:<id>` smart lists), Liked songs (`liked`);
+  song media ids `<list>|<index>|<track id>` and `<list>|shuffle` (`resolveCarMedia` checks the index against the id). The page sends
+  the lists (`setLibrary`, JSON kept in `files/car_library.json`, YouTube songs left out, caps `CAR_LIMITS`: recent 50, liked 200,
+  50 playlists of 200) whenever the library, playlists, likes or history change (debounced), and now playing (`update`, prefs `car`);
+  the cover is the widget's cover file (`WidgetPlugin.setCover` → `CarMediaService.coverChanged`). Car buttons (play, pause, next,
+  previous, seek, playFromMediaId, playFromSearch → `backend.tracks({q})`) come to the page as `action` events; with the app not
+  running the service opens MainActivity with the action (extras `ump_car_action`/`ump_car_arg`), which plays and goes back
+  (`nativeWidget.toBack`). Connection = AndroidX CarConnection's way: query `content://androidx.car.app.connection` column
+  `CarConnectionState` (0 = none) and re-query on `androidx.car.app.connection.action.CAR_CONNECTION_UPDATED`; our session is
+  active only while connected (or when the car browses). `controller.setInCar(on)`: `hidden` = `appHidden || inCar`, so YouTube
+  songs are skipped in the car ("can't play in the car"). Only Android Auto callers (gearhead, mediasimulator, Assistant) may browse.
+  Sideloaded APKs need Android Auto › Developer settings › Unknown sources (the guide).
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -535,7 +552,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
    - 7b [done] Folders tab + switched-off folders (see "Folders").
 8. [done] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
 9. [done] Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap (see "Scrobbling and listening stats").
-10. Android Auto.
+10. [done] Android Auto (see "Android Auto").
 11. Casting (Chromecast) for own and Subsonic songs.
 12. Internet radio (radio-browser.info) + podcasts (RSS).
 13. Jellyfin + Plex.
@@ -606,6 +623,7 @@ See `.env.example`. Summary:
   retries and sign-outs, offline queue, secrets only in the keystore.
 - `web/test/spotify-web.test.ts`: Spotify Web Playback SDK adapter with a fake SDK (device play request, state, seek, volume, end,
   DRM/permission/Premium errors, the in-app test).
+- `web/test/car.test.ts` + `web/test/player.test.ts` (in the car): Android Auto lists, tap resolution, now playing, YouTube skipped.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
 - `web/test/sound.test.ts` / `core/test/sound.test.ts`: crossfade, album gapless, routing, ReplayGain, speed, skip silence,

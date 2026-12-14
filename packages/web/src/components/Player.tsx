@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { mainArtistOf, formatDuration, isYouTubeTrack, playOrder } from '@ump/core';
+import { mainArtistOf, formatDuration, isYouTubeTrack, playOrder, type Track } from '@ump/core';
 import { usePlayer, usePlayerState, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
@@ -88,7 +88,22 @@ export function Volume() {
 }
 
 /** Phone: compact player above the tab bar. Tap or swipe up opens the full-screen player. */
-export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
+/**
+ * A YouTube song in the mini player: the video plays in the cover's square (YouTube's player has to stay
+ * visible). The iframe sits over this square (it never moves in the DOM), and taps pass through to the bar.
+ */
+function MiniVideo({ track }: { track: Track }) {
+  const yt = useYouTubePlayer();
+  const stage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = stage.current;
+    yt.attach(el);
+    return () => yt.release(el);
+  }, [yt]);
+  return <div className="mini-video" ref={stage} data-yt-mini="1"><Artwork track={track} size={42} /></div>;
+}
+
+export function MiniPlayer({ onOpen, npOpen }: { onOpen: () => void; npOpen: boolean }) {
   const player = usePlayer();
   const s = usePlayerState();
   const { duration, time } = useProgress();
@@ -99,7 +114,7 @@ export function MiniPlayer({ onOpen }: { onOpen: () => void }) {
     <div className="mini" role="button" tabIndex={0} aria-label={`Now playing: ${t.title}. Open player`} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       onPointerDown={(e) => { startY.current = e.clientY; }} onPointerUp={(e) => { if (startY.current != null && startY.current - e.clientY > 40) onOpen(); startY.current = null; }}>
       <div className="mini-progress" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
-      <Artwork track={t} size={42} />
+      {isYouTubeTrack(t) && !npOpen ? <MiniVideo key={t.id} track={t} /> : <Artwork track={t} size={42} />}
       <div className="mini-text"><div className="mini-title ellipsis">{t.title}</div><div className="mini-sub ellipsis">{t.artist}</div></div>
       <PlayButton size="sm" />
       <button className="icon-btn" onClick={(e) => { e.stopPropagation(); player.next(); }} disabled={!s.canNext} aria-label="Next"><Icon name="next" /></button>
