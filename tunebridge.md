@@ -489,7 +489,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 7. [done] Folder view (with excluded folders), genre and year browsing, multiple artists per song ("feat.").
    - 7a [done] Genres + Years tabs, several artists per song (see "Genres, years and several artists").
    - 7b [done] Folders tab + switched-off folders (see "Folders").
-8. [built, testing] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
+8. [done] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
 9. Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap.
 10. Android Auto.
 11. Casting (Chromecast) for own and Subsonic songs.
