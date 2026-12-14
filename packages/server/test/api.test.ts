@@ -325,6 +325,23 @@ describe('removing songs from the library', () => {
     expect((await call('GET', '/api/providers')).body.stats.total).toBe(before.total);
   });
 
+  it('deletes removed songs for good: hidden forever, out of the list, counts gone', async () => {
+    const [x, y] = (await call('GET', '/api/tracks?limit=2')).body.tracks;
+    await call('PUT', '/api/stats/rating', { trackId: x.id, rating: 5 });
+    await call('POST', '/api/library/remove', { trackIds: [x.id, y.id] });
+    expect((await call('POST', '/api/library/removed/delete', { trackIds: [x.id, 'nope'] })).body).toEqual({ deleted: 1, kept: 0 });
+    expect((await call('GET', '/api/library/removed')).body.tracks.map((t: any) => t.id)).toEqual([y.id]);
+    expect((await call('POST', '/api/library/restore', { trackIds: [x.id] })).body).toEqual({ restored: 0 });
+    expect((await call('POST', '/api/stats', { trackIds: [x.id] })).body).toEqual({});
+    expect((await call('POST', '/api/library/removed/delete', { all: true })).body).toEqual({ deleted: 1, kept: 0 });
+    expect((await call('POST', '/api/library/restore', { all: true })).body).toEqual({ restored: 0 });
+    await call('POST', '/api/library/refresh');
+    const ids = (await call('GET', '/api/tracks?limit=1000')).body.tracks.map((t: any) => t.id);
+    expect(ids).not.toContain(x.id);
+    expect(ids).not.toContain(y.id);
+    expect((await call('POST', '/api/library/removed/delete', { trackIds: 'x' })).status).toBe(400);
+  });
+
   it('validates input', async () => {
     expect((await call('POST', '/api/library/remove', { trackIds: 'x' })).status).toBe(400);
     expect((await call('POST', '/api/library/restore', { trackIds: [1] })).status).toBe(400);

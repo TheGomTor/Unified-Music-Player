@@ -131,6 +131,14 @@ export class CatalogStore {
     return { added, updated, removed, total: incoming.size };
   }
 
+  /** Forget songs entirely (deleted for good). Returns how many were in the store. */
+  remove(ids: Iterable<string>): number {
+    let n = 0;
+    for (const id of ids) if (this.byId.delete(id)) n++;
+    if (n) this.sorted = null;
+    return n;
+  }
+
   /** Add or replace one song (e.g. after its tags were edited), keeping its added date. */
   upsert(r: CatalogInput, now = new Date().toISOString()): CatalogEntry {
     const e = CatalogStore.entryFrom(r);

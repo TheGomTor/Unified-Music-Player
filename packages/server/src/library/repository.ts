@@ -204,17 +204,31 @@ export class LibraryRepository {
   listRemoved(): RemovedTrack[] {
     const rows = this.db.prepare(`
       SELECT r.*, EXISTS (SELECT 1 FROM tracks t WHERE t.id = r.id) AS available
-      FROM removed_tracks r ORDER BY r.removed_at DESC, r.artist COLLATE NOCASE, r.title COLLATE NOCASE`).all() as any[];
+      FROM removed_tracks r WHERE r.deleted = 0 ORDER BY r.removed_at DESC, r.artist COLLATE NOCASE, r.title COLLATE NOCASE`).all() as any[];
     return rows.map((r) => ({ id: r.id, providerId: r.provider_id, kind: r.kind, title: r.title, artist: r.artist, album: r.album, removedAt: r.removed_at, available: Boolean(r.available) }));
   }
 
   /** Put removed songs back (null = all). Returns how many were restored. */
   restoreTracks(ids: string[] | null): number {
-    if (ids === null) return Number(this.db.prepare('DELETE FROM removed_tracks').run().changes);
-    const del = this.db.prepare('DELETE FROM removed_tracks WHERE id = ?');
+    if (ids === null) return Number(this.db.prepare('DELETE FROM removed_tracks WHERE deleted = 0').run().changes);
+    const del = this.db.prepare('DELETE FROM removed_tracks WHERE id = ? AND deleted = 0');
     let n = 0;
     transaction(this.db, () => { for (const id of new Set(ids)) n += Number(del.run(id).changes); });
     return n;
+  }
+
+  /**
+   * Delete removed songs for good (null = all): they stay hidden forever but leave the Removed list and can't be
+   * restored. Files on the computer are not touched. Returns the ids deleted.
+   */
+  deleteRemoved(ids: string[] | null): string[] {
+    const pick = ids === null
+      ? (this.db.prepare('SELECT id FROM removed_tracks WHERE deleted = 0').all() as { id: string }[]).map((r) => r.id)
+      : [...new Set(ids)];
+    const upd = this.db.prepare('UPDATE removed_tracks SET deleted = 1 WHERE id = ? AND deleted = 0');
+    const done: string[] = [];
+    transaction(this.db, () => { for (const id of pick) if (upd.run(id).changes) done.push(id); });
+    return done;
   }
 
   // ---------- edited tags ----------
