@@ -67,6 +67,21 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
         <!-- Notices the app being swiped away in recent apps, to stop the music (AppClose). -->
+        <!-- Home-screen widgets (WidgetProvider, WidgetRenderer) and their buttons while the app runs. -->
+        <receiver android:name=".WidgetProvider$Small" android:exported="false" android:label="@string/widget_small_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small_info" />
+        </receiver>
+        <receiver android:name=".WidgetProvider$Wide" android:exported="false" android:label="@string/widget_wide_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide_info" />
+        </receiver>
+        <receiver android:name=".WidgetProvider$Large" android:exported="false" android:label="@string/widget_large_label">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_large_info" />
+        </receiver>
+        <receiver android:name=".WidgetActionReceiver" android:exported="false" />
+
         <service android:name=".CloseWatchService" android:exported="false" android:stopWithTask="false" />
     </application>
 

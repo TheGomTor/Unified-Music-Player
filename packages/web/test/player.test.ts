@@ -369,6 +369,19 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(player.getSnapshot().notice).toMatch(/removed/);
   });
 
+  it('tells the widget which buttons land on a YouTube song', async () => {
+    player.playTracks([tr('L1'), yt('Y1'), tr('L2')]);
+    await flush();
+    expect(player.landsOnVisibleOnly('play')).toBe(false);
+    expect(player.landsOnVisibleOnly('next')).toBe(true);
+    expect(player.landsOnVisibleOnly('previous')).toBe(false); // first song: previous restarts it
+    player.next();
+    await flush();
+    expect(player.landsOnVisibleOnly('play')).toBe(true);
+    expect(player.landsOnVisibleOnly('next')).toBe(false);
+    expect(player.landsOnVisibleOnly('previous')).toBe(false);
+  });
+
   it('in the background, skips YouTube songs so local songs keep playing', async () => {
     player.playTracks([yt('Y1'), tr('L1'), yt('Y2'), yt('Y3'), tr('L2')]);
     expect(engine.state.status).toBe('playing');

@@ -4,4 +4,10 @@
     <string name="title_activity_main">Tunebridge</string>
     <string name="package_name">io.github.thegomtor.unifiedplayer</string>
     <string name="custom_url_scheme">io.github.thegomtor.unifiedplayer</string>
+    <string name="widget_small_label">Tunebridge cover</string>
+    <string name="widget_wide_label">Tunebridge player</string>
+    <string name="widget_large_label">Tunebridge large player</string>
+    <string name="widget_small_desc">Cover with play/pause</string>
+    <string name="widget_wide_desc">Song, previous, play/pause, next</string>
+    <string name="widget_large_desc">Song, like, progress and controls</string>
 </resources>

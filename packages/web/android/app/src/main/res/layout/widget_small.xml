@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2×2: the cover with a play/pause button. Tapping the cover opens Now Playing. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/w_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_bg" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/w_cover" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:padding="6dp" android:scaleType="fitCenter" android:contentDescription="Open Tunebridge" />
+    <ImageView android:id="@+id/w_play" android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_gravity="bottom|end" android:layout_margin="12dp" android:padding="11dp"
+        android:background="@drawable/widget_btn" android:src="@drawable/ic_w_play" android:tint="#FF111114"
+        android:contentDescription="Play" />
+</FrameLayout>
