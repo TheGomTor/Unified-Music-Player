@@ -260,7 +260,10 @@ packages/
   `externalEffects`, `ExternalPlayer.effectsTarget` names the target, and the engine sets the target on every load, null for our
   own songs). **Crossfade** is one-sided at a change of source: `startOutro` moves our ending song to the standby element and
   fades it out while the queue moves on to the external song (`nextExternal`, from `preload`), and after an external song that
-  ended by itself (`endedExternal`) our next song fades in (`startIntro`); a skip starts at full volume. Externals also get speed
+  ended by itself (`endedExternal`) our next song fades in (`startIntro`); a skip starts at full volume. **Spotify inside Tunebridge** (in-app player, `controlsVolume` + `overlapEnd`) gets a two-sided crossfade: after our
+  song it fades in while ours fades out (`startExtRamp` 'in'), and before our song it reports its end early (`watchExternalEnd`)
+  and keeps playing, fading out, while ours fades in, then stops. Spotify → Spotify can't overlap (one SDK player). Its EQ is
+  the phone's (like YouTube): Spotify's DRM audio can't go through Web Audio. Externals also get speed
   (YouTube) and the sleep timer's volume. `SoundSupport.eq` shows the EQ only where it reaches the song.
   The Now Playing Sound sheet shows only what can change the current song (`engine.soundSupport(track)`: effects need a
   same-origin own element, ReplayGain levelling only the element's volume, externals get speed if they have `setSpeed` and

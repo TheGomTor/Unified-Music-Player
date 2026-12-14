@@ -71,6 +71,11 @@ export interface ExternalPlayer {
   readonly controlsVolume?: boolean;
   /** Whose audio the phone's equalizer must reach while this player plays ('spotify', 'youtube'). */
   readonly effectsTarget?: string;
+  /**
+   * The player can keep playing its song, fading out, while our next song starts (a two-sided crossfade at the end of
+   * its song). Needs a working setVolume. Not YouTube: its player has to stay on screen with its own song.
+   */
+  readonly overlapEnd?: boolean;
 }
 
 /**
@@ -172,6 +177,11 @@ export class PlaybackEngine {
   private intro: { el: AudioLike; dur: number; start: number; timer: unknown } | null = null;
   /** The external song that just ended by itself, so the next song of ours can fade in. */
   private endedExternal: Track | null = null;
+  /** Fades on external players' volume (crossfade at a change of source), 0..1. */
+  private extFades = new Map<ExternalPlayer, number>();
+  private extRamp: { p: ExternalPlayer; dir: 'in' | 'out'; dur: number; start: number; timer: unknown } | null = null;
+  /** The external player reported its end early to crossfade into our next song (overlapEnd). */
+  private extEnding: ExternalPlayer | null = null;
   /** Skip silence: heard sound since this song started; when the trailing silence started. */
   private heard = false;
   private silentSince: number | null = null;
@@ -216,7 +226,7 @@ export class PlaybackEngine {
   setMasterFade(f: number): void {
     this.masterFade = Math.min(1, Math.max(0, f));
     for (const a of [this.active, this.standby]) this.updateVolume(a);
-    for (const p of this.externals) p.setVolume(this._state.volume * this.masterFade, this._state.muted);
+    for (const p of this.externals) this.extVolume(p);
   }
 
   /** The song an element is playing (for its ReplayGain). */
@@ -348,6 +358,8 @@ export class PlaybackEngine {
     const ext = this.externalFor(track);
     this.endIntro();
     const fadeInFrom = !ext && this.externalActive ? this.endedExternal : null;
+    const ending = this.extEnding;
+    this.extEnding = null;
     this.endedExternal = null;
     this.nextExternal = null;
     if (ext) {
@@ -358,14 +370,24 @@ export class PlaybackEngine {
       this.clearSlot(this.active);
       this.activeTrack = track;
       this.set({ status: autoplay ? 'loading' : 'paused', trackId: track.id, currentTime: opts.startAt ?? 0, duration: track.durationSec, bufferedEnd: 0, error: null });
-      this.external!.setVolume(this._state.volume * this.masterFade, this._state.muted);
+      // Coming from our song while it fades out: fade the external player in over the same time.
+      if (this.outro && ext.controlsVolume !== false) this.startExtRamp(ext, 'in', this.outro.dur);
+      else if (this.extRamp?.p === ext) this.endExtRamp();
+      this.extVolume(ext);
       this.external!.setSpeed?.(this.sound.speed);
-      this.external!.load(track, { autoplay, startAt: opts.startAt }, this.externalEvents(token, track.id));
+      this.external!.load(track, { autoplay, startAt: opts.startAt }, this.externalEvents(token, track.id, ext));
       return;
     }
     this.endOutro();
     this.opts.externalEffects?.setTarget(null);
-    if (this.externalActive) { this.externalActive = false; this.external?.stop(); }
+    const xsIn = fadeInFrom && autoplay && !this.crossfadeBlocked ? crossfadeSeconds(this.sound, fadeInFrom, track) : 0;
+    if (this.externalActive) {
+      this.externalActive = false;
+      const p = this.external!;
+      // It reported its end early (overlapEnd): it keeps playing and fades out while ours fades in.
+      if (ending === p && xsIn > 0) this.startExtRamp(p, 'out', xsIn * 1000);
+      else p.stop();
+    }
     this.endedSent = false;
     this.heard = false;
     this.silentSince = null;
@@ -408,16 +430,19 @@ export class PlaybackEngine {
     }
     if (opts.startAt) this.active.currentTime = opts.startAt;
     // Coming from a Spotify/YouTube song that ended by itself: fade ours in.
-    const xs = fadeInFrom && autoplay && !this.crossfadeBlocked ? crossfadeSeconds(this.sound, fadeInFrom, track) : 0;
-    if (xs > 0) this.startIntro(xs);
+    if (xsIn > 0) this.startIntro(xsIn);
     if (autoplay) this.playActive(token);
   }
 
-  private externalEvents(token: number, trackId: string): ExternalEvents {
+  private externalEvents(token: number, trackId: string, p: ExternalPlayer): ExternalEvents {
     const live = () => token === this.loadToken && this.externalActive;
     return {
-      state: (patch) => { if (live()) this.set(patch.status && patch.status !== 'error' ? { error: null, ...patch } : patch); },
-      ended: () => { if (live()) { this.endedExternal = this.activeTrack; this.emit('ended', trackId); } },
+      state: (patch) => {
+        if (!live()) return;
+        this.set(patch.status && patch.status !== 'error' ? { error: null, ...patch } : patch);
+        this.watchExternalEnd(p, trackId);
+      },
+      ended: () => { if (live() && this.extEnding !== p) { this.endedExternal = this.activeTrack; this.emit('ended', trackId); } },
       error: (message) => { if (live()) { this.set({ status: 'error', error: message }); this.emit('error', trackId, message); } },
     };
   }
@@ -538,6 +563,55 @@ export class PlaybackEngine {
     if (o.pending !== undefined) this.preload(o.pending);
   }
 
+  /** An external player's volume: ours times its crossfade fade. */
+  private extVolume(p: ExternalPlayer) {
+    p.setVolume(this._state.volume * this.masterFade * (this.extFades.get(p) ?? 1), this._state.muted);
+  }
+
+  /**
+   * The external song is about to end and our next song is ready: report the end early so ours starts, while the
+   * external song keeps playing and fades out (load() starts the fade). Only for players that allow it (overlapEnd).
+   */
+  private watchExternalEnd(p: ExternalPlayer, trackId: string) {
+    if (!p.overlapEnd || p.controlsVolume === false || this.extEnding || this.crossfadeBlocked) return;
+    const { status, currentTime, duration } = this._state;
+    if (status !== 'playing' || !duration || !this.standbyTrackId || !this.standbyTrack) return;
+    const xs = crossfadeSeconds(this.sound, this.activeTrack, this.standbyTrack);
+    if (xs <= 0 || duration - currentTime > xs) return;
+    this.extEnding = p;
+    this.endedExternal = this.activeTrack;
+    this.emit('ended', trackId);
+  }
+
+  /** Fades an external player in (after our song) or out (before ours); a fade-out stops it at the end. */
+  private startExtRamp(p: ExternalPlayer, dir: 'in' | 'out', dur: number) {
+    this.endExtRamp();
+    this.extFades.set(p, dir === 'in' ? fadeInGain(0) : 1);
+    this.extVolume(p);
+    const timer = this.opts.setInterval(() => this.stepExtRamp(), 50);
+    this.extRamp = { p, dir, dur, start: this.opts.now(), timer };
+  }
+
+  private stepExtRamp() {
+    const r = this.extRamp;
+    if (!r) return;
+    const f = Math.min(1, (this.opts.now() - r.start) / r.dur);
+    this.extFades.set(r.p, r.dir === 'in' ? fadeInGain(f) : fadeOutGain(f));
+    this.extVolume(r.p);
+    if (f >= 1) this.endExtRamp();
+  }
+
+  private endExtRamp() {
+    const r = this.extRamp;
+    if (!r) return;
+    this.opts.clearInterval(r.timer);
+    this.extRamp = null;
+    // A finished (or cut short) fade-out stops the player, unless it's playing the current song again.
+    if (r.dir === 'out' && !(this.externalActive && this.external === r.p)) r.p.stop();
+    this.extFades.delete(r.p);
+    this.extVolume(r.p);
+  }
+
   /** One-sided fade-in after a Spotify/YouTube song that ended. */
   private startIntro(dur: number) {
     const el = this.active;
@@ -626,6 +700,7 @@ export class PlaybackEngine {
   pause(): void {
     this.endOutro();
     this.endIntro();
+    this.endExtRamp();
     if (this.externalActive) { this.external!.pause(); return; }
     if (this.xfade) this.endCrossfadeNow();
     this.active.pause();
@@ -663,7 +738,7 @@ export class PlaybackEngine {
     this.set({ volume: vol, muted: vol === 0 ? this._state.muted : false });
     this.active.muted = this._state.muted;
     for (const a of [this.active, this.standby]) this.updateVolume(a);
-    for (const p of this.externals) p.setVolume(vol * this.masterFade, this._state.muted);
+    for (const p of this.externals) this.extVolume(p);
   }
 
   setMuted(m: boolean): void {
@@ -671,7 +746,7 @@ export class PlaybackEngine {
     this.standby.muted = m;
     this.set({ muted: m });
     for (const a of [this.active, this.standby]) this.updateVolume(a);
-    for (const p of this.externals) p.setVolume(this._state.volume * this.masterFade, m);
+    for (const p of this.externals) this.extVolume(p);
   }
 
   /** Stop and unload everything (queue cleared / ended). */
@@ -682,6 +757,8 @@ export class PlaybackEngine {
     this.endIntro();
     this.nextExternal = null;
     this.endedExternal = null;
+    this.endExtRamp();
+    this.extEnding = null;
     this.opts.externalEffects?.setTarget(null);
     if (this.externalActive) { this.externalActive = false; this.external?.stop(); }
     this.clearSlot(this.active);

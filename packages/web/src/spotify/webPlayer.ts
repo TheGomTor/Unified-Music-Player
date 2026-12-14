@@ -201,6 +201,8 @@ export class SpotifyInAppPlayer extends SpotifyExternalPlayer {
   // The sound comes out of our WebView: our volume works, and the phone's equalizer reaches it like YouTube's player.
   readonly controlsVolume = true;
   readonly effectsTarget = 'youtube';
+  // One SDK player can fade out its song while ours starts (two-sided crossfade into our songs).
+  readonly overlapEnd = true;
 
   constructor(private driver: SpotifyWebDriver, private enabled: () => boolean = isSpotifyInAppOn) {
     super(driver, async () => 'web');
