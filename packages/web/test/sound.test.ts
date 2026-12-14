@@ -336,3 +336,89 @@ describe('Spotify and YouTube: phone equalizer and one-sided crossfade', () => {
     expect(playing()[0].volume).toBe(1);
   });
 });
+
+describe('Spotify inside Tunebridge: two-sided crossfade', () => {
+  /** An in-app player: its volume works and it can fade out its song while ours starts. */
+  class InAppExternal {
+    readonly controlsVolume = true;
+    readonly effectsTarget = 'youtube';
+    readonly overlapEnd = true;
+    loads: string[] = [];
+    calls: string[] = [];
+    volumes: number[] = [];
+    events: import('../src/player/engine').ExternalEvents | null = null;
+    handles(t: Track) { return t.id.startsWith('spotify:'); }
+    load(t: Track, _o: unknown, ev: import('../src/player/engine').ExternalEvents) { this.loads.push(t.id); this.events = ev; ev.state({ status: 'playing', duration: 100 }); }
+    play() {} pause() { this.calls.push('pause'); } seek() {} stop() { this.calls.push('stop'); }
+    setVolume(v: number) { this.volumes.push(v); }
+  }
+  let ext: InAppExternal;
+  const sp = (id: string, album: string) => tr(id, album, { id: `spotify:${id}`, providerId: 'spotify', kind: 'streaming' });
+
+  beforeEach(() => {
+    ext = new InAppExternal();
+    engine = new PlaybackEngine(() => new FakeAudio(), (t) => `/s/${t.id}`, {
+      processor: () => proc,
+      sameOrigin: (u) => u.startsWith('/'),
+      now: () => now,
+      setInterval: (fn) => { timers.push(fn); return timers.length - 1; },
+      clearInterval: (id) => { timers[id as number] = () => {}; },
+    });
+    engine.addExternalPlayer(ext);
+    player = new PlayerController(engine, null, 1);
+    sound({ crossfade: { seconds: 6, keepAlbumsGapless: true } });
+  });
+
+  it('fades Spotify in while our song fades out', async () => {
+    player.playTracks([tr('a', 'X'), sp('s1', 'Y')]);
+    await flush();
+    const first = playing()[0];
+    first.tick(94.5);
+    expect(ext.loads).toEqual(['spotify:s1']);
+    expect(ext.volumes.at(-1)).toBe(0);
+    step(3000);
+    expect(ext.volumes.at(-1)).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(first.volume).toBeCloseTo(Math.SQRT1_2, 2);
+    step(3100);
+    expect(ext.volumes.at(-1)).toBe(1);
+    expect(first.paused).toBe(true);
+  });
+
+  it('starts our next song before the Spotify song ends and fades Spotify out', async () => {
+    player.playTracks([sp('s1', 'Y'), tr('b', 'X')]);
+    await flush();
+    ext.events!.state({ currentTime: 80 });
+    expect(player.getSnapshot().current!.id).toBe('spotify:s1');
+    ext.events!.state({ currentTime: 94.5 });
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:b');
+    expect(ext.calls).not.toContain('stop'); // still playing, fading out
+    const el = playing()[0];
+    step(3000);
+    expect(ext.volumes.at(-1)).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(el.volume).toBeCloseTo(Math.SQRT1_2, 2);
+    step(3100);
+    expect(ext.calls).toContain('stop');
+    expect(el.volume).toBe(1);
+    // Spotify's own end event afterwards doesn't skip our song.
+    ext.events!.ended();
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:b');
+  });
+
+  it('keeps albums gapless and stops a fading Spotify song on pause', async () => {
+    player.playTracks([sp('s1', 'X'), tr('b', 'X')]);
+    await flush();
+    ext.events!.state({ currentTime: 98 });
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('spotify:s1'); // same album: no crossfade
+
+    player.playTracks([sp('s2', 'Y'), tr('c', 'X')]);
+    await flush();
+    ext.events!.state({ currentTime: 95 });
+    await flush();
+    expect(player.getSnapshot().current!.id).toBe('local:c');
+    player.pause();
+    expect(ext.calls.at(-1)).toBe('stop');
+  });
+});
