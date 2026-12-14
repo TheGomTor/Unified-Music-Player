@@ -473,7 +473,9 @@ packages/
   phone's language region at first, then the picked one, `ump.radioCountry.v1`) and genre chips; broken/HLS stations left out. Star =
   Your stations; Recently played (10). A station is a track `radio:<uuid>` (`stationToTrack`, `durationSec` null, `url`/`artworkUrl`
   on the Track, which both backends' `streamUrl`/`artworkUrl` return as is) and **replaces the queue** when played; it never counts
-  as a play or skip (`trackListen` skips `radio`), endless radio leaves it alone, and Now Playing shows LIVE. **Podcasts**: search via
+  as a play or skip (`trackListen` skips `radio`), endless radio leaves it alone, and Now Playing shows LIVE. It always plays
+  what's on now: the engine ignores a saved spot for it (`isLiveStream`) and reconnects when it's played after a pause, instead
+  of carrying on from the audio buffered when it paused. **Podcasts**: search via
   Apple's directory (iTunes Search API, `media=podcast`), RSS feeds parsed by core `parseFeed` (audio enclosures only, newest 50,
   id `podcast:<md5(feed+guid)>`). Follow keeps the show and its episodes; episodes out before following aren't new (`newSince`); New
   episodes = later and not played, "Mark all as seen" clears them. Followed feeds are checked at start-up (at most hourly,
