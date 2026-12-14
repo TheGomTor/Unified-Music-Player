@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
 import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -88,7 +88,7 @@ export interface DeviceDeps {
   artMinIntervalMs?: number;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1' };
 type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
 const UNKNOWN_ARTIST = /^<unknown>$/i;
@@ -149,6 +149,7 @@ export class DeviceBackend implements Backend {
   /** Tags each edited phone song's file had before its first edit, for "Reset to original". */
   private tagOriginals = new Map<string, SongTags>();
   private likesStore = new LikesStore();
+  private statsStore = new StatsStore();
   private hiddenProviders = new Set<string>();
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
@@ -206,15 +207,17 @@ export class DeviceBackend implements Backend {
   private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
-    const [entries, pls, sub, removed, tagOriginals, likes] = await Promise.all([
+    const [entries, pls, sub, removed, tagOriginals, likes, stats] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
       this.deps.kv.get<RemovedSnapshot[]>(K.removed),
       this.deps.kv.get<[string, SongTags][]>(K.tagOriginals),
       this.deps.kv.get<LikesState>(K.likes),
+      this.deps.kv.get<[string, TrackStats][]>(K.stats),
     ]);
     this.likesStore = new LikesStore(likes);
+    this.statsStore = new StatsStore(stats);
     this.tagOriginals = new Map(tagOriginals ?? []);
     this.catalog = new CatalogStore(entries ?? []);
     await this.art.load();
@@ -247,7 +250,7 @@ export class DeviceBackend implements Backend {
 
   async tracks(q: TracksQuery): Promise<TrackPage> {
     await this.ready;
-    return this.catalog.query({ q: q.q, source: q.source, providerId: q.provider, artist: q.artist, album: q.album, albumArtist: q.albumArtist, limit: q.limit, offset: q.offset });
+    return this.catalog.query({ q: q.q, source: q.source, providerId: q.provider, artist: q.artist, album: q.album, albumArtist: q.albumArtist, sort: q.sort, limit: q.limit, offset: q.offset }, (id) => this.statsStore.get(id));
   }
 
   async albums(q: AlbumQuery = {}) { await this.ready; return summarizeAlbums(this.catalog.browseTracks(), q); }
@@ -368,6 +371,22 @@ export class DeviceBackend implements Backend {
   async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
 
   // ---------- liked songs/albums and saved YouTube songs ----------
+
+  // ---------- play counts and ratings ----------
+
+  private persistStats() { return this.deps.kv.set(K.stats, this.statsStore.toJSON()); }
+  async trackStats(trackIds: string[]) { await this.ready; return this.statsStore.many(trackIds); }
+  async recordListen(trackId: string, outcome: ListenOutcome) {
+    await this.ready;
+    this.statsStore.record(trackId, outcome, this.isoNow());
+    await this.persistStats();
+  }
+  async setRating(trackId: string, rating: number) {
+    await this.ready;
+    const s = this.statsStore.setRating(trackId, rating);
+    await this.persistStats();
+    return s;
+  }
 
   private persistLikes() { return this.deps.kv.set(K.likes, this.likesStore.toJSON()); }
 
@@ -499,6 +518,7 @@ export class DeviceBackend implements Backend {
     this.catalog.replaceProvider('mock', [], this.isoNow());
     const playlists = this.playlistStore.removeTracks(ids);
     const likes = this.likesStore.forget(ids);
+    if (this.statsStore.forget(ids)) await this.persistStats();
     let removed = false;
     for (const id of ids) removed = this.removed.delete(id) || removed;
     if (removed) this.catalog.setHidden(this.removed.keys());

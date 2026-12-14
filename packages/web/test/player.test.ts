@@ -467,3 +467,56 @@ describe('songs restored before their player exists', () => {
     expect(FakeAudio.all.every((a) => !a.src || !a.src.includes('youtube'))).toBe(true); // our <audio> let go of it
   });
 });
+
+describe('play counting (Last.fm rule)', () => {
+  const steps = (a: FakeAudio, from: number, to: number) => { for (let t = from; t <= to; t++) a.tick(t); };
+
+  it('counts a play after half the song, a skip when moving on early, and nothing for seeking', async () => {
+    const heard: string[] = [];
+    player.onListen = (id, o) => heard.push(`${id}:${o}`);
+    player.playTracks([tr('L1'), tr('L2'), tr('L3'), tr('L4')]);
+    await flush();
+    steps(active()!, 1, 49);
+    expect(heard).toEqual([]);
+    active()!.tick(50);
+    expect(heard).toEqual(['local:L1:play']); // 50 s of a 100 s song
+    player.next();
+    await flush();
+    expect(heard).toEqual(['local:L1:play']); // already counted, no skip
+    steps(active()!, 1, 10);
+    player.next();
+    await flush();
+    expect(heard).toEqual(['local:L1:play', 'local:L2:skip']);
+    // L3: seeking far ahead doesn't count as listening; leaving it after an error or a stop isn't a skip.
+    active()!.tick(1);
+    active()!.tick(90);
+    active()!.tick(91);
+    player.jump(player.getSnapshot().queue.items[3].uid);
+    await flush();
+    expect(heard).toEqual(['local:L1:play', 'local:L2:skip', 'local:L3:skip']);
+  });
+
+  it('a song that ends by itself before the threshold (seeked to the end) is not a skip', async () => {
+    const heard: string[] = [];
+    player.onListen = (id, o) => heard.push(`${id}:${o}`);
+    player.playTracks([tr('L1'), tr('L2')]);
+    await flush();
+    active()!.tick(1);
+    active()!.tick(99);
+    (active() as unknown as { dispatchEvent(e: Event): void }).dispatchEvent(new Event('ended'));
+    await flush();
+    expect(heard).toEqual([]);
+  });
+
+  it('restarting with previous starts a new listen', async () => {
+    const heard: string[] = [];
+    player.onListen = (id, o) => heard.push(`${id}:${o}`);
+    player.playTracks([tr('L1'), tr('L2')], 1);
+    await flush();
+    steps(active()!, 1, 60);
+    player.previous(); // > 3 s in: back to the start of the same song
+    await flush();
+    steps(active()!, 0, 50);
+    expect(heard).toEqual(['local:L2:play', 'local:L2:play']);
+  });
+});

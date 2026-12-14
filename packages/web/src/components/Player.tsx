@@ -8,6 +8,7 @@ import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
+import { SongStats } from './Stars';
 import { QueueList } from './QueueList';
 import { usePip } from '../ui/pip';
 import { Sheet } from '../ui/Sheet';
@@ -190,6 +191,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <SourceBadge track={t} />
         <LikeButton track={t} size={26} />
       </div>
+      <SongStats track={t} />
       <Scrubber big />
       <Transport size="lg" />
       {s.engine.status === 'error' && <div className="np-error">{s.engine.error}</div>}

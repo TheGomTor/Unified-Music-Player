@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TRACK_SORTS, cleanTrackSort, type TrackSort } from '@ump/core';
 import type { Track } from '@ump/core';
 import { backend, type SourceFilter } from '../backend';
 import { useAppData } from '../AppData';
@@ -178,23 +179,31 @@ function Artists({ q, source }: { q: string; source: SourceFilter }) {
   );
 }
 
+const SORT_KEY = 'ump.songSort.v1';
+const SORT_LABEL: Record<TrackSort, string> = { default: 'Artist & album', plays: 'Most played', rating: 'Highest rated', recent: 'Recently played' };
+
 function Songs({ q, source }: { q: string; source: SourceFilter }) {
   const player = usePlayer();
   const { libraryVersion } = useAppData();
   const [extra, setExtra] = useState<Track[]>([]);
-  useEffect(() => setExtra([]), [q, source, libraryVersion]);
-  const { data, error, loading } = useLoad((signal) => backend.tracks({ q, source, limit: 200 }, signal), [q, source, libraryVersion]);
+  const [sort, setSort] = useState<TrackSort>(() => cleanTrackSort(localStorage.getItem(SORT_KEY)));
+  useEffect(() => { localStorage.setItem(SORT_KEY, sort); }, [sort]);
+  useEffect(() => setExtra([]), [q, source, sort, libraryVersion]);
+  const { data, error, loading } = useLoad((signal) => backend.tracks({ q, source, sort, limit: 200 }, signal), [q, source, sort, libraryVersion]);
   if (error) return <div className="notice error">{error}</div>;
   if (!data) return <div className="muted pad">Loading…</div>;
   const tracks = [...data.tracks, ...extra];
   return (
     <>
-      <PlayRow tracks={tracks} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={<span className="muted small">{plural(data.total, 'song')}</span>} />
+      <PlayRow tracks={tracks} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={
+        <select className="select" value={sort} onChange={(e) => setSort(cleanTrackSort(e.target.value))} aria-label="Sort songs">
+          {TRACK_SORTS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+        </select>} />
       <TrackList items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)}
         empty={q ? `No songs match “${q}”.` : 'No songs yet — rescan or add a source in Settings.'} />
       {tracks.length < data.total && (
         <div className="more"><button className="pill" disabled={loading} onClick={async () => {
-          const p = await backend.tracks({ q, source, limit: 200, offset: tracks.length });
+          const p = await backend.tracks({ q, source, sort, limit: 200, offset: tracks.length });
           setExtra((x) => [...x, ...p.tracks]);
         }}>Show more ({data.total - tracks.length})</button></div>
       )}

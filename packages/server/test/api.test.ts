@@ -307,6 +307,26 @@ describe('liked songs and albums', () => {
   });
   afterAll(() => a.close());
 
+  it('counts plays and skips, keeps ratings and sorts songs by them', async () => {
+    const [x, y] = (await call('GET', '/api/tracks?source=local&limit=5')).body.tracks;
+    expect((await call('POST', '/api/stats', { trackIds: [x.id] })).body).toEqual({});
+    await call('POST', '/api/stats/listen', { trackId: y.id, outcome: 'play' });
+    await call('POST', '/api/stats/listen', { trackId: y.id, outcome: 'play' });
+    let r = await call('POST', '/api/stats/listen', { trackId: y.id, outcome: 'skip' });
+    expect(r.body).toMatchObject({ plays: 2, skips: 1, rating: 0, lastPlayed: expect.any(String) });
+    expect((await call('PUT', '/api/stats/rating', { trackId: x.id, rating: 5 })).body.rating).toBe(5);
+    expect((await call('POST', '/api/stats/listen', { trackId: x.id, outcome: 'maybe' })).status).toBe(400);
+    expect((await call('GET', '/api/tracks?sort=plays&limit=1')).body.tracks[0].id).toBe(y.id);
+    expect((await call('GET', '/api/tracks?sort=rating&limit=1')).body.tracks[0].id).toBe(x.id);
+    // Kept when a song is removed and restored.
+    await call('POST', '/api/library/remove', { trackIds: [y.id] });
+    await call('POST', '/api/library/restore', { all: true });
+    r = await call('POST', '/api/stats', { trackIds: [x.id, y.id] });
+    expect(Object.keys(r.body).sort()).toEqual([x.id, y.id].sort());
+    await call('PUT', '/api/stats/rating', { trackId: x.id, rating: 0 });
+    expect((await call('POST', '/api/stats', { trackIds: [x.id] })).body).toEqual({});
+  });
+
   it('likes songs from every source, lists them, and drops likes of removed songs', async () => {
     const local = (await call('GET', '/api/tracks?source=local&limit=5')).body.tracks[0];
     const stream = (await call('GET', '/api/tracks?source=streaming&limit=5')).body.tracks[0];

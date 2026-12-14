@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { CatalogStore, PlaylistStore, DEMO_CATALOG, summarizeAlbums, summarizeArtists, type CatalogInput } from '@ump/core';
+import { CatalogStore, PlaylistStore, StatsStore, DEMO_CATALOG, summarizeAlbums, summarizeArtists, type CatalogInput } from '@ump/core';
 import { openDatabase } from '../src/db';
 import { LibraryRepository } from '../src/library/repository';
+import { StatsRepository } from '../src/stats';
+import type { DB } from '../src/db';
 import { scanLibrary } from '../src/library/scanner';
 import { fixtureLibrary } from './helpers';
 
@@ -11,9 +13,11 @@ import { fixtureLibrary } from './helpers';
  */
 let repo: LibraryRepository;
 let store: CatalogStore;
+let db: DB;
 
 beforeAll(async () => {
-  repo = new LibraryRepository(openDatabase(':memory:'));
+  db = openDatabase(':memory:');
+  repo = new LibraryRepository(db);
   await scanLibrary({ root: fixtureLibrary(), repo });
   const demo: CatalogInput[] = DEMO_CATALOG.map((d) => ({ providerId: 'mock', sourceId: d.sourceId, kind: 'streaming', title: d.title, artist: d.artist, album: d.album, trackNo: d.trackNo, durationSec: d.durationSec, genre: d.genre, year: d.year, artworkRef: d.sourceId }));
   const extra: CatalogInput[] = [
@@ -51,6 +55,28 @@ describe('CatalogStore ⇔ SQLite repository parity', () => {
   it('ranks title matches first like bm25', () => {
     expect(store.query({ q: 'coastline' }).tracks[0].title).toBe('Coastline');
     expect(store.query({ q: 'neon' }).tracks[0].title).toMatch(/^Neon Rain/);
+  });
+
+  it('sorts by plays, rating and recent plays the same way', () => {
+    const all = ids(repo.query({ limit: 1000 }));
+    let clock = 0;
+    const time = () => new Date(Date.UTC(2026, 0, 1, 0, 0, clock)).toISOString();
+    const server = new StatsRepository(db, time);
+    const phone = new StatsStore();
+    // Mixed plays/skips/ratings, with ties so the default order decides.
+    const plan: [number, 'play' | 'skip' | number][] = [[3, 'play'], [3, 'play'], [5, 'play'], [5, 4], [1, 'skip'], [7, 'play'], [7, 4], [2, 2], [9, 'play'], [9, 'play']];
+    for (const [i, what] of plan) {
+      const id = all[i];
+      clock++;
+      if (typeof what === 'number') { server.setRating(id, what); phone.setRating(id, what); }
+      else { server.record(id, what); phone.record(id, what, time()); }
+    }
+    for (const sort of ['plays', 'rating', 'recent'] as const) {
+      for (const q of [{ sort }, { sort, source: 'streaming' as const }, { sort, q: 'aurora' }, { sort, limit: 4, offset: 2 }]) {
+        expect(ids(store.query(q, (id) => phone.get(id))), JSON.stringify(q)).toEqual(ids(repo.query(q)));
+      }
+    }
+    expect(phone.many(all)).toEqual(server.many(all));
   });
 
   it('matches stats', () => {

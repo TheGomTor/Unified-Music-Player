@@ -1,4 +1,4 @@
-import type { Track, SourceKind, RemovedTrack, ArtLookup } from '@ump/core';
+import type { Track, SourceKind, RemovedTrack, ArtLookup, TrackSort } from '@ump/core';
 import { transaction, type DB } from '../db';
 
 /** Shape written by the scanner / streaming catalog syncs. */
@@ -19,6 +19,8 @@ export interface TrackQuery {
   artist?: string;
   album?: string;
   albumArtist?: string;
+  /** Stats sorts (most played, highest rated, recently played) replace the search ranking too. */
+  sort?: TrackSort;
   limit?: number;
   offset?: number;
 }
@@ -94,6 +96,16 @@ export class LibraryRepository {
     } else if (qy.q && qy.q.trim()) {
       // Query had only punctuation: match nothing rather than everything.
       return { tracks: [], total: 0, limit, offset };
+    }
+    // Same order as core compareStats, then the default order (as the phone's stable sort).
+    const STATS_ORDER: Record<string, string> = {
+      plays: "IFNULL(s.plays,0) DESC, IFNULL(s.last_played,'') DESC",
+      rating: 'IFNULL(s.rating,0) DESC, IFNULL(s.plays,0) DESC',
+      recent: "IFNULL(s.last_played,'') DESC",
+    };
+    if (qy.sort && STATS_ORDER[qy.sort]) {
+      from += ' LEFT JOIN track_stats s ON s.track_id = t.id';
+      order = `ORDER BY ${STATS_ORDER[qy.sort]}, ${SORT.slice('ORDER BY '.length)}`;
     }
     if (qy.source && qy.source !== 'all') { where.push('t.kind = ?'); params.push(qy.source); }
     if (qy.providerId) { where.push('t.provider_id = ?'); params.push(qy.providerId); }

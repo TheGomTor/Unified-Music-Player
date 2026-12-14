@@ -16,3 +16,4 @@ export * from './playlist-art';
 export * from './spotify';
 export * from './sound';
 export * from './tidal';
+export * from './stats';
