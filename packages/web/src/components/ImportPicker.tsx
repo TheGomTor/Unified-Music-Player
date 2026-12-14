@@ -32,6 +32,13 @@ export function ImportPicker({ open, onClose, source, service }: { open: boolean
       const r = await source.importSelected([...picked]);
       await Promise.all([reloadPlaylists(), refreshLikes()]).catch(() => {});
       const parts = [r.playlists ? plural(r.playlists, 'playlist') : '', r.likes ? plural(r.likes, 'new liked song') : ''].filter(Boolean);
+      const skipped = r.skipped ?? [];
+      if (skipped.length) {
+        // Keep the sheet open so it's clear which ones didn't come across, and why.
+        if (parts.length) toast(`Imported ${parts.join(' and ')} from ${service}`);
+        setError(`${skipped.length === 1 ? `"${skipped[0].name}" couldn't be imported` : `${skipped.length} playlists couldn't be imported: ${skipped.map((x) => `"${x.name}"`).join(', ')}`}. ${skipped[0].reason}`);
+        return;
+      }
       toast(parts.length ? `Imported ${parts.join(' and ')} from ${service}` : `Up to date with ${service}`);
       onClose();
     } catch (e) {

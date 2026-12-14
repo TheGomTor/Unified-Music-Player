@@ -159,6 +159,8 @@ describe('SpotifyService: sign-in and library import', () => {
       const body = new URLSearchParams(String(init?.body));
       return new Response(JSON.stringify({ access_token: `AT-${body.get('grant_type')}`, refresh_token: 'RT', expires_in: 3600, scope: grantedScope }));
     }
+    // Spotify's own mixes: refused to apps in development mode.
+    if (u.pathname.startsWith('/v1/playlists/mix/')) return new Response('{"error":{"status":403,"message":"Forbidden"}}', { status: 403 });
     const key = Object.keys(routes).find((k) => u.pathname === `/v1${k}`);
     return key ? new Response(JSON.stringify(routes[key])) : new Response('{"error":{"message":"nope"}}', { status: 404 });
   }) as unknown as typeof fetch;
@@ -178,8 +180,8 @@ describe('SpotifyService: sign-in and library import', () => {
       fetch: api({
         '/me': { id: 'u', display_name: 'Me', product: 'premium' },
         '/me/tracks': { items: [{ track: song('1') }, { track: song('2') }], next: null, total: 2 },
-        '/me/playlists': { items: [{ id: 'p1', name: 'Road trip', snapshot_id: 's1', tracks: { total: 1 } }], next: null },
-        '/playlists/p1/tracks': { items: [{ track: song('3') }], next: null },
+        '/me/playlists': { items: [{ id: 'p1', name: 'Road trip', snapshot_id: 's1', tracks: { total: 1 } }, { id: 'mix', name: 'Daily Mix 1', snapshot_id: 's2', items: { total: 50 } }], next: null },
+        '/playlists/p1/items': { items: [{ item: song('3') }], next: null },
       }),
     };
     const b = new DeviceBackend(deps);
@@ -235,9 +237,9 @@ describe('SpotifyService: sign-in and library import', () => {
     expect((await b.playlists()).playlists).toEqual([]);
 
     const choices = await b.spotify.importChoices();
-    expect(choices.map((c) => [c.id, c.name, c.imported])).toEqual([['liked', 'Liked Songs', false], ['p1', 'Road trip', false]]);
+    expect(choices.map((c) => [c.id, c.name, c.imported])).toEqual([['liked', 'Liked Songs', false], ['p1', 'Road trip', false], ['mix', 'Daily Mix 1', false]]);
     // Only liked songs.
-    expect(await b.spotify.importSelected(['liked'])).toEqual({ playlists: 0, likes: 2 });
+    expect(await b.spotify.importSelected(['liked'])).toEqual({ playlists: 0, likes: 2, skipped: [] });
     expect((await b.likes()).tracks.map((l) => l.trackId).sort()).toEqual(['spotify:1', 'spotify:2']);
     expect((await b.playlists()).playlists).toEqual([]);
     // Then the playlist: it lands in Playlists, marked as Spotify.
@@ -261,6 +263,13 @@ describe('SpotifyService: sign-in and library import', () => {
     expect((await b.likes()).tracks.map((l) => l.trackId)).toEqual(['spotify:2']);
     expect((await b.playlists()).playlists).toEqual([]);
     await b.spotify.importSelected(['p1']);
+    expect((await b.playlists()).playlists.map((p) => p.name)).toEqual(['Road trip']);
+    // A playlist Spotify won't share is skipped with a reason; the others still come across.
+    await b.deletePlaylist((await b.playlists()).playlists[0].id);
+    const r = await b.spotify.importSelected(['mix', 'p1']);
+    expect(r.playlists).toBe(1);
+    expect(r.skipped.map((x) => x.name)).toEqual(['Daily Mix 1']);
+    expect(r.skipped[0].reason).toMatch(/made by Spotify/);
     expect((await b.playlists()).playlists.map((p) => p.name)).toEqual(['Road trip']);
   });
 
