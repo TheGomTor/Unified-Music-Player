@@ -552,7 +552,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
    - 7b [done] Folders tab + switched-off folders (see "Folders").
 8. [done] Duplicate finder + batch tag editing (see "Duplicates and batch editing").
 9. [done] Scrobbling to Last.fm and ListenBrainz + listening stats / yearly recap (see "Scrobbling and listening stats").
-10. [built, testing] Android Auto (see "Android Auto").
+10. [done] Android Auto (see "Android Auto").
 11. Casting (Chromecast) for own and Subsonic songs.
 12. Internet radio (radio-browser.info) + podcasts (RSS).
 13. Jellyfin + Plex.
