@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
+import { browseTrackIds, parseTrackId, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, cleanTrackSort, radioFromLibrary, type Track } from '@ump/core';
 import type { Config } from './config';
 import { openDatabase, type DB } from './db';
 import { LibraryRepository, type SourceFilter } from './library/repository';
@@ -221,6 +221,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   // ---------- tracks ----------
   const sourceOf = (s?: string) => (['all', 'local', 'streaming'].includes(s ?? '') ? s : 'all') as SourceFilter;
   const num = (s?: string) => (s ? Number(s) : undefined);
+  const year = (s?: string) => { const n = s ? Number(s) : NaN; return Number.isInteger(n) ? n : undefined; };
 
   app.get<{ Querystring: { q?: string; source?: string; provider?: string; artist?: string; album?: string; albumArtist?: string; sort?: string; limit?: string; offset?: string } }>(
     '/api/tracks', async (req) => {
@@ -232,11 +233,22 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     });
 
   // Albums and artists are summarized from the visible songs by the same core function the phone app uses.
-  app.get<{ Querystring: { q?: string; artist?: string; source?: string; sort?: string; limit?: string; offset?: string } }>('/api/albums', async (req) => {
+  app.get<{ Querystring: { q?: string; artist?: string; genre?: string; yearFrom?: string; yearTo?: string; source?: string; sort?: string; limit?: string; offset?: string } }>('/api/albums', async (req) => {
     const q = req.query;
     return summarizeAlbums(library.browseTracks(), {
-      q: q.q, artist: q.artist || undefined, source: sourceOf(q.source), sort: q.sort === 'recent' ? 'recent' : 'name', limit: num(q.limit), offset: num(q.offset),
+      q: q.q, artist: q.artist || undefined, genre: q.genre || undefined, yearFrom: year(q.yearFrom), yearTo: year(q.yearTo),
+      source: sourceOf(q.source), sort: q.sort === 'recent' ? 'recent' : 'name', limit: num(q.limit), offset: num(q.offset),
     });
+  });
+  app.get<{ Querystring: { q?: string; source?: string } }>('/api/genres', async (req) =>
+    summarizeGenres(library.browseTracks(), { q: req.query.q, source: sourceOf(req.query.source) }));
+  app.get<{ Querystring: { source?: string } }>('/api/years', async (req) =>
+    summarizeYears(library.browseTracks(), { source: sourceOf(req.query.source) }));
+  app.get<{ Querystring: { artist?: string; genre?: string; yearFrom?: string; yearTo?: string; source?: string } }>('/api/browse/songs', async (req) => {
+    const q = req.query;
+    return { tracks: browseSongs(library.browseTracks(), {
+      artist: q.artist || undefined, genre: q.genre || undefined, yearFrom: year(q.yearFrom), yearTo: year(q.yearTo), source: sourceOf(q.source),
+    }) };
   });
   // The songs that make up selected albums/artists (or all the list shows), e.g. to remove them.
   app.post('/api/library/browse-ids', async (req, reply) => {

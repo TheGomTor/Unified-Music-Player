@@ -12,14 +12,8 @@ export function ArtistPage({ name }: { name: string }) {
   const player = usePlayer();
   const { libraryVersion } = useAppData();
   const albums = useLoad((signal) => backend.albums({ artist: name, limit: 200 }, signal), [name, libraryVersion]);
-  const songs = useLoad(async (signal) => {
-    const [own, guest] = await Promise.all([
-      backend.tracks({ albumArtist: name, limit: 1000 }, signal),
-      backend.tracks({ artist: name, limit: 1000 }, signal),
-    ]);
-    const seen = new Set<string>();
-    return [...own.tracks, ...guest.tracks].filter((t) => !seen.has(t.id) && seen.add(t.id));
-  }, [name, libraryVersion]);
+  // Their own songs and the ones they're featured on ("A feat. B" counts under both).
+  const songs = useLoad((signal) => backend.browseSongs({ artist: name }, signal), [name, libraryVersion]);
   const tracks: Track[] = songs.data ?? [];
   const cover = albums.data?.albums[0]?.cover ?? tracks[0] ?? null;
 

@@ -1,8 +1,8 @@
-import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary } from '@ump/core';
+import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection } from '@ump/core';
 import type { TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
+export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -130,6 +130,12 @@ export interface Backend {
   tracks(q: TracksQuery, signal?: AbortSignal): Promise<TrackPage>;
   albums(q?: AlbumQuery, signal?: AbortSignal): Promise<AlbumPage>;
   artists(q?: ArtistQuery, signal?: AbortSignal): Promise<ArtistPage>;
+  /** Every genre (each part of each genre tag), with song/album counts and up to four covers. */
+  genres(q?: GenreQuery, signal?: AbortSignal): Promise<{ genres: GenreSummary[] }>;
+  /** Songs with a year, by decade and year, newest first. */
+  years(q?: { source?: SourceFilter }, signal?: AbortSignal): Promise<{ decades: DecadeSummary[] }>;
+  /** The songs of an artist (incl. songs they're featured on), a genre or a range of years. */
+  browseSongs(sel: SongSelection, signal?: AbortSignal): Promise<Track[]>;
   /** The songs that make up selected albums/artists, or everything the list shows for a search + source filter. */
   browseTrackIds(sel: BrowseSelection): Promise<string[]>;
   providers(): Promise<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>;

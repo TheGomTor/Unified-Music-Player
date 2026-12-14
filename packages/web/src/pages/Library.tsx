@@ -14,10 +14,11 @@ import { Icon } from '../ui/icons';
 import { go, href, type LibraryTab } from '../ui/router';
 import { PageHead, PlayRow, plural, useLoad } from './shared';
 import { LikedTab } from './Liked';
+import { GenresTab, YearsTab } from './Browse';
 import { SelectBar, useSelection } from '../components/Select';
 import { useRemoveFromLibrary } from '../components/RemoveSongs';
 
-const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', songs: 'Songs', removed: 'Removed' };
+const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', genres: 'Genres', years: 'Years', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
 function backendLocalLabel() { return backend.kind === 'device' ? 'On this phone' : 'Local files'; }
 
@@ -31,7 +32,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
   useEffect(() => { localStorage.setItem('ump.libtab', tab); setFilter(''); }, [tab]);
   useEffect(() => { localStorage.setItem('ump.source', source); }, [source]);
   useEffect(() => { backend.removedTracks().then((r) => setRemovedCount(r.tracks.length)).catch(() => {}); }, [libraryVersion]);
-  const tabs: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
+  const tabs: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'songs', ...(removedCount > 0 || tab === 'removed' ? ['removed' as const] : [])];
 
   return (
     <div className="page library">
@@ -48,10 +49,10 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
       </div>
       {tab !== 'playlists' && tab !== 'removed' && tab !== 'liked' && (
         <div className="filter-row">
-          <div className="search-box small">
+          {tab !== 'years' && <div className="search-box small">
             <Icon name="search" size={18} />
             <input type="search" placeholder={`Filter ${TAB_LABEL[tab].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={`Filter ${TAB_LABEL[tab]}`} />
-          </div>
+          </div>}
           <select className="select" value={source} onChange={(e) => setSource(e.target.value as SourceFilter)} aria-label="Source">
             {(['all', 'local', 'streaming'] as SourceFilter[]).map((s) => <option key={s} value={s}>{SOURCE_LABEL[s]}</option>)}
           </select>
@@ -62,6 +63,8 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
       {tab === 'liked' && <LikedTab />}
       {tab === 'albums' && <Albums q={q} source={source} />}
       {tab === 'artists' && <Artists q={q} source={source} />}
+      {tab === 'genres' && <GenresTab q={q} source={source} />}
+      {tab === 'years' && <YearsTab source={source} />}
       {tab === 'songs' && <Songs q={q} source={source} />}
       {tab === 'removed' && <RemovedList onChanged={setRemovedCount} />}
     </div>

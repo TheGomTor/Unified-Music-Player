@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { albumArtistOf, formatDuration, isYouTubeTrack, playOrder } from '@ump/core';
+import { mainArtistOf, formatDuration, isYouTubeTrack, playOrder } from '@ump/core';
 import { usePlayer, usePlayerState, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
@@ -191,7 +191,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       <div className="np-info">
         <div className="np-titles">
           <h1 className="np-title">{t.title}</h1>
-          <a className="np-artist" href={href.artist(albumArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(albumArtistOf(t)))); }}>{t.artist}</a>
+          <a className="np-artist" href={href.artist(mainArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(mainArtistOf(t)))); }}>{t.artist}</a>
         </div>
         <SourceBadge track={t} />
         <LikeButton track={t} size={26} />

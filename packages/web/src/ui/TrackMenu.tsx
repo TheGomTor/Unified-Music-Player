@@ -4,7 +4,7 @@ import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { Artwork } from '../components/common';
-import { albumArtistOf } from '@ump/core';
+import { albumArtistOf, artistsOf, mainArtistOf } from '@ump/core';
 import { Icon, type IconName } from './icons';
 import { Sheet } from './Sheet';
 import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
@@ -134,7 +134,12 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
           if (!(await openInYouTubeMusic(youtubeMusicSongUrl(one.sourceId)))) toast('Could not open YouTube Music');
         })} />}
         {one && <Item icon="disc" label="Go to album" onClick={() => run(() => go(href.album(albumArtistOf(one), one.album)))} />}
-        {one && <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(albumArtistOf(one))))} />}
+        {one && (() => {
+          const names = artistsOf(one);
+          return names.length > 1
+            ? names.map((name) => <Item key={name} icon="user" label={`Go to ${name}`} onClick={() => run(() => go(href.artist(name)))} />)
+            : <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(mainArtistOf(one))))} />;
+        })()}
         {req.extra?.map((a) => <Item key={a.label} icon={a.icon} label={a.label} danger={a.danger} onClick={() => run(a.run)} />)}
         {(req.allowRemove ?? n === 1) && <Item icon="trash" label="Remove from library…" danger disabled={!n} onClick={remove} />}
       </div>

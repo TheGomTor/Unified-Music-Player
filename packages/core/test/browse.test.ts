@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summarizeAlbums, summarizeArtists, sortAlbumTracks, albumArtistOf, browseTrackIds, type BrowseTrack } from '../src/browse';
+import { summarizeAlbums, summarizeArtists, sortAlbumTracks, albumArtistOf, browseTrackIds, splitArtists, knownArtists, artistsOf, genresOf, summarizeGenres, summarizeYears, browseSongs, type BrowseTrack } from '../src/browse';
 
 let n = 0;
 const t = (o: Partial<BrowseTrack> & { title: string; artist: string; album: string }): BrowseTrack => ({
@@ -42,10 +42,10 @@ describe('summarizeAlbums', () => {
 });
 
 describe('summarizeArtists', () => {
-  it('lists album artists with counts, ignoring a leading "The" when sorting', () => {
+  it('lists album and song artists with counts, ignoring a leading "The" when sorting', () => {
     const { artists } = summarizeArtists(lib);
     expect(artists.map((a) => [a.name, a.albumCount, a.trackCount])).toEqual([
-      ['Alpha', 1, 1], ['Beta', 2, 3], ['Various Artists', 1, 2], ['The Zed', 1, 1],
+      ['Alpha', 1, 1], ['Beta', 2, 3], ['Guest One', 1, 1], ['Guest Two', 1, 1], ['Various Artists', 1, 2], ['The Zed', 1, 1],
     ]);
     expect(artists[1].cover.title).toBe('B1');
     expect(summarizeArtists(lib, { q: 'zed' }).artists.map((a) => a.name)).toEqual(['The Zed']);
@@ -74,5 +74,70 @@ describe('helpers', () => {
     expect(browseTrackIds(tracks, { kind: 'artists', source: 'streaming' }).sort()).toEqual(['a:2', 'a:5']);
     expect(browseTrackIds(tracks, { kind: 'artists', q: 'bjo' }).sort()).toEqual(['a:1', 'a:2', 'a:3']);
     expect(browseTrackIds(tracks, { kind: 'albums', keys: [] })).toEqual([]);
+  });
+});
+
+describe('several artists per song', () => {
+  it('always splits feat./ft./featuring, ";" and " / "; "&", "," and "/" only when known or with ";"', () => {
+    expect(splitArtists('Daft Punk feat. Pharrell Williams')).toEqual(['Daft Punk', 'Pharrell Williams']);
+    expect(splitArtists('A ft. B')).toEqual(['A', 'B']);
+    expect(splitArtists('A (featuring B & C)')).toEqual(['A', 'B & C']);
+    expect(splitArtists('A; B; C')).toEqual(['A', 'B', 'C']);
+    expect(splitArtists('A / B')).toEqual(['A', 'B']);
+    expect(splitArtists('Simon & Garfunkel')).toEqual(['Simon & Garfunkel']);
+    expect(splitArtists('AC/DC')).toEqual(['AC/DC']);
+    expect(splitArtists('Simon & Garfunkel', new Set(['simon']))).toEqual(['Simon & Garfunkel']);
+    expect(splitArtists('Jay-Z & Beyoncé', new Set(['jay-z', 'beyonce']))).toEqual(['Jay-Z', 'Beyoncé']);
+    expect(splitArtists('A & B; C')).toEqual(['A', 'B', 'C']);
+    expect(splitArtists('A feat. a')).toEqual(['A']);
+  });
+
+  it('counts a song under its album artist and each of its artists', () => {
+    const songs = [
+      t({ title: 'Get Lucky', artist: 'Daft Punk feat. Pharrell Williams', album: 'RAM' }),
+      t({ title: 'Happy', artist: 'Pharrell Williams', album: 'GIRL' }),
+      t({ title: 'Crazy', artist: 'Jay-Z & Beyoncé', album: 'X', albumArtist: 'Beyoncé' }),
+      t({ title: 'Song', artist: 'Jay-Z', album: 'Y' }),
+      t({ title: 'Boxer', artist: 'Simon & Garfunkel', album: 'BOTW' }),
+    ];
+    const known = knownArtists(songs);
+    expect(artistsOf(songs[2], known)).toEqual(['Beyoncé', 'Jay-Z']);
+    const names = summarizeArtists(songs).artists.map((a) => [a.name, a.trackCount]);
+    expect(names).toEqual([['Beyoncé', 1], ['Daft Punk', 1], ['Jay-Z', 2], ['Pharrell Williams', 2], ['Simon & Garfunkel', 1]]);
+    expect(browseSongs(songs, { artist: 'pharrell williams' }).map((s) => s.title)).toEqual(['Happy', 'Get Lucky']);
+    expect(summarizeAlbums(songs, { artist: 'Pharrell Williams' }).albums.map((a) => [a.album, a.artist])).toEqual([['GIRL', 'Pharrell Williams'], ['RAM', 'Daft Punk feat. Pharrell Williams']]);
+    expect(browseTrackIds(songs, { kind: 'artists', keys: ['jay-z'] }).length).toBe(2);
+    // Albums still group by album artist
+    expect(summarizeAlbums(songs).albums.find((a) => a.album === 'X')!.artist).toBe('Beyoncé');
+  });
+});
+
+describe('genres and years', () => {
+  const songs = [
+    t({ title: 'r1', artist: 'A', album: 'Al1', genre: 'Rock; Pop', year: 1994, hasArtwork: true }),
+    t({ title: 'r2', artist: 'A', album: 'Al1', genre: 'rock', year: 1994 }),
+    t({ title: 'p1', artist: 'B', album: 'Bl', genre: 'Pop', year: 2003, kind: 'streaming' }),
+    t({ title: 'j1', artist: 'C', album: 'Cl', genre: 'Jazz', year: 1999 }),
+    t({ title: 'n1', artist: 'D', album: 'Dl' }),
+  ];
+
+  it('splits genre tags and counts songs under each genre', () => {
+    expect(genresOf({ genre: 'Rock; Pop, rock' })).toEqual(['Rock', 'Pop']);
+    const g = summarizeGenres(songs).genres;
+    expect(g.map((x) => [x.name, x.trackCount, x.albumCount])).toEqual([['Jazz', 1, 1], ['Pop', 2, 2], ['Rock', 2, 1]]);
+    expect(g[2].covers.map((c) => c.title)).toEqual(['r1']);
+    expect(summarizeGenres(songs, { source: 'local' }).genres.find((x) => x.name === 'Pop')!.trackCount).toBe(1);
+    expect(summarizeGenres(songs, { q: 'ja' }).genres.map((x) => x.name)).toEqual(['Jazz']);
+    expect(browseSongs(songs, { genre: 'ROCK' }).map((s) => s.title)).toEqual(['r1', 'r2']);
+    expect(summarizeAlbums(songs, { genre: 'pop' }).albums.map((a) => a.album)).toEqual(['Al1', 'Bl']);
+  });
+
+  it('groups years by decade, newest first, and filters by a year range', () => {
+    const d = summarizeYears(songs).decades;
+    expect(d.map((x) => [x.decade, x.trackCount, x.albumCount, x.years.map((y) => y.year)])).toEqual([
+      [2000, 1, 1, [2003]], [1990, 3, 2, [1999, 1994]],
+    ]);
+    expect(browseSongs(songs, { yearFrom: 1990, yearTo: 1999 }).map((s) => s.title)).toEqual(['r1', 'r2', 'j1']);
+    expect(summarizeAlbums(songs, { yearFrom: 2000, yearTo: 2009 }).albums.map((a) => a.album)).toEqual(['Bl']);
   });
 });
