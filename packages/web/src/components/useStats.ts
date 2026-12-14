@@ -6,6 +6,8 @@ import { logError } from '../log/errorLog';
 /** Songs whose play count or rating changed: open views reload theirs. */
 const listeners = new Set<(id: string) => void>();
 export function notifyStats(trackId: string) { for (const l of listeners) l(trackId); }
+/** Called after any play count or rating changes (e.g. to refresh smart playlists). Returns an unsubscribe. */
+export function onStatsChange(fn: (id: string) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 
 const EMPTY: TrackStats = { plays: 0, skips: 0, lastPlayed: null, rating: 0 };
 

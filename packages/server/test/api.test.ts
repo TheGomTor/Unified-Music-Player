@@ -327,6 +327,28 @@ describe('liked songs and albums', () => {
     expect((await call('POST', '/api/stats', { trackIds: [x.id] })).body).toEqual({});
   });
 
+  it('keeps smart playlists: ready-made ones, rules, songs and edits', async () => {
+    let r = await call('GET', '/api/smart');
+    expect(r.body.playlists.map((p: { name: string }) => p.name)).toEqual(['Most played', 'Not heard lately', 'Recently added', 'Top rated']);
+    const local = (await call('GET', '/api/tracks?source=local&limit=50')).body.tracks;
+    const g = local.find((t: { genre?: string }) => t.genre)?.genre as string;
+    expect(g).toBeTruthy();
+    r = await call('POST', '/api/smart', { name: 'By genre', rules: [{ field: 'genre', op: 'is', text: g.toUpperCase() }], sort: 'default', limit: null });
+    expect(r.status).toBe(200);
+    const id = r.body.id;
+    r = await call('GET', `/api/smart/${id}`);
+    expect(r.body.tracks.length).toBeGreaterThan(0);
+    expect(r.body.tracks.every((t: { genre: string }) => t.genre.toLowerCase().includes(g.toLowerCase()))).toBe(true);
+    expect(r.body.summary.description).toBe(`Genre is "${g.toUpperCase()}"`);
+    expect((await call('POST', '/api/smart', { name: '  ' })).status).toBe(400);
+    r = await call('PUT', `/api/smart/${id}`, { name: 'Everything', rules: [], limit: 2 });
+    expect(r.body.name).toBe('Everything');
+    expect((await call('GET', `/api/smart/${id}`)).body.tracks).toHaveLength(2);
+    expect((await call('DELETE', '/api/smart/builtin-topRated')).body).toEqual({ ok: true });
+    expect((await call('GET', '/api/smart')).body.playlists.map((p: { name: string }) => p.name)).toEqual(['Most played', 'Not heard lately', 'Recently added', 'Everything']);
+    expect((await call('GET', '/api/smart/nope')).status).toBe(404);
+  });
+
   it('likes songs from every source, lists them, and drops likes of removed songs', async () => {
     const local = (await call('GET', '/api/tracks?source=local&limit=5')).body.tracks[0];
     const stream = (await call('GET', '/api/tracks?source=streaming&limit=5')).body.tracks[0];

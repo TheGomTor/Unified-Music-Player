@@ -574,3 +574,17 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .lyric-line.plain { cursor: default; font-size: 19px; font-weight: 650; color: rgb(255 255 255 / .85); padding: 1px 0; margin: 0; }
 .lyrics-source { margin-top: 18px; }
 .lyrics-empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+.pl-source.smart { background: linear-gradient(135deg, #ff3d7f, #ff9a3c); }
+.smart-editor { display: flex; flex-direction: column; gap: 12px; padding: 0 6px 6px; }
+.smart-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); flex: 1; min-width: 140px; }
+.smart-input { height: 40px; padding: 0 12px; border-radius: 12px; background: var(--surface-2); border: 0; color: var(--text); min-width: 0; }
+.smart-label .smart-input, .smart-label .select { width: 100%; }
+.smart-input.num { width: 70px; flex: none; text-align: center; }
+.smart-match { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.smart-rule { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; border-radius: 14px; background: var(--surface-1, rgb(255 255 255 / .04)); }
+.smart-rule > .smart-input { flex: 1; min-width: 120px; }
+.smart-years { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.smart-rule .icon-btn { margin-left: auto; }
+.smart-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.smart-actions { justify-content: flex-end; }
+.detail-text .muted.small + .muted.small { margin-top: 2px; }

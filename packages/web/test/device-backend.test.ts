@@ -566,6 +566,25 @@ describe('play counts and ratings on the phone', () => {
       'local:2': { plays: 1, skips: 1, lastPlayed: expect.any(String), rating: 0 },
     });
   });
+
+  it('keeps smart playlists: ready-made ones, own rules, edits and deletes, across restarts', async () => {
+    const { deps } = makeDeps({ demo: false });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect((await b.smartPlaylists()).playlists.map((p) => p.name)).toEqual(['Most played', 'Not heard lately', 'Recently added', 'Top rated']);
+    await b.recordListen('local:2', 'play');
+    await b.setRating('local:1', 5);
+    expect((await b.smartPlaylist('builtin-mostPlayed')).tracks.map((t) => t.id)).toEqual(['local:2']);
+    expect((await b.smartPlaylist('builtin-topRated')).tracks.map((t) => t.id)).toEqual(['local:1']);
+    const mine = await b.createSmartPlaylist({ name: 'Two', match: 'all', rules: [], limit: 2, sort: 'default' });
+    expect((await b.smartPlaylist(mine.id)).summary.trackCount).toBe(2);
+    await b.updateSmartPlaylist(mine.id, { name: 'Rated', match: 'all', rules: [{ field: 'rating', op: 'atLeast', value: 1 }], limit: null, sort: 'rating' });
+    await b.deleteSmartPlaylist('builtin-notLately');
+    const b2 = new DeviceBackend(deps);
+    const names = (await b2.smartPlaylists()).playlists.map((p) => p.name);
+    expect(names).toEqual(['Most played', 'Recently added', 'Top rated', 'Rated']);
+    expect((await b2.smartPlaylist(mine.id)).tracks.map((t) => t.id)).toEqual(['local:1']);
+  });
 });
 
 describe('lyrics on the phone', () => {

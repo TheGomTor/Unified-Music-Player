@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { AlbumSummary, ArtistSummary, PlaylistArt, PlaylistSource, PlaylistSummary, Track } from '@ump/core';
+import type { AlbumSummary, ArtistSummary, PlaylistArt, PlaylistSource, PlaylistSummary, SmartSummary, Track } from '@ump/core';
 import { Artwork } from './common';
 import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
@@ -72,12 +72,13 @@ export function playlistHue(name: string) {
 export const SOURCE_NAME = { spotify: 'Spotify', youtube: 'YouTube' } as const;
 
 /** Small mark on an imported playlist's cover. */
-function SourceMark({ source }: { source?: PlaylistSource }) {
+function SourceMark({ source, smart }: { source?: PlaylistSource; smart?: boolean }) {
+  if (smart) return <span className="pl-source smart" title="Smart playlist: fills itself from rules"><Icon name="sparkle" size={14} /></span>;
   if (!source) return null;
   return <span className={`pl-source ${source.service}`} title={`Imported from ${SOURCE_NAME[source.service]}`}><Icon name={source.service} size={14} /></span>;
 }
 
-export function PlaylistTile({ name, size = 'fill', art, source }: { name: string; size?: number | 'fill'; art?: PlaylistArt | null; source?: PlaylistSource }) {
+export function PlaylistTile({ name, size = 'fill', art, source, smart }: { name: string; size?: number | 'fill'; art?: PlaylistArt | null; source?: PlaylistSource; smart?: boolean }) {
   const h = playlistHue(name);
   const covers = art?.covers ?? [];
   if (covers.length) {
@@ -86,15 +87,25 @@ export function PlaylistTile({ name, size = 'fill', art, source }: { name: strin
       <span className={`pl-tile pl-art${tiles.length === 4 ? ' mosaic' : ''}`} style={size === 'fill' ? undefined : { width: size, height: size }}
         title={art?.genre ? `Mostly ${art.genre}` : undefined}>
         {tiles.map((t) => <Artwork key={t.id} track={t} size="fill" />)}
-        <SourceMark source={source} />
+        <SourceMark source={source} smart={smart} />
       </span>
     );
   }
   return (
     <span className="pl-tile" style={{ background: `linear-gradient(135deg, hsl(${h} 70% 55%), hsl(${(h + 50) % 360} 65% 35%))`, ...(size === 'fill' ? {} : { width: size, height: size }) }}>
       <Icon name="note" size={size === 'fill' ? 34 : Math.round(size * 0.42)} />
-      <SourceMark source={source} />
+      <SourceMark source={source} smart={smart} />
     </span>
+  );
+}
+
+export function SmartCard({ p }: { p: SmartSummary }) {
+  return (
+    <a className="card" href={href.smart(p.id)}>
+      <PlaylistTile name={p.name} art={p.art} smart />
+      <span className="card-title ellipsis">{p.name}</span>
+      <span className="card-sub">Smart · {p.trackCount} song{p.trackCount === 1 ? '' : 's'}</span>
+    </a>
   );
 }
 

@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { LikesStore, type LikesState, type PlaylistSummary, type ProviderInfo, type Track } from '@ump/core';
+import { LikesStore, type LikesState, type PlaylistSummary, type SmartSummary, type ProviderInfo, type Track } from '@ump/core';
 import { backend, type LibraryStats, type RefreshStatus } from './backend';
 import { logError } from './log/errorLog';
+import { onStatsChange } from './components/useStats';
 
 interface AppData {
   playlists: PlaylistSummary[];
+  /** Smart playlists (rules), shown next to the user's playlists. */
+  smartPlaylists: SmartSummary[];
   providers: ProviderInfo[];
   stats: LibraryStats | null;
   refresh: RefreshStatus | null;
@@ -46,6 +49,7 @@ export const useAppData = () => { const c = useContext(Ctx); if (!c) throw new E
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
+  const [smartPlaylists, setSmartPlaylists] = useState<SmartSummary[]>([]);
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [stats, setStats] = useState<LibraryStats | null>(null);
   const [refresh, setRefresh] = useState<RefreshStatus | null>(null);
@@ -66,8 +70,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [dismissToast]);
 
   const reloadPlaylists = useCallback(async () => {
-    const r = await backend.playlists();
+    const [r, s] = await Promise.all([backend.playlists(), backend.smartPlaylists().catch((e) => { logError('library', e); return null; })]);
     setPlaylists(r.playlists);
+    if (s) setSmartPlaylists(s.playlists);
     setPlaylistVersion((v) => v + 1);
   }, []);
 
@@ -161,6 +166,15 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [toast]);
   const refreshLikes = useCallback(async () => { setLikes(await backend.likes()); }, []);
   useEffect(() => { backend.likes().then(setLikes, () => {}); }, [libraryVersion]);
+  // Smart playlists follow play counts and ratings: refresh their counts shortly after a change.
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = onStatsChange(() => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { backend.smartPlaylists().then((s) => setSmartPlaylists(s.playlists), () => {}); }, 1500);
+    });
+    return () => { off(); if (t) clearTimeout(t); };
+  }, []);
   // Imports (Spotify/YouTube) add playlists from outside the UI.
   useEffect(() => { if (libraryVersion) reloadPlaylists().catch(() => {}); }, [libraryVersion, reloadPlaylists]);
 
@@ -174,7 +188,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [poll, reloadPlaylists]);
 
   return (
-    <Ctx.Provider value={{ playlists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, dismissToast, serverError,
+    <Ctx.Provider value={{ playlists, smartPlaylists, providers, stats, refresh, libraryVersion, playlistVersion, reloadPlaylists, reloadLibrary, startRefresh, toast, toasts, dismissToast, serverError,
       likes, isLiked, isAlbumLiked, setLiked, setAlbumLiked, saveTracks, unlikeSongs, unlikeAlbums, refreshLikes }}>
       {children}
     </Ctx.Provider>

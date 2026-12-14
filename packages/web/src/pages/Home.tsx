@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
-import { AlbumCard, ArtistCard, PlaylistCard, Shelf, TrackCard } from '../components/Cards';
+import { AlbumCard, ArtistCard, PlaylistCard, Shelf, SmartCard, TrackCard } from '../components/Cards';
 import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
 import { PageHead, plural, useLoad } from './shared';
@@ -23,7 +23,7 @@ function greeting() {
 export function Home() {
   const player = usePlayer();
   const { history } = usePlayerState();
-  const { playlists, stats, libraryVersion, refresh, startRefresh, toast } = useAppData();
+  const { playlists, smartPlaylists, stats, libraryVersion, refresh, startRefresh, toast } = useAppData();
   const removeFromLibrary = useRemoveFromLibrary();
   const [clearedAt, setClearedAt] = useState(readClearedAt);
   const [asking, setAsking] = useState(false);
@@ -93,8 +93,9 @@ export function Home() {
           {recentAlbums.map((a) => <AlbumCard key={a.key} a={a} />)}
         </Shelf>
       )}
-      {playlists.length > 0 && (
+      {playlists.length + smartPlaylists.length > 0 && (
         <Shelf title="Your playlists" action={<a className="see-all" href={href.library('playlists')}>See all</a>}>
+          {smartPlaylists.filter((p) => p.trackCount > 0).map((p) => <SmartCard key={p.id} p={p} />)}
           {playlists.map((p) => <PlaylistCard key={p.id} p={p} />)}
         </Shelf>
       )}

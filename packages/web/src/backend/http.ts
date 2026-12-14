@@ -1,4 +1,4 @@
-import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer } from '@ump/core';
+import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput } from '@ump/core';
 import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -50,6 +50,11 @@ export class HttpBackend implements Backend {
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
   lyrics(track: Track) { return req<LyricsAnswer>('GET', `${this.base}/api/tracks/${encodeURIComponent(track.id)}/lyrics`); }
   trackStats(trackIds: string[]) { return req<Record<string, TrackStats>>('POST', `${this.base}/api/stats`, { trackIds }); }
+  smartPlaylists() { return req<{ playlists: SmartSummary[] }>('GET', `${this.base}/api/smart`); }
+  smartPlaylist(id: string) { return req<SmartDetail>('GET', `${this.base}/api/smart/${encodeURIComponent(id)}`); }
+  createSmartPlaylist(input: SmartPlaylistInput) { return req<SmartPlaylist>('POST', `${this.base}/api/smart`, input); }
+  updateSmartPlaylist(id: string, input: SmartPlaylistInput) { return req<SmartPlaylist>('PUT', `${this.base}/api/smart/${encodeURIComponent(id)}`, input); }
+  async deleteSmartPlaylist(id: string) { await req('DELETE', `${this.base}/api/smart/${encodeURIComponent(id)}`); }
   async recordListen(trackId: string, outcome: ListenOutcome) { await req('POST', `${this.base}/api/stats/listen`, { trackId, outcome }); }
   setRating(trackId: string, rating: number) { return req<TrackStats>('PUT', `${this.base}/api/stats/rating`, { trackId, rating }); }
   likes() { return req<LikesState>('GET', `${this.base}/api/likes`); }

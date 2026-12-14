@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, SubsonicClient, summarizeAlbums, summarizeArtists, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  cleanSongTags, canEditTagsOf, toPublicTrack, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
 import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -93,7 +93,7 @@ export interface DeviceDeps {
   artMinIntervalMs?: number;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1' };
 type RemovedSnapshot = Omit<RemovedTrack, 'available'>;
 const PASSWORD_KEY = 'subsonic.password';
 const UNKNOWN_ARTIST = /^<unknown>$/i;
@@ -155,6 +155,7 @@ export class DeviceBackend implements Backend {
   private tagOriginals = new Map<string, SongTags>();
   private likesStore = new LikesStore();
   private statsStore = new StatsStore();
+  private smartStore = new SmartStore();
   private lyricsStore: DeviceLyrics;
   private hiddenProviders = new Set<string>();
   readonly ready: Promise<void>;
@@ -217,7 +218,7 @@ export class DeviceBackend implements Backend {
   private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
-    const [entries, pls, sub, removed, tagOriginals, likes, stats] = await Promise.all([
+    const [entries, pls, sub, removed, tagOriginals, likes, stats, smart] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
@@ -225,9 +226,12 @@ export class DeviceBackend implements Backend {
       this.deps.kv.get<[string, SongTags][]>(K.tagOriginals),
       this.deps.kv.get<LikesState>(K.likes),
       this.deps.kv.get<[string, TrackStats][]>(K.stats),
+      this.deps.kv.get<ReturnType<SmartStore['toJSON']>>(K.smart),
     ]);
     this.likesStore = new LikesStore(likes);
     this.statsStore = new StatsStore(stats);
+    this.smartStore = new SmartStore(smart);
+    if (this.smartStore.seed(this.isoNow())) await this.deps.kv.set(K.smart, this.smartStore.toJSON());
     this.tagOriginals = new Map(tagOriginals ?? []);
     this.catalog = new CatalogStore(entries ?? []);
     await this.art.load();
@@ -393,6 +397,36 @@ export class DeviceBackend implements Backend {
 
   // ---------- play counts and ratings ----------
 
+  private persistSmart() { return this.deps.kv.set(K.smart, this.smartStore.toJSON()); }
+  private smartOf(defs: SmartPlaylist[]) {
+    const tracks = this.catalog.browseTracks();
+    return defs.map((d) => smartSummary(d, tracks, (id) => this.statsStore.get(id), this.now()));
+  }
+  async smartPlaylists() { await this.ready; return { playlists: this.smartOf(this.smartStore.list()).map((x) => x.summary) }; }
+  async smartPlaylist(id: string): Promise<SmartDetail> {
+    await this.ready;
+    const def = this.smartStore.get(id);
+    if (!def) throw new Error('Smart playlist not found');
+    const [r] = this.smartOf([def]);
+    return { playlist: def, summary: r.summary, tracks: r.tracks.map(({ addedAt: _a, ...t }) => t) };
+  }
+  async createSmartPlaylist(input: SmartPlaylistInput) {
+    await this.ready;
+    const id = globalThis.crypto?.randomUUID?.() ?? `${this.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    const p = this.smartStore.create(input, id, this.isoNow());
+    await this.persistSmart();
+    return p;
+  }
+  async updateSmartPlaylist(id: string, input: SmartPlaylistInput) {
+    await this.ready;
+    const p = this.smartStore.update(id, input);
+    await this.persistSmart();
+    return p;
+  }
+  async deleteSmartPlaylist(id: string) {
+    await this.ready;
+    if (this.smartStore.delete(id)) await this.persistSmart();
+  }
   private persistStats() { return this.deps.kv.set(K.stats, this.statsStore.toJSON()); }
   async trackStats(trackIds: string[]) { await this.ready; return this.statsStore.many(trackIds); }
   async recordListen(trackId: string, outcome: ListenOutcome) {
