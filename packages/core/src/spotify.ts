@@ -208,11 +208,26 @@ export class SpotifyClient {
     }
   }
 
-  /** A playlist's songs in order (episodes and local files are left out). */
+  /**
+   * A playlist's songs in order (episodes and local files are left out). Asks Spotify's newer `/items` address first and
+   * falls back to `/tracks`. Spotify refuses apps in development mode some playlists (usually ones made by Spotify, like
+   * Daily Mix or Discover Weekly): that's a SpotifyError with status 403 and a plain message.
+   */
   async playlistSongs(playlistId: string): Promise<SpotifySong[]> {
+    let last: unknown = null;
+    for (const kind of ['items', 'tracks'] as const) {
+      try { return await this.playlistPages(playlistId, kind); } catch (e) {
+        if (!(e instanceof SpotifyError) || (e.status !== 403 && e.status !== 404)) throw e;
+        last = e;
+      }
+    }
+    throw new SpotifyError(`Spotify doesn't let this app read this playlist (${(last as SpotifyError).message}). This usually happens with playlists made by Spotify, like Daily Mix or Discover Weekly.`, 403);
+  }
+
+  private async playlistPages(playlistId: string, kind: 'items' | 'tracks'): Promise<SpotifySong[]> {
     const out: SpotifySong[] = [];
     for (let offset = 0; ;) {
-      const p = await this.get<{ items: { track?: SpTrack | null; item?: SpTrack | null }[]; next: string | null }>(`/playlists/${encodeURIComponent(playlistId)}/tracks`, { limit: 100, offset, market: this.market() });
+      const p = await this.get<{ items: { track?: SpTrack | null; item?: SpTrack | null }[]; next: string | null }>(`/playlists/${encodeURIComponent(playlistId)}/${kind}`, { limit: 100, offset, market: this.market() });
       for (const it of p.items) { const t = it.track ?? it.item; const s = t && toSong(t); if (s) out.push(s); }
       offset += p.items.length;
       if (!p.next || !p.items.length) return out;

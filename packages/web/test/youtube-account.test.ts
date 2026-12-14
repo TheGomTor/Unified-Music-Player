@@ -43,7 +43,7 @@ describe('Sign in with Google for YouTube', () => {
 
     const choices = await b.youtubeAccount.importChoices();
     expect(choices.map((c) => [c.id, c.name, c.count])).toEqual([['liked', 'Liked music', null], ['PL1', 'Road trip', 1]]);
-    expect(await b.youtubeAccount.importSelected(['liked', 'PL1'])).toEqual({ playlists: 1, likes: 2 });
+    expect(await b.youtubeAccount.importSelected(['liked', 'PL1'])).toEqual({ playlists: 1, likes: 2, skipped: [] });
     expect((await b.likedSongs()).entries.map((e) => e.trackId).sort()).toEqual(['youtube:v1', 'youtube:v2']);
     const pls = (await b.playlists()).playlists;
     expect(pls.map((p) => [p.name, p.source])).toEqual([['Road trip', { service: 'youtube', remoteId: 'PL1' }]]);

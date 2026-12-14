@@ -495,6 +495,10 @@ packages/
   the same playlist (`playlistMap` remote id → app id, kv `spotify.sync.v1` / `youtube.account.v1`); a deleted one is
   only re-created if picked again. Playlists imported by older versions (automatic sync) get their mark on start-up
   (`markExisting`). `PlaylistStore.has` finds playlists hidden because their service is off, so no copy is made.
+  A playlist the service won't share (Spotify refuses development-mode apps some playlists, usually its own like Daily Mix or
+  Discover Weekly: 403) is skipped with its reason (`importSelected` → `skipped`, logged under "import") and the others still
+  come across; the picker stays open listing them. Spotify playlist songs are read from `/playlists/{id}/items`, falling back to
+  `/tracks` on 403/404.
   AppData reloads playlists whenever the library changes, so imports show without a restart.
 - **Sign in with Google for YouTube** (brought back from the `phase-3` branch; `GooglePlugin.java` with
   `play-services-auth` `AuthorizationClient`, scope `youtube.readonly`; consent shown through `WriteConsentActivity`,

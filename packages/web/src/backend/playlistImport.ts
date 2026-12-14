@@ -1,6 +1,6 @@
 import type { PlaylistSource, Track } from '@ump/core';
 import type { ImportChoice, ImportProgress } from './types';
-import { logError } from '../log/errorLog';
+import { logError, logWarn } from '../log/errorLog';
 
 export const LIKED_ID = 'liked';
 
@@ -122,10 +122,11 @@ export class PlaylistImport {
   }
 
   /** Imports the picked ones (`liked` = liked songs). Already-imported playlists are updated. */
-  async importSelected(ids: string[]): Promise<{ playlists: number; likes: number }> {
+  async importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped: { name: string; reason: string }[] }> {
     const want = new Set(ids);
     let playlists = 0;
     let likes = 0;
+    const skipped: { name: string; reason: string }[] = [];
     await this.go('Starting…', async (w, st) => {
       if (want.has(LIKED_ID)) {
         const liked = await this.remote.liked((n, total) => { this.run.progress = `${this.remote.likedName} ${n}${total ? `/${total}` : ''}`; this.emit(); });
@@ -142,12 +143,19 @@ export class PlaylistImport {
       for (const pl of picked) {
         this.run.progress = `Playlists ${++n}/${picked.length}: ${pl.name}`;
         this.emit();
-        await this.importPlaylist(w, st, pl.id, pl.name);
-        playlists++;
+        // One playlist the service won't share doesn't stop the others.
+        try {
+          await this.importPlaylist(w, st, pl.id, pl.name);
+          playlists++;
+        } catch (e) {
+          const reason = (e as Error).message;
+          skipped.push({ name: pl.name, reason });
+          logWarn('import', `Skipped "${pl.name}": ${reason}`);
+        }
       }
       st.playlists = Object.keys(st.playlistMap).length;
     });
-    return { playlists, likes };
+    return { playlists, likes, skipped };
   }
 
   /** Re-fetches one imported playlist (our playlist id) from the service. */
