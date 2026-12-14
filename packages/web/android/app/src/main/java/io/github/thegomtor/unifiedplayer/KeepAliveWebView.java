@@ -18,7 +18,8 @@ public class KeepAliveWebView extends CapacitorWebView {
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
-        if (BuildConfig.YT_BACKGROUND && visibility != View.GONE) super.onWindowVisibilityChanged(View.VISIBLE);
+        // Leaving the app or switching the screen off reports GONE: keep the page visible so YouTube plays on.
+        if (BuildConfig.YT_BACKGROUND) super.onWindowVisibilityChanged(View.VISIBLE);
         else super.onWindowVisibilityChanged(visibility);
     }
 }

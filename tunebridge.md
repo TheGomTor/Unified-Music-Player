@@ -338,8 +338,8 @@ packages/
 - **Tunebridge 2 (personal edition)**: built with `VITE_EDITION=personal` + `UMP_EDITION=personal` (web `YT_BACKGROUND` in
   `backend/features.ts`, Android `BuildConfig.YT_BACKGROUND`). YouTube songs keep playing with the screen off, locked, with
   another app open and in the car, like YouTube Premium: `KeepAliveWebView` (our `capacitor_bridge_layout_main.xml` replaces
-  Capacitor's WebView) keeps reporting the window as visible, `controller.setBackgroundVideo(true)` (nothing is "hidden"),
-  `YouTubeExternalPlayer.backgroundPlay` (no pause on `umphidden`), the wake/Wi-Fi lock covers YouTube songs, no
+  Capacitor's WebView) always reports the window as visible (leaving the app reports GONE), `controller.setBackgroundVideo(true)` (nothing is "hidden"),
+  `YouTubeExternalPlayer.backgroundPlay` (no pause on `umphidden`, no "never play unseen" check, and a pause YouTube makes by itself while the app is hidden is undone after 300 ms), the wake/Wi-Fi lock covers YouTube songs, no
   picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
   API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
