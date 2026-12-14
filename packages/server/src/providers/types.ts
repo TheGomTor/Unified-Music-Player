@@ -46,6 +46,8 @@ export interface MusicProvider {
   getArtwork(sourceId: string, opts?: ArtworkOptions): Promise<Artwork | null>;
   /** Write title/artist/album into the song's own file (local files only). */
   editTags?(sourceId: string, tags: { title: string; artist: string; album: string }): Promise<void>;
+  /** The song's own lyrics: a .lrc file next to it, else its tags (local files only). */
+  readLyrics?(sourceId: string): Promise<{ text: string; source: 'lrc' | 'file' } | null>;
   /** Write back the tags from before the first edit; false if the song was never edited. */
   resetTags?(sourceId: string): Promise<boolean>;
 }

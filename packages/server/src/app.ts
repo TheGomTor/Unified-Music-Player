@@ -10,6 +10,7 @@ import { LibraryService } from './library/service';
 import { PlaylistRepository } from './playlists';
 import { LikesRepository } from './likes';
 import { StatsRepository } from './stats';
+import { LyricsService } from './lyrics';
 import { ProviderRegistry } from './providers/registry';
 import { LocalFileProvider } from './providers/local';
 import { MockStreamingProvider } from './providers/mock';
@@ -28,6 +29,8 @@ export interface AppContext {
   service: LibraryService;
   art: ArtService;
   likes?: LikesRepository;
+  /** Test hook: a lyrics service with a fake LRCLIB. */
+  lyrics?: LyricsService;
 }
 
 /** Wire providers from config. Credentials are read here and never leave the server. */
@@ -90,6 +93,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const { library, playlists, providers, service, art } = ctx;
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
   const stats = new StatsRepository(ctx.db);
+  const lyricsService = ctx.lyrics ?? new LyricsService(ctx.db, { online: config.fetchLyrics });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const code = err instanceof ProviderError ? err.statusCode : err.statusCode ?? 500;
@@ -242,6 +246,11 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     if (!provider.editTags || !provider.resetTags) throw Object.assign(new Error('only local songs can be edited'), { statusCode: 400 });
     return { track, provider: provider as Required<Pick<typeof provider, 'editTags' | 'resetTags'>> & typeof provider };
   };
+  // Lyrics: the song's own (.lrc or tags), else LRCLIB (FETCH_LYRICS), cached.
+  app.get<{ Params: { id: string } }>('/api/tracks/:id/lyrics', async (req) => {
+    const { track, provider } = lookup(req.params.id);
+    return lyricsService.get(track, provider);
+  });
   app.get<{ Params: { id: string } }>('/api/tracks/:id/tags', async (req) => {
     const { track } = lookup(req.params.id);
     const p = providers.get(track.providerId);

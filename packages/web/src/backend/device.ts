@@ -5,6 +5,7 @@ import {
 } from '@ump/core';
 import type { Backend, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
+import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
 import { YouTubeService } from './youtube';
 import { SpotifyService } from './spotify';
 import { TidalService } from './tidal';
@@ -43,6 +44,8 @@ export interface MediaLibrary {
    * Returns the tags the file had before and the song's refreshed MediaStore row.
    */
   writeTags?(id: string, tags: SongTags): Promise<{ original: SongTags; track?: NativeAudioTrack | null }>;
+  /** Lyrics in a phone song's tags (null when there are none or the file type can't be read). */
+  readLyrics?(id: string): Promise<string | null>;
 }
 
 export interface SecretStore {
@@ -82,6 +85,8 @@ export interface DeviceDeps {
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
   connectionType?: () => string | undefined;
+  /** Test hook: a fake LRCLIB. */
+  lrclibUrl?: string;
   /** Test hooks: fake MusicBrainz / Cover Art Archive. */
   musicBrainzUrl?: string;
   coverArtUrl?: string;
@@ -150,6 +155,7 @@ export class DeviceBackend implements Backend {
   private tagOriginals = new Map<string, SongTags>();
   private likesStore = new LikesStore();
   private statsStore = new StatsStore();
+  private lyricsStore: DeviceLyrics;
   private hiddenProviders = new Set<string>();
   readonly ready: Promise<void>;
   private listeners = new Set<() => void>();
@@ -169,6 +175,10 @@ export class DeviceBackend implements Backend {
       now: () => this.now(), connectionType: deps.connectionType,
       musicBrainzUrl: deps.musicBrainzUrl, coverArtUrl: deps.coverArtUrl, minIntervalMs: deps.artMinIntervalMs,
     }, () => this.catalog, () => this.emit());
+    this.lyricsStore = new DeviceLyrics({
+      kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), now: () => this.now(), connectionType: deps.connectionType,
+      readLocal: deps.mediaLibrary?.readLyrics ? (id) => deps.mediaLibrary!.readLyrics!(id) : undefined, baseUrl: deps.lrclibUrl,
+    });
     this.ready = this.load();
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
     this.spotify = new SpotifyService({ kv: deps.kv, secrets: deps.secrets, native: deps.spotifyNative ?? null, fetch: deps.fetch, now: deps.now });
@@ -221,6 +231,7 @@ export class DeviceBackend implements Backend {
     this.tagOriginals = new Map(tagOriginals ?? []);
     this.catalog = new CatalogStore(entries ?? []);
     await this.art.load();
+    await this.lyricsStore.load();
     this.art.attach();
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
@@ -371,6 +382,14 @@ export class DeviceBackend implements Backend {
   async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
 
   // ---------- liked songs/albums and saved YouTube songs ----------
+
+  // ---------- lyrics ----------
+
+  async lyrics(track: Track) { await this.ready; return this.lyricsStore.get(track); }
+  lyricsSettings = {
+    get: async () => { await this.ready; return { ...this.lyricsStore.options }; },
+    set: async (o: Partial<LyricsOptions>) => { await this.ready; await this.lyricsStore.setOptions(o); return { ...this.lyricsStore.options }; },
+  };
 
   // ---------- play counts and ratings ----------
 

@@ -1,8 +1,8 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary } from '@ump/core';
-import type { TrackStats, TrackSort, ListenOutcome } from '@ump/core';
+import type { TrackStats, TrackSort, ListenOutcome, LyricsAnswer } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
+export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -164,6 +164,13 @@ export interface Backend {
   recordListen(trackId: string, outcome: ListenOutcome): Promise<void>;
   /** 1–5 stars, 0 clears the rating. */
   setRating(trackId: string, rating: number): Promise<TrackStats>;
+  /** A song's lyrics: its own (file / .lrc), else LRCLIB if online lookup is on. Any source (YouTube/Spotify too on the phone). */
+  lyrics(track: Track): Promise<LyricsAnswer>;
+  /** Only on-device: online lyrics lookup on/off and Wi-Fi only (the server uses FETCH_LYRICS). */
+  lyricsSettings?: {
+    get(): Promise<{ online: boolean; wifiOnly: boolean }>;
+    set(o: Partial<{ online: boolean; wifiOnly: boolean }>): Promise<{ online: boolean; wifiOnly: boolean }>;
+  };
   /** Liked songs and albums from every source. */
   likes(): Promise<LikesState>;
   /** Like/unlike songs. Songs must be in the library (see saveTracks for YouTube songs). */

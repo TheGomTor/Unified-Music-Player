@@ -49,6 +49,14 @@ final class TagEditor {
     }
 
     /** Write the three tags into the file in place; an empty value removes that tag. */
+    /** Lyrics in the file's tags (ID3 USLT, Vorbis LYRICS, MP4 ©lyr), or null. */
+    static String readLyrics(File file) throws Exception {
+        Tag tag = AudioFileIO.read(file).getTag();
+        if (tag == null) return null;
+        String s = get(tag, FieldKey.LYRICS);
+        return s == null || s.trim().isEmpty() ? null : s;
+    }
+
     static void write(File file, String title, String artist, String album) throws Exception {
         AudioFile f = AudioFileIO.read(file);
         Tag tag = f.getTagOrCreateAndSetDefault();

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { LibraryRepository } from '../library/repository';
 import { readTrackRecord, scanLibrary, type ScanProgress } from '../library/scanner';
-import { readFileTags, writeFileTags, type TagFields } from '../library/tags';
+import { readFileLyrics, readFileTags, writeFileTags, type TagFields } from '../library/tags';
 import { MIME_BY_EXT, ProviderError, type Artwork, type MusicProvider, type ProviderStatus, type RefreshResult, type StreamSource } from './types';
 
 export class LocalFileProvider implements MusicProvider {
@@ -45,6 +45,20 @@ export class LocalFileProvider implements MusicProvider {
     try { await fs.access(rec.path!); } catch { throw new ProviderError('file no longer exists; rescan the library', 404); }
     const ext = path.extname(rec.path!).slice(1).toLowerCase();
     return { type: 'file', path: rec.path!, mimeType: MIME_BY_EXT[ext] ?? 'application/octet-stream' };
+  }
+
+  /** A .lrc file with the same name next to the song wins over lyrics in its tags. */
+  async readLyrics(sourceId: string): Promise<{ text: string; source: 'lrc' | 'file' } | null> {
+    const rec = this.record(sourceId);
+    const lrc = rec.path!.replace(/\.[^./\\]+$/, '') + '.lrc';
+    try {
+      const text = await fs.readFile(lrc, 'utf8');
+      if (text.trim()) return { text, source: 'lrc' };
+    } catch { /* no .lrc file */ }
+    try {
+      const text = await readFileLyrics(rec.path!);
+      return text ? { text, source: 'file' } : null;
+    } catch { return null; }
   }
 
   /**
