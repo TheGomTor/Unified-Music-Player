@@ -9,6 +9,7 @@ import { ReorderList } from '../components/Reorder';
 import { Artwork } from '../components/common';
 import { Icon } from '../ui/icons';
 import { SelectBar, useSelection } from '../components/Select';
+import { shareM3U } from '../components/M3u';
 import { go, href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural } from './shared';
 
@@ -90,6 +91,7 @@ export function PlaylistPage({ id }: { id: number }) {
         <>
           <div className="row-gap">
             <button className="pill" onClick={rename}><Icon name="edit" size={16} /> Rename</button>
+            <button className="pill" onClick={() => void shareM3U(playable.map((t) => t.id), pl.name, toast)}><Icon name="listPlus" size={16} /> Export as M3U</button>
             <button className="pill danger" onClick={remove}><Icon name="trash" size={16} /> Delete playlist</button>
           </div>
           {pl.entries.length === 0 ? <div className="empty">This playlist is empty.</div> : (

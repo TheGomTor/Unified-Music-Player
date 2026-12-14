@@ -631,3 +631,53 @@ describe('lyrics on the phone', () => {
     expect((await b.lyrics({ ...song, id: 'youtube:other', sourceId: 'other' })).status).toBe('off');
   });
 });
+
+describe('backup and M3U on the phone', () => {
+  const yt = { id: 'youtube:vid1', providerId: 'youtube', sourceId: 'vid1', kind: 'streaming' as const, title: 'YT Song', artist: 'YT Artist', album: 'YT Album', durationSec: 200, hasArtwork: true };
+  it('backs up and merges into another phone without losing what is there', async () => {
+    const a = makeDeps({ demo: false });
+    const b1 = new DeviceBackend(a.deps);
+    await b1.refreshAll();
+    await b1.saveTracks!([yt]);
+    const pl = await b1.createPlaylist('Road trip');
+    await b1.setPlaylistEntries(pl.id, ['local:2', 'youtube:vid1', 'local:1']);
+    await b1.setTracksLiked(['local:1', 'youtube:vid1'], true);
+    await b1.recordListen('local:2', 'play');
+    await b1.setRating('local:2', 4);
+    await b1.createSmartPlaylist({ name: 'Mine', match: 'all', rules: [{ field: 'rating', op: 'atLeast', value: 1 }], limit: null, sort: 'rating' });
+    await a.deps.kv.set('settings.lyrics.v1', { online: false, wifiOnly: false });
+    const data = JSON.parse(JSON.stringify(await b1.exportBackup()));
+    expect(JSON.stringify(data)).not.toMatch(/password/i);
+
+    const b = makeDeps({ demo: false });
+    const b2 = new DeviceBackend(b.deps);
+    await b2.refreshAll();
+    await b2.createPlaylist('Already here');
+    await b2.recordListen('local:2', 'play');
+    await b2.recordListen('local:2', 'play');
+    const r = await b2.importBackup(data);
+    expect(r).toMatchObject({ playlists: 1, likedSongs: 2, savedTracks: 1, stats: 1, smart: 1, settings: 1 });
+    const lists = (await b2.playlists()).playlists.map((p) => p.name).sort();
+    expect(lists).toEqual(['Already here', 'Road trip']);
+    const road = (await b2.playlists()).playlists.find((p) => p.name === 'Road trip')!;
+    expect((await b2.playlist(road.id)).entries.map((e) => e.track?.title)).toEqual(['Déjà Vu', 'YT Song', 'Song 1']);
+    expect(await b2.trackStats(['local:2'])).toEqual({ 'local:2': { plays: 2, skips: 0, lastPlayed: expect.any(String), rating: 4 } });
+    expect(await b.deps.kv.get('settings.lyrics.v1')).toEqual({ online: false, wifiOnly: false });
+    // A second restore adds nothing.
+    expect(await b2.importBackup(data)).toMatchObject({ playlists: 0, likedSongs: 0, smart: 0, stats: 0, savedTracks: 0, settings: 0 });
+  });
+
+  it('writes and reads M3U playlists with phone file paths', async () => {
+    const { deps, state } = makeDeps({ demo: false });
+    state.rows = [row(1, { relativePath: 'Music/Phone Artist/' }), row(2, { title: 'Déjà Vu', artist: 'Café Strings', relativePath: 'Download/' })];
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const text = await b.playlistM3U(['local:2', 'local:1'], 'Mix');
+    expect(text).toContain('#EXTINF:181,Café Strings - Déjà Vu\n/storage/emulated/0/Download/song2.mp3');
+    const r = await b.importM3U('#EXTM3U\nE:\\Phone Artist\\song1.mp3\n#EXTINF:1,cafe strings - deja vu\nx.mp3\nunknown.mp3\n', 'From PC');
+    expect(r).toMatchObject({ name: 'From PC', matched: 2 });
+    expect(r.unmatched.map((e) => e.location)).toEqual(['unknown.mp3']);
+    expect((await b.playlist(r.playlistId)).entries.map((e) => e.trackId)).toEqual(['local:1', 'local:2']);
+    expect((await b.tracks({})).tracks[0]).not.toHaveProperty('path');
+  });
+});

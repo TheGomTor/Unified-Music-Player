@@ -94,6 +94,12 @@ export class StatsStore {
     return { ...s };
   }
 
+  /** Sets a song's stats as given (restoring a backup). */
+  put(id: string, stats: TrackStats) {
+    const c = cleanStats(stats);
+    if (c && !isEmpty(c)) this.map.set(id, c); else this.map.delete(id);
+  }
+
   forget(ids: Iterable<string>): number {
     let n = 0;
     for (const id of ids) if (this.map.delete(id)) n++;

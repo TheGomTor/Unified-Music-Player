@@ -47,6 +47,13 @@ export class StatsRepository {
     return this.get(id);
   }
 
+  /** Sets a song's stats as given (restoring a backup). */
+  put(id: string, s: TrackStats) {
+    this.db.prepare(`INSERT INTO track_stats(track_id, plays, skips, last_played, rating) VALUES (?,?,?,?,?)
+      ON CONFLICT(track_id) DO UPDATE SET plays = excluded.plays, skips = excluded.skips, last_played = excluded.last_played, rating = excluded.rating`)
+      .run(id, s.plays, s.skips, s.lastPlayed, cleanRating(s.rating));
+  }
+
   forget(ids: string[]) {
     const del = this.db.prepare('DELETE FROM track_stats WHERE track_id = ?');
     for (const id of ids) del.run(id);

@@ -348,6 +348,7 @@ public class MediaLibraryPlugin extends Plugin {
         cols.add(MediaStore.Audio.Media.DURATION);
         cols.add(MediaStore.Audio.Media.MIME_TYPE);
         cols.add(MediaStore.Audio.Media.DISPLAY_NAME);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) cols.add(MediaStore.Audio.Media.RELATIVE_PATH);
         if (r) {
             cols.add(MediaStore.Audio.Media.ALBUM_ARTIST);
             cols.add(MediaStore.Audio.Media.GENRE);
@@ -372,6 +373,7 @@ public class MediaLibraryPlugin extends Plugin {
                 int iName = c.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
                 int iAlbumArtist = r ? c.getColumnIndex(MediaStore.Audio.Media.ALBUM_ARTIST) : -1;
                 int iGenre = r ? c.getColumnIndex(MediaStore.Audio.Media.GENRE) : -1;
+                int iPath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? c.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) : -1;
                 while (c.moveToNext()) {
                     long id = c.getLong(iId);
                     JSObject t = new JSObject();
@@ -387,6 +389,7 @@ public class MediaLibraryPlugin extends Plugin {
                     t.put("displayName", c.getString(iName));
                     if (iAlbumArtist >= 0) t.put("albumArtist", c.getString(iAlbumArtist));
                     if (iGenre >= 0) t.put("genre", c.getString(iGenre));
+                    if (iPath >= 0) t.put("relativePath", c.getString(iPath));
                     t.put("uri", ContentUris.withAppendedId(collection, id).toString());
                     tracks.put(t);
                 }

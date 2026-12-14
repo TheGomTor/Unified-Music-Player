@@ -1,4 +1,4 @@
-import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput } from '@ump/core';
+import { youtubeThumbnail, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry } from '@ump/core';
 import type { AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -50,6 +50,14 @@ export class HttpBackend implements Backend {
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
   lyrics(track: Track) { return req<LyricsAnswer>('GET', `${this.base}/api/tracks/${encodeURIComponent(track.id)}/lyrics`); }
   trackStats(trackIds: string[]) { return req<Record<string, TrackStats>>('POST', `${this.base}/api/stats`, { trackIds }); }
+  exportBackup() { return req<BackupData>('GET', `${this.base}/api/backup`); }
+  importBackup(data: BackupData) { return req<BackupResult>('POST', `${this.base}/api/backup/merge`, data); }
+  async playlistM3U(trackIds: string[], name: string) {
+    const res = await fetch(`${this.base}/api/m3u/export`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ trackIds, name }) });
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${res.status}`);
+    return res.text();
+  }
+  importM3U(text: string, name: string) { return req<{ playlistId: number; name: string; matched: number; unmatched: M3uEntry[] }>('POST', `${this.base}/api/m3u/import`, { text, name }); }
   smartPlaylists() { return req<{ playlists: SmartSummary[] }>('GET', `${this.base}/api/smart`); }
   smartPlaylist(id: string) { return req<SmartDetail>('GET', `${this.base}/api/smart/${encodeURIComponent(id)}`); }
   createSmartPlaylist(input: SmartPlaylistInput) { return req<SmartPlaylist>('POST', `${this.base}/api/smart`, input); }

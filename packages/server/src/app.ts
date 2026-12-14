@@ -11,6 +11,8 @@ import { PlaylistRepository } from './playlists';
 import { LikesRepository } from './likes';
 import { StatsRepository } from './stats';
 import { SmartRepository } from './smart';
+import { BackupService } from './backup';
+import { parseBackup } from '@ump/core';
 import { LyricsService } from './lyrics';
 import { ProviderRegistry } from './providers/registry';
 import { LocalFileProvider } from './providers/local';
@@ -95,6 +97,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
   const stats = new StatsRepository(ctx.db);
   const smart = new SmartRepository(ctx.db, library);
+  const backup = new BackupService(ctx.db, library, playlists, likes, smart, config.musicDir);
   const lyricsService = ctx.lyrics ?? new LyricsService(ctx.db, { online: config.fetchLyrics });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
@@ -156,6 +159,25 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   app.post('/api/smart', async (req) => smartInput(() => smart.create(req.body)));
   app.put('/api/smart/:id', async (req, reply) => smartInput(() => smart.update((req.params as { id: string }).id, req.body)) ?? reply.code(404).send({ error: 'smart playlist not found' }));
   app.delete('/api/smart/:id', async (req, reply) => smart.delete((req.params as { id: string }).id) ? { ok: true } : reply.code(404).send({ error: 'smart playlist not found' }));
+  // Backups (merge only) and M3U playlists.
+  app.get('/api/backup', async () => backup.export());
+  app.post('/api/backup/merge', async (req) => {
+    let file;
+    try { file = parseBackup(JSON.stringify({ format: 'tunebridge-backup', version: 1, data: req.body })); }
+    catch (e) { throw Object.assign(e as Error, { statusCode: 400 }); }
+    return backup.merge(file.data);
+  });
+  app.post('/api/m3u/export', async (req, reply) => {
+    const b = (req.body ?? {}) as { trackIds?: unknown; name?: unknown };
+    const ids = idsBody({ trackIds: b.trackIds });
+    reply.type('audio/x-mpegurl; charset=utf-8');
+    return backup.m3u(ids, typeof b.name === 'string' ? b.name : 'Playlist');
+  });
+  app.post('/api/m3u/import', async (req, reply) => {
+    const b = (req.body ?? {}) as { text?: unknown; name?: unknown };
+    if (typeof b.text !== 'string' || !b.text.trim()) return reply.code(400).send({ error: 'text is required' });
+    return backup.importM3U(b.text, typeof b.name === 'string' ? b.name : '');
+  });
   // Liked songs and albums (every source).
   app.get('/api/likes', async () => likes.list());
   app.get('/api/likes/songs', async () => likes.songs());

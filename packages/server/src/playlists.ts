@@ -37,6 +37,17 @@ export class PlaylistRepository {
     };
   }
 
+  /** Every playlist with its entries (title/artist kept for songs that may be missing elsewhere), for backups. */
+  exportAll(): { name: string; createdAt: string; entries: { trackId: string; title: string | null; artist: string | null }[] }[] {
+    const lists = this.db.prepare('SELECT id, name, created_at AS createdAt FROM playlists ORDER BY id').all() as { id: number; name: string; createdAt: string }[];
+    const rows = this.db.prepare('SELECT playlist_id, track_id, title_snapshot, artist_snapshot FROM playlist_entries ORDER BY playlist_id, position').all() as { playlist_id: number; track_id: string; title_snapshot: string | null; artist_snapshot: string | null }[];
+    const tracks = this.library.getTracks([...new Set(rows.map((r) => r.track_id))]);
+    return lists.map((p) => ({
+      name: p.name, createdAt: p.createdAt,
+      entries: rows.filter((r) => r.playlist_id === p.id).map((r) => ({ trackId: r.track_id, title: tracks.get(r.track_id)?.title ?? r.title_snapshot, artist: tracks.get(r.track_id)?.artist ?? r.artist_snapshot })),
+    }));
+  }
+
   create(name: string, trackIds: string[] = []): Playlist {
     const id = transaction(this.db, () => {
       const r = this.db.prepare('INSERT INTO playlists(name) VALUES (?)').run(name.trim());
