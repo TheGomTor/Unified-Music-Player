@@ -27,6 +27,9 @@ export interface AudioLike {
   preservesPitch?: boolean;
 }
 
+/** Live radio: no saved spots and no resuming from the buffer. */
+const isLiveStream = (t: Track) => t.providerId === 'radio';
+
 /** Below this level (dBFS) a song counts as silent, for "skip silence". */
 const SILENCE_DB = -60;
 
@@ -353,6 +356,8 @@ export class PlaybackEngine {
 
   /** Load a track into the active slot, reusing the preloaded element when possible. */
   load(track: Track, opts: { autoplay?: boolean; startAt?: number } = {}): void {
+    // A radio station is live: it always starts at the live point, never at a saved spot.
+    if (isLiveStream(track) && opts.startAt) opts = { ...opts, startAt: undefined };
     const autoplay = opts.autoplay ?? true;
     const token = ++this.loadToken;
     const ext = this.externalFor(track);
@@ -694,6 +699,11 @@ export class PlaybackEngine {
     if (!this.activeTrack) return;
     if (this.externalActive) { this.external!.play(); return; }
     if (this._state.status === 'error') { this.load(this.activeTrack, { startAt: this.active.currentTime }); return; }
+    // Resuming a paused station: reconnect, so it plays what's on now instead of the buffered audio from when it paused.
+    if (isLiveStream(this.activeTrack) && this._state.status !== 'playing' && this._state.status !== 'loading') {
+      this.load(this.activeTrack, { autoplay: true });
+      return;
+    }
     this.playActive(this.loadToken);
   }
 
