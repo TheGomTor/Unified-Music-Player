@@ -1,9 +1,9 @@
 import {
-  CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, jellyfinSignIn, cleanJellyfinUrl, randomSalt, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, jellyfinSignIn, cleanJellyfinUrl, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
-import type { AddedFolder, AddedFoldersSource, Backend, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
+import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
 import { YouTubeService } from './youtube';
@@ -91,6 +91,10 @@ export interface DeviceDeps {
   objectUrl: (data: Uint8Array, mime: string) => string;
   revokeObjectUrl?: (url: string) => void;
   fetch?: typeof fetch;
+  /** Tests: a fake plex.tv. */
+  plexTvUrl?: string;
+  /** How long a Plex server address gets to answer before the next is tried (default 4 s). */
+  plexProbeMs?: number;
   now?: () => number;
   /** Headers identifying the Android app to Google, for API keys restricted to it. */
   youtubeHeaders?: Record<string, string>;
@@ -120,14 +124,19 @@ export interface DeviceDeps {
   artMinIntervalMs?: number;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1' };
+const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
-const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin']);
+const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'plex']);
 const PASSWORD_KEY = 'subsonic.password';
 /** Jellyfin's access token (Keystore only; the password is never kept). */
 const JELLYFIN_TOKEN_KEY = 'jellyfin.token';
 type JellyfinCfg = { url: string; user: string; userId: string; serverName: string };
+/** Plex account token and each server's access token (Keystore only). */
+const PLEX_TOKEN_KEY = 'plex.token';
+const PLEX_SERVER_TOKENS_KEY = 'plex.serverTokens';
+type PlexServerCfg = { id: string; name: string; connections: PlexConnection[]; libraries: { key: string; title: string; on: boolean }[] };
+type PlexCfg = { account: string; servers: PlexServerCfg[] };
 /** Streaming songs that are in the library only because they were saved (see saveTracks). */
 const SAVED_PROVIDERS = new Set(['youtube', 'spotify', 'tidal']);
 const UNKNOWN_ARTIST = /^<unknown>$/i;
@@ -182,6 +191,12 @@ export class DeviceBackend implements Backend {
   private subsonic: SubsonicClient | null = null;
   private jellyfinCfg: JellyfinCfg | null = null;
   private jellyfin: JellyfinClient | null = null;
+  private plexCfg: PlexCfg | null = null;
+  private plexToken: string | null = null;
+  private plexServerTokens: Record<string, string> = {};
+  /** Address of each Plex server that answered last (home network, remote or relay). */
+  private plexUris = new Map<string, string | null>();
+  private plexPin: { id: number } | null = null;
   private status: Record<string, { available: boolean; message?: string }> = {};
   private refreshState: RefreshStatus = { running: false, providerId: null, progress: null, lastResults: {} };
   private inflight: Promise<void> | null = null;
@@ -266,7 +281,7 @@ export class DeviceBackend implements Backend {
   private isoNow() { return new Date(this.now()).toISOString(); }
 
   private async load() {
-    const [entries, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf] = await Promise.all([
+    const [entries, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf, plex] = await Promise.all([
       this.deps.kv.get<CatalogEntry[]>(K.catalog),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
@@ -278,6 +293,7 @@ export class DeviceBackend implements Backend {
       this.deps.kv.get<string[]>(K.excludedFolders),
       this.deps.kv.get<boolean>(K.hideRecordings),
       this.deps.kv.get<JellyfinCfg>(K.jellyfin),
+      this.deps.kv.get<PlexCfg>(K.plex),
     ]);
     this.excludedFolders = cleanExcluded(excluded ?? []);
     this.hideRecordings = hideRec !== false;
@@ -299,6 +315,7 @@ export class DeviceBackend implements Backend {
     this.playlistStore.setHiddenProviders(this.hiddenProviders);
     if (sub) await this.connectSubsonic(sub);
     if (jf) await this.connectJellyfin(jf);
+    if (plex) await this.connectPlex(plex);
     this.status.local = this.deps.mediaLibrary
       ? { available: false, message: 'Not scanned yet' }
       : { available: false, message: 'Phone music is only available in the Android app' };
@@ -327,6 +344,62 @@ export class DeviceBackend implements Backend {
       ? new JellyfinClient({ url: cfg.url, token, userId: cfg.userId, deviceId: await this.jellyfinDeviceId() }, this.deps.fetch)
       : null;
     this.status.jellyfin = token ? { available: false, message: 'Not synced yet' } : { available: false, message: 'Signed out — sign in again in Settings' };
+  }
+
+  private async plexId(): Promise<PlexIdentity> {
+    let clientId = await this.deps.kv.get<string>(K.plexClient);
+    if (!clientId) { clientId = `tunebridge-${randomSalt(12)}`; await this.deps.kv.set(K.plexClient, clientId); }
+    return { clientId };
+  }
+  private get plexTv() { return this.deps.plexTvUrl ?? PLEX_TV; }
+
+  private async connectPlex(cfg: PlexCfg) {
+    this.plexCfg = cfg;
+    this.plexToken = await this.deps.secrets.get(PLEX_TOKEN_KEY);
+    try { this.plexServerTokens = JSON.parse((await this.deps.secrets.get(PLEX_SERVER_TOKENS_KEY)) ?? '{}'); } catch { this.plexServerTokens = {}; }
+    this.status.plex = this.plexToken ? { available: false, message: 'Not synced yet' } : { available: false, message: 'Signed out — sign in again in Settings' };
+  }
+
+  /** Until a server answered, its songs use its first known address (home network first). */
+  private plexUriFor(serverId: string): string | null {
+    const picked = this.plexUris.get(serverId);
+    if (picked) return picked;
+    const sv = this.plexCfg?.servers.find((x) => x.id === serverId);
+    if (!sv) return null;
+    const first = [...sv.connections].sort((a, b) => Number(a.relay) - Number(b.relay) || Number(b.local) - Number(a.local))[0];
+    return first?.uri ?? null;
+  }
+
+  /** Fresh server list from plex.tv (addresses and tokens change); keeps the library switches. */
+  private async refreshPlexServers(id: PlexIdentity): Promise<void> {
+    if (!this.plexCfg || !this.plexToken) return;
+    let servers: PlexServer[];
+    try { servers = await plexServers(id, this.plexToken, this.deps.fetch, this.plexTv); } catch (e) {
+      if ((e as { statusCode?: number }).statusCode === 401) throw e;
+      return; // plex.tv unreachable: use what's saved
+    }
+    const old = new Map(this.plexCfg.servers.map((x) => [x.id, x]));
+    this.plexCfg = { ...this.plexCfg, servers: servers.map((sv) => ({ id: sv.id, name: sv.name, connections: sv.connections, libraries: old.get(sv.id)?.libraries ?? [] })) };
+    this.plexServerTokens = Object.fromEntries(servers.map((sv) => [sv.id, sv.accessToken]));
+    await this.deps.secrets.set(PLEX_SERVER_TOKENS_KEY, JSON.stringify(this.plexServerTokens));
+    await this.deps.kv.set(K.plex, this.plexCfg);
+  }
+
+  /** Finds a working address per server and its music libraries (new ones on). */
+  private async probePlexServers(id: PlexIdentity): Promise<void> {
+    if (!this.plexCfg) return;
+    for (const sv of this.plexCfg.servers) {
+      const token = this.plexServerTokens[sv.id] ?? this.plexToken ?? '';
+      const uri = await plexPickConnection({ connections: sv.connections, accessToken: token }, id, this.deps.fetch, this.deps.plexProbeMs);
+      this.plexUris.set(sv.id, uri);
+      if (!uri) continue;
+      try {
+        const libs = await new PlexServerClient(uri, token, id, this.deps.fetch).musicLibraries();
+        const was = new Map(sv.libraries.map((l) => [l.key, l.on]));
+        sv.libraries = libs.map((l) => ({ ...l, on: was.get(l.key) ?? true }));
+      } catch { /* keep the saved list */ }
+    }
+    await this.deps.kv.set(K.plex, this.plexCfg);
   }
 
   private persistCatalog() { return this.deps.kv.set(K.catalog, this.catalog.toJSON()); }
@@ -384,6 +457,7 @@ export class DeviceBackend implements Backend {
     if (this.deps.demo) list.push({ id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') });
     if (this.subsonicCfg) list.push({ id: 'subsonic', kind: 'streaming', displayName: 'Subsonic / Navidrome', ...this.info('subsonic') });
     if (this.jellyfinCfg) list.push({ id: 'jellyfin', kind: 'streaming', displayName: 'Jellyfin', ...this.info('jellyfin') });
+    if (this.plexCfg) list.push({ id: 'plex', kind: 'streaming', displayName: 'Plex', ...this.info('plex') });
     return { providers: list, stats: this.catalog.stats(), refresh: structuredClone(this.refreshState) };
   }
 
@@ -411,6 +485,7 @@ export class DeviceBackend implements Backend {
       else await this.purgeDemo();
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
       if (this.jellyfinCfg) await this.sync('jellyfin', () => this.syncJellyfin());
+      if (this.plexCfg) await this.sync('plex', () => this.syncPlex());
       await this.persistCatalog();
     } finally {
       this.refreshState.running = false;
@@ -495,6 +570,53 @@ export class DeviceBackend implements Backend {
     return this.catalog.replaceProvider('jellyfin', records, this.isoNow());
   }
 
+  private async syncPlex() {
+    if (!this.plexCfg || !this.plexToken) throw new Error('Plex signed out — sign in again in Settings');
+    const id = await this.plexId();
+    try {
+      await this.refreshPlexServers(id);
+      await this.probePlexServers(id);
+    } catch (e) {
+      this.status.plex = { available: false, message: (e as Error).message };
+      throw e;
+    }
+    const records: CatalogInput[] = [];
+    const missed: string[] = [];
+    const previous = this.catalog.providerEntries('plex');
+    for (const sv of this.plexCfg.servers) {
+      const on = sv.libraries.filter((l) => l.on);
+      if (!on.length) continue;
+      const uri = this.plexUris.get(sv.id);
+      const keepOld = () => { for (const e of previous) if (plexServerOf(e.sourceId) === sv.id) { const { id: _i, hasArtwork: _h, ...rest } = e; records.push(rest); } };
+      if (!uri) { missed.push(sv.name); keepOld(); continue; }
+      const client = new PlexServerClient(uri, this.plexServerTokens[sv.id] ?? this.plexToken, id, this.deps.fetch);
+      const start = records.length;
+      try {
+        for (const lib of on) {
+          for await (const t of client.tracks(lib.key)) {
+            records.push(plexToRecord(sv.id, t));
+            if (records.length % 500 === 0) { this.refreshState.progress = { phase: 'syncing', processed: records.length, total: 0 }; this.emit(); }
+          }
+        }
+      } catch (e) {
+        logError('sync', `plex ${sv.name}: ${(e as Error).message}`);
+        records.length = start;
+        missed.push(sv.name);
+        keepOld();
+      }
+    }
+    const reached = this.plexCfg.servers.filter((sv) => sv.libraries.some((l) => l.on)).length - missed.length;
+    if (missed.length && reached <= 0 && previous.length) {
+      this.status.plex = { available: false, message: `Can't reach ${missed.join(', ')} — at home, check the server is on; away, turn on Remote Access in Plex` };
+      throw new Error(`can't reach ${missed.join(', ')}`);
+    }
+    this.status.plex = {
+      available: !missed.length,
+      message: `${records.length} songs` + (missed.length ? ` · can't reach ${missed.join(', ')} right now (its songs are kept)` : ''),
+    };
+    return this.catalog.replaceProvider('plex', records, this.isoNow());
+  }
+
   // ---------- playlists ----------
 
   private async mutate<T>(fn: () => T | null, persist = true): Promise<T> {
@@ -537,7 +659,7 @@ export class DeviceBackend implements Backend {
   // ---------- backup / M3U ----------
 
   /** Settings kept here (kv) that go in a backup: no keys, tokens or passwords (those stay in the Keystore). */
-  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
+  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.plex, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
 
   async exportBackup(): Promise<BackupData> {
     await this.ready;
@@ -1009,6 +1131,13 @@ export class DeviceBackend implements Backend {
         return this.subsonic ? this.subsonic.streamUrl(t.sourceId) : 'about:invalid#subsonic-not-configured';
       case 'jellyfin':
         return this.jellyfin ? this.jellyfin.streamUrl(t.sourceId) : 'about:invalid#jellyfin-signed-out';
+      case 'plex': {
+        const sid = plexServerOf(t.sourceId);
+        const uri = this.plexUriFor(sid);
+        const token = this.plexServerTokens[sid] ?? this.plexToken;
+        if (!e?.uri || !uri || !token) return 'about:invalid#plex-not-reachable';
+        return plexStreamUrl(uri, token, e.uri);
+      }
       case 'mock': {
         let url = this.demoUrls.get(t.sourceId);
         if (!url) {
@@ -1046,6 +1175,12 @@ export class DeviceBackend implements Backend {
       case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;
       case 'jellyfin': return this.jellyfin ? this.jellyfin.coverArtUrl(ref, size) : null;
+      case 'plex': {
+        const sid = plexServerOf(t.sourceId);
+        const uri = this.plexUriFor(sid);
+        const token = this.plexServerTokens[sid] ?? this.plexToken;
+        return uri && token ? plexArtUrl(uri, token, ref, size) : null;
+      }
       case 'mock': {
         const d = DEMO_CATALOG.find((x) => x.sourceId === ref);
         return d ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(demoCoverSvg(d.album, d.artist, d.album))}` : null;
@@ -1138,6 +1273,83 @@ export class DeviceBackend implements Backend {
       this.status.jellyfin = { available: true, message: `Signed in to ${info.name}` };
       this.emit();
       return { ok: true, message: `Signed in to ${info.name}${info.version ? ` (Jellyfin ${info.version})` : ''} as ${auth.userName}` };
+    },
+
+    getPlex: async (): Promise<PlexSettings | null> => {
+      await this.ready;
+      if (!this.plexCfg) return null;
+      return {
+        account: this.plexCfg.account,
+        signedIn: Boolean(this.plexToken),
+        servers: this.plexCfg.servers.map((sv) => ({
+          id: sv.id, name: sv.name,
+          reachable: this.plexUris.has(sv.id) ? this.plexUris.get(sv.id) !== null : null,
+          libraries: sv.libraries.map((l) => ({ ...l })),
+        })),
+      };
+    },
+
+    startPlexSignIn: async (): Promise<{ code: string; expiresAt: string | null }> => {
+      await this.ready;
+      const pin = await plexCreatePin(await this.plexId(), this.deps.fetch, this.plexTv);
+      this.plexPin = { id: pin.id };
+      return { code: pin.code, expiresAt: pin.expiresAt };
+    },
+
+    checkPlexSignIn: async (): Promise<'waiting' | { ok: boolean; message: string }> => {
+      await this.ready;
+      if (!this.plexPin) return { ok: false, message: 'Start the sign-in again' };
+      const id = await this.plexId();
+      let token: string | null;
+      try { token = await plexCheckPin(id, this.plexPin.id, this.deps.fetch, this.plexTv); } catch (e) {
+        this.plexPin = null;
+        return { ok: false, message: (e as Error).message };
+      }
+      if (!token) return 'waiting';
+      this.plexPin = null;
+      try {
+        const account = await plexAccount(id, token, this.deps.fetch, this.plexTv);
+        const old = this.plexCfg;
+        await this.deps.secrets.set(PLEX_TOKEN_KEY, token);
+        this.plexToken = token;
+        this.plexCfg = { account: account.name, servers: old?.servers ?? [] };
+        await this.deps.kv.set(K.plex, this.plexCfg);
+        await this.refreshPlexServers(id);
+        await this.probePlexServers(id);
+        const n = this.plexCfg.servers.length;
+        const libs = this.plexCfg.servers.reduce((a, sv) => a + sv.libraries.length, 0);
+        this.status.plex = { available: true, message: `Signed in as ${account.name}` };
+        this.emit();
+        if (!n) return { ok: true, message: `Signed in as ${account.name}, but this account has no Plex servers` };
+        return { ok: true, message: `Signed in as ${account.name}: ${n} server${n === 1 ? '' : 's'}, ${libs} music librar${libs === 1 ? 'y' : 'ies'}` };
+      } catch (e) {
+        return { ok: false, message: (e as Error).message };
+      }
+    },
+
+    setPlexLibrary: async (serverId: string, key: string, on: boolean): Promise<void> => {
+      await this.ready;
+      const lib = this.plexCfg?.servers.find((x) => x.id === serverId)?.libraries.find((l) => l.key === key);
+      if (!lib || !this.plexCfg) return;
+      lib.on = on;
+      await this.deps.kv.set(K.plex, this.plexCfg);
+      this.emit();
+    },
+
+    removePlex: async (): Promise<void> => {
+      await this.ready;
+      await this.deps.secrets.remove(PLEX_TOKEN_KEY);
+      await this.deps.secrets.remove(PLEX_SERVER_TOKENS_KEY);
+      await this.deps.kv.delete(K.plex);
+      this.plexCfg = null;
+      this.plexToken = null;
+      this.plexServerTokens = {};
+      this.plexUris.clear();
+      this.plexPin = null;
+      delete this.status.plex;
+      this.catalog.replaceProvider('plex', []);
+      await this.persistCatalog();
+      this.emit();
     },
 
     removeJellyfin: async (): Promise<void> => {

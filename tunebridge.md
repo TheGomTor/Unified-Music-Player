@@ -530,6 +530,20 @@ packages/
   `/Items/{id}/Images/Primary`. A failed sync keeps the previous catalog. Sign out ends the session on the server
   (`/Sessions/Logout`), forgets the token and removes its songs (playlists keep them as unavailable). Delete for good keeps them
   hidden, like Subsonic (`SERVER_PROVIDERS`).
+- **Plex** (phone only; `core/src/plex.ts`: `plexCreatePin`, `plexCheckPin`, `plexAccount`, `plexServers`, `plexPickConnection`,
+  `orderConnections`, `PlexServerClient`, `plexToRecord`; Settings › Streaming services › Plex, `PlexCard` in SettingsView): sign-in is
+  Plex's PIN flow: "Sign in with Plex" shows a 4-character code (`POST plex.tv/api/v2/pins`) to enter at plex.tv/link, and the card
+  polls the PIN every 2 s until it carries the account token (an expired code says "start again"). No password goes through the app.
+  The account token (`plex.token`) and each server's access token (`plex.serverTokens`, JSON) live only in the Keystore; kv
+  `settings.plex.v1` {account, servers: id, name, connections, libraries with on/off} (in backups, so a restored phone shows
+  "Signed out"), `plex.clientId.v1` (random `X-Plex-Client-Identifier`). Servers come from `plex.tv/api/v2/resources`; each sync
+  refreshes them (plex.tv unreachable: the saved ones are used) and tries their addresses home network → remote → relay with
+  `/identity` (4 s each), then lists music libraries (`type=artist`; new ones on, switches per library in the card; a switch takes
+  effect at the sync it starts). Songs are `plex:<server id>.<ratingKey>` (catalog `uri` = the file's part key, `artworkRef` = thumb,
+  artist = `originalTitle` else album artist), read from `/library/sections/<key>/all?type=10` in pages of 500, and stream from
+  `<address><part key>?X-Plex-Token=` (Range; Cast devices get the same URL), covers via `/photo/:/transcode`. A server that can't be
+  reached keeps its previous songs (the status says so, with the Remote Access hint when none answers). Sign out forgets the tokens
+  and removes the songs. Delete for good keeps them hidden (`SERVER_PROVIDERS`).
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -659,7 +673,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 12. [done] Internet radio (radio-browser.info) + podcasts (RSS): see "Radio & Podcasts".
 13. Jellyfin + Plex.
    - 13a [done] Jellyfin (see "Jellyfin").
-   - 13b Plex.
+   - 13b [built, testing] Plex (see "Plex").
 14. Google Drive / OneDrive folders.
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
 verification, never offline downloads of Spotify/YouTube songs.
@@ -737,6 +751,8 @@ See `.env.example`. Summary:
   files after consent, refused ones kept, tombstones never come back, the 7-day pick.
 - `core/test/jellyfin.test.ts`, `web/test/device-backend.test.ts` (Jellyfin, against `web/test/fake-jellyfin.ts`): address cleanup,
   sign-in with only the token kept, paging, song fields, Range streaming, restart, sign-out, outage keeps songs, backups without the token.
+- `core/test/plex.test.ts`, `web/test/device-backend.test.ts` (Plex, against `web/test/fake-plex.ts`): code sign-in, tokens only in
+  the keystore, address order, library switches, Range streaming, restart, unreachable server keeps songs, expired code, sign-out.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).

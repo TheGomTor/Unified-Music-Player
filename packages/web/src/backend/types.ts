@@ -124,6 +124,12 @@ export interface SubsonicSettingsInput { url: string; user: string; password?: s
 /** Jellyfin sign-in as shown in Settings (only a token is kept, never the password). */
 export interface JellyfinSettings { url: string; user: string; serverName: string; signedIn: boolean }
 export interface JellyfinSettingsInput { url: string; user: string; password: string }
+/** Plex as shown in Settings (tokens are never read back). */
+export interface PlexSettings {
+  account: string;
+  signedIn: boolean;
+  servers: { id: string; name: string; reachable: boolean | null; libraries: { key: string; title: string; on: boolean }[] }[];
+}
 
 /**
  * Everything the UI needs from "where the music comes from". Two implementations:
@@ -302,6 +308,13 @@ export interface Backend {
     /** Signs in with the password (sent once) and keeps only Jellyfin's token. */
     saveJellyfin?(input: JellyfinSettingsInput): Promise<{ ok: boolean; message: string }>;
     removeJellyfin?(): Promise<void>;
+    getPlex?(): Promise<PlexSettings | null>;
+    /** Step 1: a code to enter at plex.tv/link. */
+    startPlexSignIn?(): Promise<{ code: string; expiresAt: string | null }>;
+    /** Step 2, polled: 'waiting' until the code is entered, then the result. */
+    checkPlexSignIn?(): Promise<'waiting' | { ok: boolean; message: string }>;
+    setPlexLibrary?(serverId: string, key: string, on: boolean): Promise<void>;
+    removePlex?(): Promise<void>;
   };
   /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
   youtube?: YouTubeSource;

@@ -729,3 +729,9 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .added-folders { margin: 14px 0 12px; padding-top: 12px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
 .added-folders > p { margin: 4px 0 8px; }
 .added-folders .pill { margin-top: 6px; }
+
+/* Settings › Plex */
+.plex-code { margin: 8px 0; }
+.plex-code-value { font-size: 34px; font-weight: 800; letter-spacing: 0.25em; text-align: center; padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.06); margin: 8px 0; user-select: all; }
+.plex-servers { display: grid; gap: 10px; margin: 8px 0; }
+.plex-server-name { font-weight: 700; margin-bottom: 4px; }

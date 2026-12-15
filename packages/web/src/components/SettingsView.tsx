@@ -5,7 +5,7 @@ import { AboutCard } from './AboutCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
-import { backend, type SubsonicSettings, type JellyfinSettings } from '../backend';
+import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSettings } from '../backend';
 import { nativeCar, nativePlayback } from '../backend/native';
 import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
@@ -76,6 +76,7 @@ export function SettingsView() {
         </Fold>
       )}
 
+      {backend.settings?.startPlexSignIn && <PlexCard onChanged={() => startRefresh()} />}
       {backend.settings?.saveJellyfin && <JellyfinForm onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />}
 
       <h3 className="settings-group">Scrobbling &amp; stats</h3>
@@ -287,6 +288,84 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
       <div className="actions-row">
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
         {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
+      </div>
+    </Fold>
+  );
+}
+
+function PlexCard({ onChanged }: { onChanged: () => void }) {
+  const { toast } = useAppData();
+  const st = backend.settings!;
+  const [current, setCurrent] = useState<PlexSettings | null | undefined>(undefined);
+  const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const load = () => st.getPlex!().then(setCurrent);
+  useEffect(() => { load(); }, []);
+
+  // While a code is shown, ask Plex every 2 s whether it was entered.
+  useEffect(() => {
+    if (!code) return;
+    let stop = false;
+    const tick = async () => {
+      if (stop) return;
+      const r = await st.checkPlexSignIn!().catch((e) => ({ ok: false, message: (e as Error).message }));
+      if (stop) return;
+      if (r === 'waiting') { timer = window.setTimeout(tick, 2000); return; }
+      setCode(null);
+      setResult(r);
+      if (r.ok) { await load(); toast('Plex connected — syncing library…'); onChanged(); }
+    };
+    let timer = window.setTimeout(tick, 2000);
+    return () => { stop = true; window.clearTimeout(timer); };
+  }, [code]);
+
+  const start = async () => {
+    setBusy(true); setResult(null);
+    try { setCode((await st.startPlexSignIn!()).code); } catch (e) { setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm('Sign out of Plex? Its songs are removed from the library; playlists keep them as unavailable.')) return;
+    await st.removePlex!();
+    setResult(null); setCode(null);
+    await load();
+    toast('Signed out of Plex');
+  };
+  const toggle = async (serverId: string, key: string, on: boolean) => {
+    await st.setPlexLibrary!(serverId, key, on);
+    await load();
+    onChanged();
+  };
+
+  const status = current === undefined ? undefined : !current ? 'Not set up' : current.signedIn ? `Signed in as ${current.account}` : 'Signed out — sign in again';
+  return (
+    <Fold id="plex" title="Plex" status={status} defaultOpen={Boolean(current)}>
+      <p className="muted small">Play the music on your Plex servers. You sign in on Plex's own site with a short code, so your password never goes through Tunebridge; Plex's sign-in is kept in Android's encrypted keystore. At home the phone talks to the server directly; away from home it needs Remote Access turned on in Plex.</p>
+      {code && (
+        <div className="plex-code">
+          <p>Go to <a href="https://plex.tv/link" target="_blank" rel="noopener noreferrer"><b>plex.tv/link</b></a> (on this phone or a computer), sign in to Plex if asked, and enter:</p>
+          <div className="plex-code-value" aria-label="Plex code">{code}</div>
+          <p className="muted small">Waiting for Plex… This page carries on by itself once the code is entered.</p>
+        </div>
+      )}
+      {current?.signedIn && current.servers.length > 0 && (
+        <div className="plex-servers">
+          {current.servers.map((sv) => (
+            <div key={sv.id} className="plex-server">
+              <div className="plex-server-name">{sv.name}{sv.reachable === false && <span className="muted small"> · can't reach it right now</span>}</div>
+              {sv.libraries.length === 0 && <p className="muted small">No music libraries found.</p>}
+              {sv.libraries.map((l) => (
+                <label key={l.key} className="toggle"><input type="checkbox" checked={l.on} onChange={(e) => toggle(sv.id, l.key, e.target.checked)} /> {l.title}</label>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      <div className="actions-row">
+        {!code && (!current?.signedIn) && <button className="pill accent" type="button" onClick={start} disabled={busy}>{busy ? 'Getting a code…' : 'Sign in with Plex'}</button>}
+        {code && <button className="pill" type="button" onClick={() => setCode(null)}>Cancel</button>}
+        {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Sign out</button>}
       </div>
     </Fold>
   );

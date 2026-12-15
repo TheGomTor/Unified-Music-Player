@@ -4,6 +4,7 @@ import { DeviceBackend, nativeToRecord, type DeviceDeps, type NativeAudioTrack, 
 import { MemoryKV } from '../src/backend/kv';
 import { startFakeSubsonic } from '../../server/test/fake-subsonic';
 import { startFakeJellyfin } from './fake-jellyfin';
+import { startFakePlex } from './fake-plex';
 
 const row = (id: number, over: Partial<NativeAudioTrack> = {}): NativeAudioTrack => ({
   id: String(id), title: `Song ${id}`, artist: 'Phone Artist', album: 'Phone Album', albumId: '77', track: id,
@@ -469,6 +470,96 @@ describe('DeviceBackend + Jellyfin', () => {
     const b4 = new DeviceBackend(other.deps);
     expect(await b4.settings.getJellyfin!()).toMatchObject({ serverName: 'Home Jelly', signedIn: false });
     expect((await b4.providers()).providers.find((p) => p.id === 'jellyfin')).toMatchObject({ available: false, status: /sign in again/ });
+  });
+});
+
+describe('DeviceBackend + Plex', () => {
+  let fake: Awaited<ReturnType<typeof startFakePlex>>;
+  beforeEach(async () => { fake = await startFakePlex(); });
+  afterEach(() => fake.close());
+  const plexDeps = () => makeDeps({ plexTvUrl: fake.url, plexProbeMs: 1500 });
+
+  async function signIn(b: DeviceBackend) {
+    expect(await b.settings.startPlexSignIn!()).toEqual({ code: 'AB7Z', expiresAt: '2030-01-01T00:00:00Z' });
+    expect(await b.settings.checkPlexSignIn!()).toBe('waiting');
+    return b.settings.checkPlexSignIn!();
+  }
+
+  it('signs in with a plex.tv/link code, keeps tokens only in the keystore and finds the music libraries', async () => {
+    const { deps, state } = plexDeps();
+    const kv = deps.kv as MemoryKV;
+    const b = new DeviceBackend(deps);
+    expect(await b.settings.getPlex!()).toBeNull();
+    expect(await signIn(b)).toEqual({ ok: true, message: 'Signed in as anna: 1 server, 2 music libraries' });
+    expect(fake.state.headers.some((h) => h['x-plex-product'] === 'Tunebridge' && /^tunebridge-[0-9a-f]+$/.test(h['x-plex-client-identifier']))).toBe(true);
+    expect(state.secrets.get('plex.token')).toBe(fake.accountToken);
+    expect(JSON.parse(state.secrets.get('plex.serverTokens')!)).toEqual({ [fake.serverId]: fake.serverToken });
+    const stored = JSON.stringify([...kv.data]);
+    expect(stored).not.toContain(fake.accountToken);
+    expect(stored).not.toContain(fake.serverToken);
+    expect(await b.settings.getPlex!()).toEqual({
+      account: 'anna', signedIn: true,
+      servers: [{ id: fake.serverId, name: 'Living Room', reachable: true, libraries: [{ key: '1', title: 'Music', on: true }, { key: '3', title: 'Audiobooks', on: true }] }],
+    });
+  });
+
+  it('syncs the chosen libraries over the address that answers, streams with Range, and signs out', async () => {
+    const { deps, state } = plexDeps();
+    const b = new DeviceBackend(deps);
+    await signIn(b);
+    await b.settings.setPlexLibrary!(fake.serverId, '3', false);
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats.byProvider.plex).toBe(6);
+    expect(providers.find((p) => p.id === 'plex')).toMatchObject({ available: true, status: '6 songs' });
+    const songs = (await b.tracks({ provider: 'plex', limit: 50 })).tracks;
+    const t1 = songs.find((t) => t.title === 'Track 1')!;
+    expect(t1).toMatchObject({ id: `plex:${fake.serverId}.100`, artist: 'The Band feat. Guest', albumArtist: 'The Band', album: 'Album A', durationSec: 200, year: 1999, format: 'flac', trackNo: 1 });
+    const url = new URL(b.streamUrl(t1));
+    expect(url.origin + url.pathname).toBe(`${fake.url}/pms/library/parts/900/1/file.flac`);
+    expect(url.searchParams.get('X-Plex-Token')).toBe(fake.serverToken);
+    const res = await fetch(url, { headers: { range: 'bytes=0-3' } });
+    expect(res.status).toBe(206);
+    expect(await res.text()).toBe('fLaC');
+    expect(new URL(b.artworkUrl(songs.find((t) => t.title === 'Track 2')!)!).searchParams.get('url')).toBe('/library/metadata/101/thumb/1');
+    expect(new URL(b.artworkUrl(t1)!).searchParams.get('url')).toBe('/library/metadata/50/thumb/9');
+    expect((await b.artists({})).artists.map((a) => a.name)).toEqual(expect.arrayContaining(['The Band', 'Guest']));
+
+    // Turning the audiobooks back on adds them at the next sync.
+    await b.settings.setPlexLibrary!(fake.serverId, '3', true);
+    await b.refreshAll();
+    expect((await b.providers()).stats.byProvider.plex).toBe(7);
+
+    // A restart keeps the sign-in; songs play before the next sync.
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.settings.getPlex!())?.signedIn).toBe(true);
+    expect(b2.streamUrl(t1)).toContain('X-Plex-Token=');
+
+    const pl = await b.createPlaylist('P', [t1.id]);
+    await b.settings.removePlex!();
+    expect(state.secrets.has('plex.token')).toBe(false);
+    expect(state.secrets.has('plex.serverTokens')).toBe(false);
+    expect((await b.providers()).stats.byProvider.plex).toBeUndefined();
+    expect((await b.playlist(pl.id)).entries[0].track).toBeNull();
+  });
+
+  it('keeps the songs when the server can\'t be reached, and an expired code says so', async () => {
+    const { deps } = plexDeps();
+    const b = new DeviceBackend(deps);
+    await signIn(b);
+    await b.refreshAll();
+    fake.state.serverDown = true;
+    await b.refreshAll();
+    const { stats, providers, refresh } = await b.providers();
+    expect(stats.byProvider.plex).toBe(7);
+    expect(providers.find((p) => p.id === 'plex')).toMatchObject({ available: false, status: /Remote Access/ });
+    expect(refresh.lastResults.plex.errors[0]).toMatch(/Living Room/);
+    expect((await b.settings.getPlex!())!.servers[0].reachable).toBe(false);
+
+    const b2 = new DeviceBackend(plexDeps().deps);
+    await b2.settings.startPlexSignIn!();
+    (b2 as unknown as { plexPin: { id: number } }).plexPin = { id: 43 };
+    expect(await b2.settings.checkPlexSignIn!()).toEqual({ ok: false, message: 'The code expired — start again' });
   });
 });
 
