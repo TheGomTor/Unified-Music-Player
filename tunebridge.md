@@ -691,7 +691,7 @@ packages/
 ## Planned: phase 7 (agreed order, one chunk at a time, each its own branch and APK)
 1. [done] Lyrics fixes: search and pick, add your own + share on LRCLIB, lyrics colours (see "Lyrics").
 1b. [done] TIDAL songs through TIDAL's embed player with a Nostr key (Tunebridge 2 only, see "TIDAL embed").
-2. [built, testing] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
+2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
 3. Artist page extras (Wikipedia bio, MusicBrainz links, discography).
 4. Visualizer (own and server audio only).
 5. Similar music after a search (Deezer related artists).

@@ -5,6 +5,12 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.02 (build #208)
+- **Radio: song on air**: stations that send it show the song playing now (Now Playing with an "On air" tag, mini player,
+  lock screen, widget, car); a station's ⋯ menu › **Played on this station** lists the last 20 songs heard there, each
+  with a search.
+- Radio stations that drop **reconnect by themselves** for about a minute instead of the queue moving on.
+
 ## 1.2.98 (build #204)
 - **Neon Aurora** look (Settings › Look): navy aurora background, purple–blue gradient buttons, glowing play button,
   fixed purple + cyan highlights.
