@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, jellyfinSignIn, cleanJellyfinUrl, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
 import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -699,6 +699,10 @@ export class DeviceBackend implements Backend {
   // ---------- lyrics ----------
 
   async lyrics(track: Track) { await this.ready; return this.lyricsStore.get(track); }
+  async searchLyrics(q: { title: string; artist: string; durationSec?: number | null }) { await this.ready; return this.lyricsStore.search(q); }
+  async pickLyrics(track: Track, pick: LyricsPick | null) { await this.ready; return this.lyricsStore.pick(track, pick); }
+  async setLyricsOffset(track: Track, offset: number) { await this.ready; return this.lyricsStore.setOffset(track, offset); }
+  async publishLyrics(track: Track, lyrics: Lyrics, opts?: { onProgress?: (tries: number) => void; signal?: AbortSignal }) { await this.ready; return this.lyricsStore.publish(track, lyrics, opts); }
   lyricsSettings = {
     get: async () => { await this.ready; return { ...this.lyricsStore.options }; },
     set: async (o: Partial<LyricsOptions>) => { await this.ready; await this.lyricsStore.setOptions(o); return { ...this.lyricsStore.options }; },

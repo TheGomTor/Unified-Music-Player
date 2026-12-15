@@ -60,4 +60,19 @@ describe('lyrics', () => {
     expect((await failing.get({ ...track, id: 'subsonic:3' }, undefined))).toMatchObject({ status: 'error', message: expect.stringContaining('503') });
     expect((await new LyricsService(db, { online: false }).get({ ...track, id: 'subsonic:4' }, undefined)).status).toBe('off');
   });
+  it('keeps a picked or added song\'s lyrics across restarts, and goes back to automatic', async () => {
+    const db = openDatabase(':memory:');
+    const track: Track = { id: 'subsonic:9', providerId: 'subsonic', sourceId: '9', kind: 'streaming', title: 'Song', artist: 'Band', album: 'LP', durationSec: 180, hasArtwork: false };
+    const net = lrclib({ syncedLyrics: '[00:02.00]Wrong', plainLyrics: 'Wrong' });
+    const svc = new LyricsService(db, { online: true, fetch: net.fn });
+    expect((await svc.get(track, undefined)).lyrics?.lines[0].text).toBe('Wrong');
+    expect(await svc.pick(track, undefined, { source: 'mine', text: 'Right' })).toMatchObject({ picked: true, lyrics: { source: 'mine' } });
+    const later = new LyricsService(db, { online: true, fetch: net.fn });
+    expect((await later.get(track, undefined)).lyrics?.lines[0].text).toBe('Right');
+    await expect(later.pick(track, undefined, { source: 'mine', text: '' })).rejects.toThrow();
+    expect((await later.pick(track, undefined, null)).lyrics?.lines[0].text).toBe('Wrong');
+    const search = lrclib([{ id: 3, trackName: 'Song', artistName: 'Band', duration: 180, plainLyrics: 'x' }]);
+    expect(await new LyricsService(db, { online: true, fetch: search.fn }).search({ title: 'Song', artist: 'Band', durationSec: 180 })).toMatchObject([{ id: 3 }]);
+    expect(search.calls[0]).toContain('/api/search?track_name=Song&artist_name=Band');
+  });
 });

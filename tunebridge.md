@@ -251,7 +251,14 @@ packages/
   `FETCH_LYRICS=false` turns lookups off. Phone: `backend/deviceLyrics.ts` (kv `lyrics.<id>`, settings `settings.lyrics.v1`
   {online, wifiOnly}, Settings › Lyrics). Looked up 2 s after a song starts playing (`usePrefetchLyrics` in PlayerContext,
   `components/lyricsCache.ts` session cache). Now Playing's **Lyrics** button swaps the cover for `components/Lyrics.tsx`: synced
-  lines highlight and scroll (paused 4 s after the user scrolls), tapping a line seeks there; plain lyrics just scroll.
+  lines highlight and scroll (paused 4 s after the user scrolls), tapping a line seeks there; plain lyrics just scroll. **Fixing lyrics**
+  (`components/Lyrics.tsx` bar under the lyrics): **Wrong lyrics?** searches LRCLIB (`searchLrclib`, `/api/search`, closest length
+  first, then synced; `Backend.searchLyrics`) and **Use these** keeps the pick for that song for good (`Backend.pickLyrics`, core
+  `LyricsPick`/`LyricsFix`/`applyLyricsFix`; phone kv `lyrics.fix.<id>`, server table `lyrics_fix`, schema v13), with **Back to
+  automatic lyrics**. **Add lyrics** takes pasted text or a .lrc/.txt file (source `mine`) and can **share them on LRCLIB**
+  (`publishLrclib`: request-challenge, proof of work with core `sha256`, publish; asks first; phone only, `Backend.publishLyrics`).
+  The fix also holds a timing offset (`setLyricsOffset`, `activeLyricLineAt`), with no buttons yet. **Lyrics colours** (Aa):
+  Default (follows the look), Karaoke, Paper, Neon, Sunset (`ump.lyricsTheme.v1`, in backups; `.lyr-<id>` in styles.css).
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -651,6 +658,16 @@ packages/
   `web/test/guides.test.ts` checks the guides quote the app's package, signing SHA-1, redirect URIs and TIDAL scopes, so
   edit both together. The dashboard steps were written without access to the live sites; fix them if a user reports a
   different button name.
+
+## Planned: phase 7 (agreed order, one chunk at a time, each its own branch and APK)
+1. [built, testing] Lyrics fixes: search and pick, add your own + share on LRCLIB, lyrics colours (see "Lyrics").
+2. Radio: song on air + reconnect when a station drops.
+3. Artist page extras (Wikipedia bio, MusicBrainz links, discography).
+4. Visualizer (own and server audio only).
+5. Similar music after a search (Deezer related artists).
+6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
+Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
+Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app.
 
 ## Planned: phase 3 (not started; the user decides when to build it)
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and

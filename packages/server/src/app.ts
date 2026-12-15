@@ -381,6 +381,23 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
     const { track, provider } = lookup(req.params.id);
     return lyricsService.get(track, provider);
   });
+  // Fixing wrong lyrics: search LRCLIB, keep a pick (or your own) per song, move synced lyrics earlier/later.
+  app.get<{ Querystring: { title?: string; artist?: string; duration?: string } }>('/api/lyrics/search', async (req) => {
+    const duration = Number(req.query.duration);
+    try {
+      return { results: await lyricsService.search({ title: req.query.title ?? '', artist: req.query.artist ?? '', durationSec: Number.isFinite(duration) && duration > 0 ? duration : null }) };
+    } catch (e) {
+      throw Object.assign(new Error(`Couldn't search for lyrics: ${(e as Error).message}`), { statusCode: 502 });
+    }
+  });
+  app.put<{ Params: { id: string }; Body: { pick?: unknown } }>('/api/tracks/:id/lyrics/pick', async (req) => {
+    const { track, provider } = lookup(req.params.id);
+    return lyricsService.pick(track, provider, req.body?.pick ?? null);
+  });
+  app.put<{ Params: { id: string }; Body: { offset?: number } }>('/api/tracks/:id/lyrics/offset', async (req) => {
+    const { track, provider } = lookup(req.params.id);
+    return lyricsService.setOffset(track, provider, Number(req.body?.offset ?? 0));
+  });
   app.get<{ Params: { id: string } }>('/api/tracks/:id/tags', async (req) => {
     const { track } = lookup(req.params.id);
     const p = providers.get(track.providerId);
