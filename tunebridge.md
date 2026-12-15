@@ -452,12 +452,12 @@ packages/
   (`NostrKey`, secret in the Keystore as `tidal.nostrKey`, @noble/curves schnorr, npub via @scure/base) and only ever signs TIDAL's
   sign-in event (kind 9467, `cleanLoginTemplate`). `TidalEmbedPlugin.install` puts `EMBED_FRAME_SCRIPT` into embed.tidal.com frames
   only (androidx.webkit `addDocumentStartJavaScript`, Tunebridge 2 builds only): it offers `window.nostr` (asks the page, which signs),
-  presses the embed's Login button by itself and holds the first play until sign-in settles, then sends TIDAL's play message and, if nothing starts, presses the embed's play button (`.player tidal-play-trigger`) itself; it reports its steps (`stage`), and a song asked to play that hasn't started within 30 s fails with the reason (logged under "tidal") so the queue moves on; reports position/pause/end of the
+  presses the embed's Login button by itself (only once TIDAL has opened its sign-in dialog, `dialog.open`, and the button's code is loaded; the dialog is always in the page; up to 3 presses) and holds the first play until sign-in settles, then sends TIDAL's play message and, if nothing starts, presses the embed's play button (`.player tidal-play-trigger`) itself; it reports its steps (`stage`), and a song asked to play that hasn't started within 30 s fails with the reason (logged under "tidal") so the queue moves on; reports position/pause/end of the
   page's media element (`HTMLMediaElement.play` is wrapped to find it) and presses play/pause via the embed's own `commandName`
   messages. Messages: frame → page `{ump:'tidal-embed', type: ready|media|login|nostr}`, page → frame `tidal-embed-cmd` /
   `tidal-embed-reply`, both checked by origin and source. The embed plays out of sight: only the song's cover shows (Now Playing and the mini player). Its
   `.yt-host.tidal-host` follows a stage like YouTube's (`useStagePlayer` in Player.tsx; in Now Playing `TidalHiddenStage`, the whole
-  screen) but sits under the dock and Now Playing (z-index 19), so the app covers it while it keeps playing. It can't seek (`ExternalPlayer.canSeek = false`, `engine.canSeek`, scrubber disabled) or set
+  screen) and is fully transparent with taps passing through (`opacity: 0`), so it keeps playing unseen; only the Settings test shows it (`visible`, class `shown`). It can't seek (`ExternalPlayer.canSeek = false`, `engine.canSeek`, scrubber disabled) or set
   the volume. Settings › TIDAL › **Full songs in TIDAL's player (test)**: the key with Copy and steps, then a test that plays a song
   (a saved TIDAL song, else a search, else a TIDAL example) and passes past 32 s (a ≤35 s duration means a preview), logged; then the
   switch `ump.tidalEmbed.v1` (`ump.tidalEmbedTested.v1`). With it off TIDAL songs use the SDK player (previews).

@@ -75,6 +75,7 @@ export function TidalEmbedSection() {
       add({ label: 'Your Nostr key is ready', ok: Boolean(npub) });
       const song = await testSong();
       player = new TidalEmbedPlayer(new NostrKey(nativeSecrets), () => true);
+      player.visible = true;
       running.current = player;
       player.attach(stage.current);
       const r = await new Promise<Step[]>((resolve) => {

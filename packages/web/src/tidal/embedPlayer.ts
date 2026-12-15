@@ -51,8 +51,10 @@ export const EMBED_FRAME_SCRIPT = `(() => {
   const command = (name) => window.postMessage(JSON.stringify({ commandName: name }), '*');
   let tries = 0, retry = 0, loadedAt = 0, loginFailed = false;
   // Wait for TIDAL's sign-in first (its dialog shows about half a second after load), so the song doesn't start as a preview.
+  // The dialog is always in the page; TIDAL opens it (showModal) only when a sign-in is needed.
+  const dialogOpen = () => { const d = document.querySelector('dialog.dialog--nostr'); return !!(d && d.open); };
   const signInSettled = () => !!sessionStorage.getItem('accessToken') || loginFailed
-    || (!document.querySelector('.dialog--nostr') && loadedAt && Date.now() - loadedAt > 1500);
+    || (!dialogOpen() && loadedAt && Date.now() - loadedAt > 1500);
   const startPlay = () => {
     clearInterval(retry); tries = 0;
     const began = Date.now();
@@ -92,14 +94,16 @@ export const EMBED_FRAME_SCRIPT = `(() => {
       else if (d.cmd === 'pause') { clearInterval(retry); clearTimeout(retry); command('pause'); if (media && !media.paused) media.pause(); }
     }
   });
-  let pressed = false, lastError = '';
+  // Press Login once TIDAL has opened its sign-in dialog and the button works (its code loads with the dialog);
+  // press again if the dialog is still open 5 s later without an error (at most 3 times).
+  let presses = 0, lastPress = 0, lastError = '';
   const look = () => {
     const btn = document.querySelector('nostr-login-button');
-    const dialog = document.querySelector('.dialog--nostr');
-    if (btn && dialog && !pressed && !sessionStorage.getItem('accessToken')) {
-      pressed = true;
+    if (btn && dialogOpen() && customElements.get('nostr-login-button') && !sessionStorage.getItem('accessToken')
+      && !loginFailed && presses < 3 && Date.now() - lastPress > 5000) {
+      presses++; lastPress = Date.now();
       send({ type: 'login', state: 'pressing' });
-      setTimeout(() => btn.click(), 300);
+      setTimeout(() => { if (dialogOpen()) btn.click(); }, 300);
     }
     const err = document.querySelector('.dialog--nostr p.error');
     if (err && err.textContent && err.textContent !== lastError) {
@@ -109,6 +113,7 @@ export const EMBED_FRAME_SCRIPT = `(() => {
     }
   };
   new MutationObserver(look).observe(document, { childList: true, subtree: true, attributes: true });
+  setInterval(look, 1000);
   const onReady = () => { if (loadedAt) return; loadedAt = Date.now(); look(); send({ type: 'ready', signedIn: !!sessionStorage.getItem('accessToken') }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
   window.addEventListener('load', onReady);
@@ -145,6 +150,8 @@ export class TidalEmbedPlayer implements ExternalPlayer {
   private expected: number | null = null;
   private previewNoted = false;
   private needStage = new Set<() => void>();
+  /** Out of sight unless set (the Settings test shows TIDAL's player). */
+  visible = false;
   /** What the frame last reported, and the timer that stops a song that never starts from spinning forever. */
   private lastStep = '';
   private heardFrame = false;
@@ -260,7 +267,7 @@ export class TidalEmbedPlayer implements ExternalPlayer {
   private ensureHost() {
     if (this.host) return this.host;
     const host = document.createElement('div');
-    host.className = 'yt-host tidal-host';
+    host.className = this.visible ? 'yt-host tidal-host shown' : 'yt-host tidal-host';
     host.style.visibility = 'hidden';
     const f = document.createElement('iframe');
     f.allow = 'autoplay; encrypted-media';
