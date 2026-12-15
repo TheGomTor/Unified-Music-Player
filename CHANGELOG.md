@@ -5,6 +5,11 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.04 (build #210)
+- **Artist pages**: a short bio and photo from Wikipedia, facts (origin, years active, genres, members) and the full
+  discography from MusicBrainz, with albums you own marked and a tap to search for the rest. Settings › Artist info turns
+  it off or to Wi-Fi only.
+
 ## 1.3.02 (build #208)
 - **Radio: song on air**: stations that send it show the song playing now (Now Playing with an "On air" tag, mini player,
   lock screen, widget, car); a station's ⋯ menu › **Played on this station** lists the last 20 songs heard there, each
