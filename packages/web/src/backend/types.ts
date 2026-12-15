@@ -265,6 +265,12 @@ export interface Backend {
    * put in playlists, browsed and searched. Re-adds them if they were removed. On-device only.
    */
   saveTracks?(tracks: Track[]): Promise<void>;
+  /**
+   * A liked YouTube album opened again: make its saved copy match `tracks` (the album as YouTube has it now). Missing
+   * songs are saved; saved songs of the album YouTube dropped leave the library, unless also liked or in a playlist.
+   * On-device only.
+   */
+  syncSavedAlbum?(album: string, artist: string, tracks: Track[]): Promise<{ added: number; removed: number }>;
   /** URL the <audio> element plays. Synchronous so gapless preload never waits. */
   streamUrl(track: Track): string;
   artworkUrl(track: Track, size?: number): string | null;

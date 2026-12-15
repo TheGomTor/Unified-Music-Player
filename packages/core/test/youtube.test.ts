@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { YouTubeClient, YouTubeError, parseIsoDuration, decodeHtmlEntities, songFromVideo, youtubeToTrack, isYouTubeTrack, youtubeThumbnail } from '../src/youtube';
+import { YOUTUBE_PLAYLIST_MAX, YouTubeClient, YouTubeError, parseIsoDuration, decodeHtmlEntities, songFromVideo, youtubeToTrack, isYouTubeTrack, youtubeThumbnail } from '../src/youtube';
 
 type Call = { url: URL; headers: Record<string, string> };
 
@@ -121,6 +121,23 @@ describe('YouTube albums and library songs', () => {
     const songs = await new YouTubeClient({ apiKey: 'K' }, f).albumSongs('OLAK1');
     expect(songs.map((s) => [s.videoId, s.title, s.artist, s.durationSec])).toEqual([['v1', 'One', 'Singer', 180], ['v3', 'Three', 'Singer', 60]]);
     expect(calls.filter((c) => c.url.pathname.endsWith('/videos'))[0].url.searchParams.get('id')).toBe('v1,v2,v3');
+  });
+
+  it('reads every song of a long playlist (no 200 limit), up to the cap', async () => {
+    const ids = Array.from({ length: 1000 }, (_, i) => `v${i}`);
+    const { f, calls } = fakeFetch((u) => {
+      if (u.pathname.endsWith('/playlistItems')) {
+        const start = Number(u.searchParams.get('pageToken') ?? 0);
+        const page = ids.slice(start, start + 50);
+        return { body: { nextPageToken: start + 50 < ids.length ? String(start + 50) : undefined, items: page.map((id) => ({ snippet: { title: id, videoOwnerChannelTitle: 'Singer - Topic', resourceId: { videoId: id } } })) } };
+      }
+      return { body: { items: (u.searchParams.get('id') ?? '').split(',').map((id) => ({ id, contentDetails: { duration: 'PT3M' }, status: { embeddable: true } })) } };
+    });
+    const c = new YouTubeClient({ apiKey: 'K' }, f);
+    expect((await c.albumSongs('PL1000')).length).toBe(1000);
+    expect(calls.length).toBe(40);
+    expect((await c.albumSongs('PL1000', 120)).map((s) => s.videoId)).toEqual(ids.slice(0, 120));
+    expect(YOUTUBE_PLAYLIST_MAX).toBe(5000);
   });
 
   it('turns music video titles into song title and artist', () => {

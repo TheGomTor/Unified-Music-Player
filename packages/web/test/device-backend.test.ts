@@ -539,6 +539,27 @@ describe('DeviceBackend likes and saved YouTube songs', () => {
   const yt = (id: string, over: Partial<Track> = {}): Track => youtubeToTrack(
     { videoId: id, title: `Video ${id}`, artist: 'Tuber', channelTitle: 'Tuber - Topic', durationSec: 200, thumbnailUrl: null, publishedAt: null }, over.album ? { title: over.album, artist: 'Tuber' } : undefined);
 
+  it('brings a liked YouTube album up to date: new songs saved, dropped ones out unless liked or in a playlist', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const alb = (ids: string[]) => ids.map((id, i) => ({ ...yt(id, { album: 'Big Mix' }), trackNo: i + 1 }));
+    await b.saveTracks(alb(['a', 'b', 'c', 'd']));
+    await b.setAlbumLiked('Big Mix', 'Tuber', true);
+    await b.saveTracks([yt('other', { album: 'Other' })]);
+    await b.setTracksLiked(['youtube:c'], true);
+    await b.removeTracks(['youtube:d']);
+
+    const r = await b.syncSavedAlbum('Big Mix', 'Tuber', alb(['e', 'a', 'f']));
+    expect(r).toEqual({ added: 2, removed: 1 }); // b dropped; c is liked, d is in Removed
+    const ids = (await b.tracks({ q: '', limit: 100 })).tracks.filter((t) => t.album === 'Big Mix').map((t) => t.id).sort();
+    expect(ids).toEqual(['youtube:a', 'youtube:c', 'youtube:e', 'youtube:f']);
+    expect((await b.tracks({ q: 'Video other' })).tracks).toHaveLength(1);
+    expect((await b.tracks({ q: 'Video a' })).tracks.find((t) => t.id === 'youtube:a')?.trackNo).toBe(2);
+    expect((await b.removedTracks()).tracks.map((t) => t.id)).toContain('youtube:d');
+    expect(await b.syncSavedAlbum('Big Mix', 'Tuber', alb(['e', 'a', 'f']))).toEqual({ added: 0, removed: 0 });
+  });
+
   it('saves YouTube songs into the library, mixes them with local songs, and keeps likes across restarts', async () => {
     const { deps } = makeDeps();
     const b = new DeviceBackend(deps);

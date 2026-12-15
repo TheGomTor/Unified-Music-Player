@@ -181,6 +181,13 @@ export class CatalogStore {
     return out;
   }
 
+  /** Every stored song of one provider, also removed or switched-off ones. */
+  providerEntries(providerId: string): CatalogEntry[] {
+    const out: CatalogEntry[] = [];
+    for (const { entry } of this.byId.values()) if (entry.providerId === providerId) out.push(entry);
+    return out;
+  }
+
   /** Entry regardless of whether it was removed (for the removed-songs list). */
   getIncludingHidden(id: string): CatalogEntry | null { return this.byId.get(id)?.entry ?? null; }
 

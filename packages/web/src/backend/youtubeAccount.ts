@@ -51,7 +51,7 @@ export class YouTubeAccountService implements YouTubeAccountSource {
       likedCount: async () => null, // YouTube only says how many videos were liked, not how many are music
       liked: async (p) => (await this.client.likedMusic(1000, (n) => p(n, null))).map((v) => youtubeToTrack(v)),
       playlists: async () => (await this.client.myPlaylists()).map((pl) => ({ id: pl.id, name: pl.title, count: pl.count })),
-      playlistTracks: async (id) => (await this.client.albumSongs(id, 500)).map((v) => youtubeToTrack(v)),
+      playlistTracks: async (id) => (await this.client.albumSongs(id)).map((v) => youtubeToTrack(v)),
     }, () => this.writer, {
       get: () => this.state,
       // Signing out while importing wins.
