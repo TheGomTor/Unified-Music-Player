@@ -9,16 +9,17 @@ import '../themes.css';
 
 /**
  * Looks picked in Settings › Look. "classic" is the original dark look (no data-theme); the others are rules in
- * themes.css under <html data-theme="…">. Every look keeps the album-art accent. "Automatic" shows Daylight while the
+ * themes.css under <html data-theme="…">. Every look keeps the album-art accent except Neon Aurora (fixed purple + cyan). "Automatic" shows Daylight while the
  * phone is in light mode and the picked look otherwise. Fonts are bundled (OFL), so nothing loads from the internet.
  */
-export type ThemeId = 'classic' | 'aurora' | 'studio' | 'daylight' | 'vinyl';
+export type ThemeId = 'classic' | 'aurora' | 'neon' | 'studio' | 'daylight' | 'vinyl';
 export interface ThemeSetting { theme: ThemeId; auto: boolean }
-export interface ThemeInfo { id: ThemeId; name: string; blurb: string; light?: boolean; preview: { bg: string; card: string; text: string; font: string; radius: number } }
+export interface ThemeInfo { id: ThemeId; name: string; blurb: string; light?: boolean; fixedAccent?: boolean; preview: { bg: string; card: string; text: string; font: string; radius: number } }
 
 export const THEMES: ThemeInfo[] = [
   { id: 'classic', name: 'Classic', blurb: 'The original dark look', preview: { bg: '#09090c', card: '#1b1b22', text: '#f4f4f6', font: 'system-ui, sans-serif', radius: 10 } },
   { id: 'aurora', name: 'Aurora Glass', blurb: 'Deep blue, frosted glass, glowing colour', preview: { bg: '#060912', card: '#1a2034', text: '#eef2ff', font: '"Manrope Variable", sans-serif', radius: 14 } },
+  { id: 'neon', name: 'Neon Aurora', blurb: 'Aurora glows, purple–blue neon, always purple', fixedAccent: true, preview: { bg: '#05060f', card: '#1b1640', text: '#f1f2ff', font: '"Manrope Variable", sans-serif', radius: 18 } },
   { id: 'studio', name: 'Studio', blurb: 'Pure black, sharp edges, mono labels', preview: { bg: '#000', card: '#141414', text: '#fafafa', font: '"Space Grotesk Variable", sans-serif', radius: 4 } },
   { id: 'daylight', name: 'Daylight', blurb: 'Light and calm, for bright places', light: true, preview: { bg: '#f5f3ee', card: '#ffffff', text: '#17171c', font: '"Inter Variable", sans-serif', radius: 12 } },
   { id: 'vinyl', name: 'Vinyl', blurb: 'Warm browns, serif titles, round covers', preview: { bg: '#15100c', card: '#2a2119', text: '#f7ede0', font: '"Fraunces Variable", serif', radius: 999 } },

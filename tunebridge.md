@@ -298,9 +298,11 @@ packages/
   bar so pages scrolled under it stay readable.
 - **Looks (themes)** (`ui/themes.ts`, `themes.css`, `components/LookCard.tsx`; Settings › Look, the first card): Classic (the
   original dark look in styles.css, no `data-theme`), Aurora Glass (Manrope), Studio (Space Grotesk, mono labels), Daylight
-  (light, Inter) and Vinyl (DM Sans + Fraunces titles, round covers). Tapping a tile applies it at once via
+  (light, Inter), Vinyl (DM Sans + Fraunces titles, round covers) and Neon Aurora (`neon`, Manrope: navy with purple/teal
+  aurora glows, purple→blue gradient buttons and chips with a glow, a glowing play ring; the only look with a fixed accent,
+  purple `#a855f7` + cyan, set with `!important` so it beats the cover colour `ui/theme.ts` sets inline). Tapping a tile applies it at once via
   `<html data-theme="…">`; themes.css rules are all scoped under it. **Automatic** shows Daylight while the phone is in light
-  mode (`prefers-color-scheme`) and the picked look otherwise. Every look keeps the album-art accent. localStorage
+  mode (`prefers-color-scheme`) and the picked look otherwise. Every look but Neon Aurora keeps the album-art accent. localStorage
   `ump.theme.v1` {theme, auto} (in backups), applied in `main.tsx` before the first draw (`installTheme`); Daylight also turns
   the Android status/navigation-bar icons dark (`PlaybackPlugin.setLightBars`). Fonts are bundled from `@fontsource-variable/*`
   (OFL), nothing loads from the internet. The start-up splash stays dark. When adding UI, use the CSS variables (`--bg`,
