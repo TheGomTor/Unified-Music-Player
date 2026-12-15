@@ -712,7 +712,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
    - 13b [done] Plex (see "Plex").
 14. Google Drive / OneDrive folders.
    - 14a [done] Google Drive (see "Google Drive").
-   - 14b [built, testing] OneDrive (see "OneDrive").
+   - 14b [done] OneDrive (see "OneDrive").
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
 verification, never offline downloads of Spotify/YouTube songs.
 
