@@ -14,7 +14,7 @@ describe('themes', () => {
 
   it('start with the Classic look and ignore broken settings', () => {
     expect(readTheme()).toEqual({ theme: 'classic', auto: false });
-    localStorage.setItem(THEME_KEY, '{"theme":"neon","auto":"yes"}');
+    localStorage.setItem(THEME_KEY, '{"theme":"glitter","auto":"yes"}');
     expect(readTheme()).toEqual({ theme: 'classic', auto: false });
     localStorage.setItem(THEME_KEY, 'not json');
     expect(readTheme()).toEqual({ theme: 'classic', auto: false });
@@ -35,6 +35,6 @@ describe('themes', () => {
     setTheme({ theme: 'classic' });
     expect(root.dataset.theme).toBeUndefined();
     expect(BACKUP_UI_KEYS).toContain(THEME_KEY);
-    expect(THEMES.map((t) => t.id)).toEqual(['classic', 'aurora', 'studio', 'daylight', 'vinyl']);
+    expect(THEMES.map((t) => t.id)).toEqual(['classic', 'aurora', 'neon', 'studio', 'daylight', 'vinyl']);
   });
 });

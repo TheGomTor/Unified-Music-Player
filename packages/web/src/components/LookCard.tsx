@@ -28,7 +28,7 @@ export function LookCard() {
         </span>
         <input type="checkbox" role="switch" aria-label="Automatic light and dark" checked={s.auto} onChange={(e) => setTheme({ auto: e.target.checked })} />
       </label>
-      <p className="muted small">Every look keeps its colour from the playing song's cover.</p>
+      <p className="muted small">Every look takes its highlight colour from the playing song's cover, except Neon Aurora, which stays purple.</p>
     </Fold>
   );
 }
