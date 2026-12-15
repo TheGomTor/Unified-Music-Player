@@ -8,7 +8,7 @@ const colons = (hex: string) => hex.match(/../g)!.join(':');
 
 describe('setup guides', () => {
   it('give the same values the app uses', () => {
-    for (const g of [GUIDES.youtube, GUIDES.spotify]) {
+    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.drive]) {
       expect(g).toContain(`\`${ANDROID_PACKAGE}\``);
       expect(g).toContain(`\`${colons(ANDROID_CERT_SHA1)}\``);
     }
@@ -18,7 +18,7 @@ describe('setup guides', () => {
   });
 
   it('parse into a title, sections and numbered steps', () => {
-    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.tidal, GUIDES.lastfm, GUIDES.auto]) {
+    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.tidal, GUIDES.lastfm, GUIDES.auto, GUIDES.drive]) {
       const b = parseMarkdown(g);
       expect(b[0]).toMatchObject({ t: 'h', level: 1 });
       expect(b.filter((x) => x.t === 'h' && x.level === 2).length).toBeGreaterThanOrEqual(2);

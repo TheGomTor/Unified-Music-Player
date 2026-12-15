@@ -5,7 +5,7 @@ import { AboutCard } from './AboutCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
-import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSettings } from '../backend';
+import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSettings, type DriveStatus } from '../backend';
 import { nativeCar, nativePlayback } from '../backend/native';
 import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
@@ -13,6 +13,7 @@ import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead, plural } from '../pages/shared';
 import { forgetLyrics } from './lyricsCache';
 import { Icon } from '../ui/icons';
+import { Sheet } from '../ui/Sheet';
 import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
 import { useTidalStatus } from '../tidal/TidalView';
@@ -76,6 +77,7 @@ export function SettingsView() {
         </Fold>
       )}
 
+      {backend.drive && <DriveCard onChanged={() => startRefresh()} />}
       {backend.settings?.startPlexSignIn && <PlexCard onChanged={() => startRefresh()} />}
       {backend.settings?.saveJellyfin && <JellyfinForm onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />}
 
@@ -290,6 +292,109 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
         {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
       </div>
     </Fold>
+  );
+}
+
+function DriveCard({ onChanged }: { onChanged: () => void }) {
+  const { toast } = useAppData();
+  const drive = backend.drive!;
+  const [st, setSt] = useState<DriveStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const load = () => drive.status().then(setSt);
+  useEffect(() => { void load(); return drive.subscribe(() => void load()); }, []);
+
+  const signIn = async () => {
+    setBusy(true); setErr(null);
+    try { await drive.signIn(); setPicking(true); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const signOut = async () => {
+    if (!window.confirm('Sign out of Google Drive? Its songs leave the library; playlists keep them as unavailable. Nothing on Drive changes.')) return;
+    await drive.signOut(); toast('Signed out of Google Drive');
+  };
+  const remove = async (id: string, name: string) => {
+    if (!window.confirm(`Stop using "${name}"? Its songs leave the library at the next sync. Nothing on Drive changes.`)) return;
+    await drive.removeFolder(id); onChanged();
+  };
+  if (!st) return null;
+  const status = !st.signedIn ? 'Not signed in' : st.folders.length ? `${st.folders.length} folder${st.folders.length === 1 ? '' : 's'} · ${st.songs} songs` : 'Signed in · no folders yet';
+  return (
+    <Fold id="gdrive" title="Google Drive" status={status} defaultOpen={st.signedIn}>
+      <p className="muted small">Play music from folders on your Google Drive. Pick the folders; their songs join your library and stream from Drive when played (needs internet). Tunebridge only reads your files, never changes them. Uses the same Google Cloud project as YouTube sign-in, with the Drive API turned on.</p>
+      <GuideLink id="drive" />
+      {st.signedIn && (
+        <div className="drive-folders">
+          {st.folders.length === 0 && <p className="muted small">No folders yet. Add the folder that holds your music.</p>}
+          {st.folders.map((f) => (
+            <div key={f.id} className="drive-folder">
+              <Icon name="folder" size={18} /><span>{f.name}</span>
+              <button type="button" className="pill small" onClick={() => void remove(f.id, f.name)}>Remove</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {st.error && <div className="notice error">{st.error}</div>}
+      {err && <div className="notice error">{err}</div>}
+      <div className="actions-row">
+        {!st.signedIn && <button type="button" className="pill accent" disabled={busy || !st.available} onClick={() => void signIn()}>{busy ? 'Signing in…' : 'Sign in with Google'}</button>}
+        {st.signedIn && <button type="button" className="pill accent" onClick={() => setPicking(true)}>Add a folder</button>}
+        {st.signedIn && <button type="button" className="pill danger" onClick={() => void signOut()}>Sign out</button>}
+      </div>
+      {!st.available && <p className="muted small">Google Drive works in the Android app on phones with Google Play services.</p>}
+      <DriveFolderPicker open={picking} onClose={() => setPicking(false)} onPick={async (f) => {
+        await drive.addFolder(f); setPicking(false); toast(`Added "${f.name}" — reading its songs…`); onChanged();
+      }} />
+    </Fold>
+  );
+}
+
+/** Walks Drive folders (My Drive / Shared with me) to pick one. */
+function DriveFolderPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (f: { id: string; name: string }) => void }) {
+  const [trail, setTrail] = useState<{ id: string; name: string }[]>([{ id: 'root', name: 'My Drive' }]);
+  const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const here = trail[trail.length - 1];
+  useEffect(() => {
+    if (!open) return;
+    let off = false;
+    setList(null); setErr(null);
+    backend.drive!.browse(here.id).then((l) => { if (!off) setList(l); }, (e) => { if (!off) setErr((e as Error).message); });
+    return () => { off = true; };
+  }, [open, here.id]);
+  useEffect(() => { if (open) setTrail([{ id: 'root', name: 'My Drive' }]); }, [open]);
+  const top = here.id === 'root' || here.id === 'shared';
+  return (
+    <Sheet open={open} onDismiss={onClose} label="Pick a Drive folder">
+      <div className="drive-picker">
+        <h3>Pick a folder</h3>
+        <div className="drive-trail">
+          {trail.length === 1 ? (
+            <div className="chips">
+              <button type="button" className={`chip${here.id === 'root' ? ' on' : ''}`} onClick={() => setTrail([{ id: 'root', name: 'My Drive' }])}>My Drive</button>
+              <button type="button" className={`chip${here.id === 'shared' ? ' on' : ''}`} onClick={() => setTrail([{ id: 'shared', name: 'Shared with me' }])}>Shared with me</button>
+            </div>
+          ) : (
+            <button type="button" className="pill small" onClick={() => setTrail(trail.slice(0, -1))}>‹ {trail[trail.length - 2].name}</button>
+          )}
+          {!top && <b className="drive-here">{here.name}</b>}
+        </div>
+        {err && <div className="notice error">{err}</div>}
+        {!list && !err && <p className="muted">Loading…</p>}
+        {list && list.length === 0 && <p className="muted small">No folders in here.</p>}
+        <div className="drive-list">
+          {list?.map((f) => (
+            <button key={f.id} type="button" className="drive-row" onClick={() => setTrail([...trail, f])}>
+              <Icon name="folder" size={18} /><span>{f.name}</span><span className="muted">›</span>
+            </button>
+          ))}
+        </div>
+        <div className="actions-row">
+          {!top && <button type="button" className="pill accent" onClick={() => onPick(here)}>Use "{here.name}"</button>}
+          <button type="button" className="pill" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

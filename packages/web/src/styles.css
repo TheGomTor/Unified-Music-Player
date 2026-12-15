@@ -735,3 +735,14 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .plex-code-value { font-size: 34px; font-weight: 800; letter-spacing: 0.25em; text-align: center; padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.06); margin: 8px 0; user-select: all; }
 .plex-servers { display: grid; gap: 10px; margin: 8px 0; }
 .plex-server-name { font-weight: 700; margin-bottom: 4px; }
+
+/* Settings › Google Drive */
+.drive-folders { display: grid; gap: 6px; margin: 8px 0; }
+.drive-folder { display: flex; align-items: center; gap: 10px; }
+.drive-folder span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive-picker { padding: 4px 18px 18px; display: grid; gap: 10px; }
+.drive-picker h3 { margin: 0; }
+.drive-trail { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.drive-list { display: grid; max-height: 50vh; overflow-y: auto; }
+.drive-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; text-align: left; border-bottom: 1px solid rgb(255 255 255 / .06); }
+.drive-row span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

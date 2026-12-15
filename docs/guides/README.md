@@ -5,6 +5,7 @@ service needs a one-time setup. These guides walk you through it step by step. N
 
 - [YouTube Music](youtube-setup.md): about 10 minutes, free.
 - [Spotify](spotify-setup.md): about 5 minutes. You need Spotify Premium to play songs.
+- [Google Drive](drive-setup.md): about 5 minutes, free. Plays the music in your Drive folders.
 - [Scrobbling to Last.fm and ListenBrainz](scrobbling-setup.md): about 5 minutes, free. Sends the songs you play
   to your profile there.
 - [Android Auto (in the car)](android-auto-setup.md): about 3 minutes, one time. Shows Tunebridge on your car's screen.

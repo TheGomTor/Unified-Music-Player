@@ -31,7 +31,8 @@ import java.util.Collections;
 public class GooglePlugin extends Plugin {
     static final String YOUTUBE_READONLY = "https://www.googleapis.com/auth/youtube.readonly";
 
-    private AuthorizationRequest request() {
+    private AuthorizationRequest request(boolean drive) {
+        if (drive) return DriveAccess.request();
         return AuthorizationRequest.builder()
             .setRequestedScopes(Collections.singletonList(new Scope(YOUTUBE_READONLY)))
             .build();
@@ -51,9 +52,10 @@ public class GooglePlugin extends Plugin {
     @PluginMethod
     public void authorize(PluginCall call) {
         boolean interactive = call.getBoolean("interactive", false);
+        boolean drive = "drive".equals(call.getString("scope", "youtube"));
         Activity activity = getActivity();
         if (activity == null) { call.reject("The app isn't ready yet", "NOT_READY"); return; }
-        Identity.getAuthorizationClient(activity).authorize(request())
+        Identity.getAuthorizationClient(activity).authorize(request(drive))
             .addOnSuccessListener(result -> {
                 if (result.hasResolution()) {
                     PendingIntent pi = result.getPendingIntent();
@@ -88,7 +90,9 @@ public class GooglePlugin extends Plugin {
 
     private void resolveWith(PluginCall call, AuthorizationResult r) {
         String token = r.getAccessToken();
-        if (token == null) { call.reject("Google didn't give access to YouTube. Try again and tap Allow.", "NO_ACCESS"); return; }
+        boolean drive = "drive".equals(call.getString("scope", "youtube"));
+        if (token == null) { call.reject("Google didn't give access to " + (drive ? "Google Drive" : "YouTube") + ". Try again and tap Allow.", "NO_ACCESS"); return; }
+        if (drive) DriveAccess.remember(token);
         call.resolve(new JSObject().put("token", token));
     }
 
