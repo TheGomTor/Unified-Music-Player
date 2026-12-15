@@ -41,12 +41,13 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String MEDIA_PREFIX = "/_ump_media_/";
     static final String ART_PREFIX = "/_ump_art_/";
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
+    private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
 
     private final Bridge bridge;
-    private final LruCache<Long, byte[]> artCache = new LruCache<Long, byte[]>(8 * 1024 * 1024) {
+    private final LruCache<String, byte[]> artCache = new LruCache<String, byte[]>(8 * 1024 * 1024) {
         @Override
-        protected int sizeOf(Long key, byte[] value) {
+        protected int sizeOf(String key, byte[] value) {
             return value.length;
         }
     };
@@ -87,10 +88,23 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         return new WebResourceResponse("text/plain", "UTF-8", code, reason, h, new ByteArrayInputStream(new byte[0]));
     }
 
-    private WebResourceResponse serveAudio(String rawId, WebResourceRequest request) {
+    /** The file behind a phone song id: a MediaStore id, or a song from a folder added by hand ("d…"). */
+    static Uri audioUri(android.content.Context ctx, String rawId) {
+        if (FOLDER_ID.matcher(rawId).matches()) return FolderLibrary.uriOf(ctx, rawId);
         Long id = parseId(rawId);
-        if (id == null) return status(404, "Not Found");
-        Uri uri = ContentUris.withAppendedId(MediaLibraryPlugin.audioCollection(), id);
+        return id == null ? null : ContentUris.withAppendedId(MediaLibraryPlugin.audioCollection(), id);
+    }
+
+    /** A cover by MediaStore album id, or by a folder song's id. */
+    static byte[] artFor(android.content.Context ctx, String rawId) {
+        if (FOLDER_ID.matcher(rawId).matches()) return FolderLibrary.artBytes(ctx, rawId);
+        Long id = parseId(rawId);
+        return id == null ? null : artBytes(ctx.getContentResolver(), id);
+    }
+
+    private WebResourceResponse serveAudio(String rawId, WebResourceRequest request) {
+        Uri uri = audioUri(bridge.getContext(), rawId);
+        if (uri == null) return status(404, "Not Found");
         AssetFileDescriptor afd;
         try {
             afd = resolver().openAssetFileDescriptor(uri, "r");
@@ -105,7 +119,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             long size = afd.getLength();
             if (size < 0) size = afd.getParcelFileDescriptor().getStatSize();
             String mime = resolver().getType(uri);
-            if (mime == null) mime = "audio/mpeg";
+            if (mime == null || !mime.startsWith("audio/")) mime = "audio/mpeg";
 
             long start = 0;
             long end = size - 1;
@@ -159,20 +173,17 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     }
 
     private WebResourceResponse serveArt(String rawId) {
-        Long albumId = parseId(rawId);
-        if (albumId == null) return status(404, "Not Found");
-        byte[] data = artCache.get(albumId);
+        byte[] data = artCache.get(rawId);
         if (data == null) {
-            data = loadArt(albumId);
+            // Always answer: a request that fails instead of a 404 left the page thinking the cover was fine.
+            try { data = artFor(bridge.getContext(), rawId); } catch (Throwable t) { data = null; }
             if (data == null) return status(404, "Not Found");
-            artCache.put(albumId, data);
+            artCache.put(rawId, data);
         }
         Map<String, String> h = new HashMap<>();
         h.put("Cache-Control", "max-age=86400");
         return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new ByteArrayInputStream(data));
     }
-
-    private byte[] loadArt(long albumId) { return artBytes(resolver(), albumId); }
 
     /** An album's cover as JPEG bytes (also served to a Chromecast by CastServer), or null. */
     static byte[] artBytes(ContentResolver resolver, long albumId) {

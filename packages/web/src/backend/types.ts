@@ -127,6 +127,24 @@ export interface SubsonicSettingsInput { url: string; user: string; password?: s
  * - HttpBackend:   the Node server (desktop/browser use)
  * - DeviceBackend: on-device (Android app): phone music, Subsonic called directly, demo stream
  */
+/** A music folder added by hand (Settings › Sources), read in addition to Android's own music index. */
+export interface AddedFolder {
+  uri: string;
+  /** Folder name, e.g. "Music". */
+  name: string;
+  /** Path on its storage, e.g. "Music/Rock" ("" for the top of a storage). */
+  path: string;
+  /** "Internal storage" or "SD card / USB". */
+  storage: string;
+}
+
+export interface AddedFoldersSource {
+  list(): Promise<AddedFolder[]>;
+  /** Opens Android's folder picker; null if the user backed out. Rescan afterwards. */
+  add(): Promise<AddedFolder | null>;
+  remove(uri: string): Promise<void>;
+}
+
 export interface Backend {
   readonly kind: 'server' | 'device';
   tracks(q: TracksQuery, signal?: AbortSignal): Promise<TrackPage>;
@@ -218,6 +236,8 @@ export interface Backend {
   yearRecap(year: number): Promise<YearRecap | null>;
   /** Only on-device: Last.fm and ListenBrainz scrobbling. */
   scrobble?: ScrobbleSource;
+  /** Only in the Android app: music folders added by hand, read through Android's folder picker. */
+  addedFolders?: AddedFoldersSource;
   /** 1–5 stars, 0 clears the rating. */
   setRating(trackId: string, rating: number): Promise<TrackStats>;
   /** A song's lyrics: its own (file / .lrc), else LRCLIB if online lookup is on. Any source (YouTube/Spotify too on the phone). */

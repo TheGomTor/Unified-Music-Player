@@ -21,7 +21,7 @@ import { SpotifyInAppSection, useSpotifyInApp } from '../spotify/InAppSection';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn, useStreamingSetup } from './useStreaming';
 import { ImportSection } from './ImportPicker';
-import type { YouTubeAccountStatus } from '../backend';
+import type { AddedFolder, YouTubeAccountStatus } from '../backend';
 import { useScrollToPendingService } from './StreamingMenu';
 import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
@@ -49,6 +49,7 @@ export function SettingsView() {
             <div className="grow"><div className="strong">{p.displayName}</div><div className="muted small">{p.status ?? (p.available ? 'Available' : 'Unavailable')}</div></div>
           </div>
         ))}
+        {backend.addedFolders && <AddedFolders />}
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </Fold>
       <MusicFoldersCard />
@@ -500,5 +501,60 @@ function TidalCard() {
       {sync?.error && <div className="notice error">{sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
     </ServiceFold>
+  );
+}
+
+/**
+ * Settings › Sources › Added folders: music folders picked by hand with Android's folder picker, read in addition to
+ * Android's own music index (for music it misses, e.g. folders with a .nomedia file). Rescans after each change.
+ */
+function AddedFolders() {
+  const { startRefresh, toast } = useAppData();
+  const [folders, setFolders] = useState<AddedFolder[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const src = backend.addedFolders!;
+
+  useEffect(() => { void src.list().then(setFolders, () => setFolders([])); }, [src]);
+
+  const add = async () => {
+    setBusy(true);
+    try {
+      const f = await src.add();
+      if (!f) return;
+      setFolders(await src.list());
+      toast(`Added "${f.name}". Looking for songs…`);
+      startRefresh();
+    } catch (e) {
+      logError('settings', `Couldn't add the folder: ${(e as Error).message}`);
+      toast(`Couldn't add the folder: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (f: AddedFolder) => {
+    if (!confirm(`Stop reading "${f.name}"? Its songs leave the library (the files stay on the phone). Songs Android lists by itself stay.`)) return;
+    try {
+      await src.remove(f.uri);
+      setFolders(await src.list());
+      startRefresh();
+    } catch (e) {
+      toast(`Couldn't remove the folder: ${(e as Error).message}`);
+    }
+  };
+
+  return (
+    <div className="added-folders">
+      <div className="strong">Added folders</div>
+      <p className="muted small">If songs are missing, add the folder they're in. Tunebridge then reads it itself, with each song's tags and cover.</p>
+      {folders?.map((f) => (
+        <div key={f.uri} className="source-line">
+          <Icon name="folder" size={20} />
+          <div className="grow"><div className="strong">{f.name}</div><div className="muted small">{f.storage}{f.path ? ` › ${f.path.split('/').join(' › ')}` : ''}</div></div>
+          <button className="icon-btn" aria-label={`Remove ${f.name}`} onClick={() => void remove(f)}><Icon name="close" size={18} /></button>
+        </div>
+      ))}
+      <button className="pill" onClick={() => void add()} disabled={busy}><Icon name="plus" size={16} /> Add a folder</button>
+    </div>
   );
 }

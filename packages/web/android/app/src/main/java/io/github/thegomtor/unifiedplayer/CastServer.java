@@ -35,10 +35,11 @@ import java.util.regex.Pattern;
  * so the Chromecast can seek.
  */
 final class CastServer {
-    private static final Pattern REQUEST = Pattern.compile("^(GET|HEAD) /([0-9a-f]{32})/([ma])/(\\d{1,19}) HTTP/1\\.[01]$");
+    private static final Pattern REQUEST = Pattern.compile("^(GET|HEAD) /([0-9a-f]{32})/([ma])/(\\d{1,19}|d[0-9a-f]{16}) HTTP/1\\.[01]$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
 
     private final ContentResolver resolver;
+    private final Context ctx;
     private final String token;
     private final String base;
     private final ServerSocket socket;
@@ -46,6 +47,7 @@ final class CastServer {
     private volatile boolean running = true;
 
     private CastServer(Context ctx, InetAddress ip) throws IOException {
+        this.ctx = ctx.getApplicationContext();
         resolver = ctx.getContentResolver();
         byte[] b = new byte[16];
         new SecureRandom().nextBytes(b);
@@ -84,8 +86,9 @@ final class CastServer {
         String path = url == null ? "" : url.replaceFirst("^https?://localhost", "");
         if (!path.startsWith(MediaWebViewClient.MEDIA_PREFIX)) return null;
         try {
-            long id = Long.parseLong(path.substring(MediaWebViewClient.MEDIA_PREFIX.length()));
-            return resolver.getType(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id));
+            Uri uri = MediaWebViewClient.audioUri(ctx, path.substring(MediaWebViewClient.MEDIA_PREFIX.length()));
+            String mime = uri == null ? null : resolver.getType(uri);
+            return mime != null && mime.startsWith("audio/") ? mime : null;
         } catch (RuntimeException e) {
             return null;
         }
@@ -122,26 +125,26 @@ final class CastServer {
             Matcher m = line == null ? null : REQUEST.matcher(line);
             if (m == null || !m.matches() || !m.group(2).equals(token)) { head(out, 404, "Not Found", "text/plain", 0, null); return; }
             boolean headOnly = m.group(1).equals("HEAD");
-            long id = Long.parseLong(m.group(4));
+            String id = m.group(4);
             if (m.group(3).equals("a")) art(out, id, headOnly); else audio(out, id, range, headOnly);
         } catch (IOException | RuntimeException ignored) {
             // The Chromecast hung up (seeking, next song): nothing to do.
         }
     }
 
-    private void art(OutputStream out, long albumId, boolean headOnly) throws IOException {
-        byte[] data = MediaWebViewClient.artBytes(resolver, albumId);
+    private void art(OutputStream out, String albumId, boolean headOnly) throws IOException {
+        byte[] data = MediaWebViewClient.artFor(ctx, albumId);
         if (data == null) { head(out, 404, "Not Found", "text/plain", 0, null); return; }
         head(out, 200, "OK", "image/jpeg", data.length, null);
         if (!headOnly) out.write(data);
         out.flush();
     }
 
-    private void audio(OutputStream out, long id, String range, boolean headOnly) throws IOException {
-        Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+    private void audio(OutputStream out, String id, String range, boolean headOnly) throws IOException {
+        Uri uri = MediaWebViewClient.audioUri(ctx, id);
         AssetFileDescriptor afd;
         try {
-            afd = resolver.openAssetFileDescriptor(uri, "r");
+            afd = uri == null ? null : resolver.openAssetFileDescriptor(uri, "r");
         } catch (Exception e) {
             afd = null;
         }
@@ -149,7 +152,7 @@ final class CastServer {
         try (AssetFileDescriptor f = afd) {
             long size = f.getLength() >= 0 ? f.getLength() : f.getParcelFileDescriptor().getStatSize();
             String mime = resolver.getType(uri);
-            if (mime == null) mime = "audio/mpeg";
+            if (mime == null || !mime.startsWith("audio/")) mime = "audio/mpeg";
             long start = 0, end = size - 1;
             boolean partial = false;
             if (range != null) {

@@ -1,9 +1,9 @@
 import {
   CatalogStore, PlaylistStore, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  cleanSongTags, canEditTagsOf, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
-import type { Backend, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
+import type { AddedFolder, AddedFoldersSource, Backend, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
 import { YouTubeService } from './youtube';
@@ -54,6 +54,22 @@ export interface MediaLibrary {
   requestWriteAccess?(ids: string[]): Promise<boolean>;
   /** Delete songs' files for good (Android asks once for the batch); returns the ids whose files are gone. */
   deleteFiles?(ids: string[]): Promise<string[]>;
+  /** Folders added by hand (FolderLibrary.java). */
+  listFolders?(): Promise<AddedFolder[]>;
+  pickFolder?(): Promise<AddedFolder | null>;
+  removeFolder?(uri: string): Promise<void>;
+  /** The added folders' songs (tags read on the phone, unchanged files from the last scan). */
+  listFolderTracks?(onProgress?: (p: { processed: number; total: number }) => void): Promise<NativeAudioTrack[]>;
+}
+
+/**
+ * Android's own music index plus the songs of folders added by hand. A file found both ways (same folder and file
+ * name, case-insensitive) is kept once, as Android's row, so its id, likes and play counts stay the same.
+ */
+export function mergeFolderRows(media: NativeAudioTrack[], folder: NativeAudioTrack[]): NativeAudioTrack[] {
+  const key = (n: NativeAudioTrack) => (n.displayName ? `${n.relativePath ?? ''}${n.displayName}`.toLowerCase() : null);
+  const have = new Set(media.map(key).filter((k): k is string => !!k));
+  return [...media, ...folder.filter((n) => { const k = key(n); return !k || !have.has(k); })];
 }
 
 export interface SecretStore {
@@ -182,6 +198,7 @@ export class DeviceBackend implements Backend {
 
   readonly youtube: YouTubeService;
   readonly scrobble: ScrobbleManager;
+  readonly addedFolders?: AddedFoldersSource;
   private listens: ListenHistory;
   readonly spotify: SpotifyService;
   readonly youtubeAccount: YouTubeAccountService;
@@ -200,6 +217,10 @@ export class DeviceBackend implements Backend {
     });
     this.ready = this.load();
     this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, log: (m) => logError('scrobble', m) });
+    const lib = deps.mediaLibrary;
+    if (lib?.listFolders && lib.pickFolder && lib.removeFolder && lib.listFolderTracks) {
+      this.addedFolders = { list: () => lib.listFolders!(), add: () => lib.pickFolder!(), remove: (uri) => lib.removeFolder!(uri) };
+    }
     this.listens = new ListenHistory(deps.kv);
     this.youtube = new YouTubeService({ secrets: deps.secrets, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl });
     this.spotify = new SpotifyService({ kv: deps.kv, secrets: deps.secrets, native: deps.spotifyNative ?? null, fetch: deps.fetch, now: deps.now });
@@ -380,13 +401,23 @@ export class DeviceBackend implements Backend {
     const lib = this.deps.mediaLibrary;
     if (!lib) return null;
     const perm = await lib.permission(true);
-    if (perm !== 'granted') {
-      this.status.local = { available: false, message: 'Music access not allowed — allow it in Android Settings › Apps › Tunebridge › Permissions' };
+    // Folders added by hand don't need the music permission: the folder picker granted access to them.
+    const folderRows = lib.listFolderTracks
+      ? await lib.listFolderTracks((p) => { this.refreshState.progress = { phase: 'syncing', processed: p.processed, total: p.total }; this.emit(); })
+      : [];
+    if (perm !== 'granted' && !folderRows.length) {
+      this.status.local = { available: false, message: 'Music access not allowed — allow it in Android Settings › Apps › Tunebridge › Permissions, or add a folder below' };
       throw new Error('permission to read music was denied');
     }
-    const rows = await lib.list();
+    const rows = mergeFolderRows(perm === 'granted' ? await lib.list() : [], folderRows);
     const res = this.catalog.replaceProvider('local', rows.map(nativeToRecord), this.isoNow());
-    this.status.local = { available: true, message: `${res.total} songs on this phone` };
+    const fromFolders = rows.filter((r) => isAddedFolderSong(r.id)).length;
+    this.status.local = {
+      available: true,
+      message: `${res.total} songs on this phone`
+        + (fromFolders ? ` (${fromFolders} from added folders)` : '')
+        + (perm !== 'granted' ? ' · music access off: only added folders are read' : ''),
+    };
     return res;
   }
 
@@ -932,6 +963,8 @@ export class DeviceBackend implements Backend {
     const ref = e?.artworkRef;
     const fetched = this.art.urlFor(t.id);
     if (!ref || !e?.hasArtwork || (t.providerId === 'local' && this.art.localAlbumHasNoArt(ref))) return fetched;
+    // A phone cover that couldn't be checked: a downloaded one, if there is one, is the safer choice.
+    if (t.providerId === 'local' && fetched && !this.art.localAlbumHasArt(ref)) return fetched;
     switch (t.providerId) {
       case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;

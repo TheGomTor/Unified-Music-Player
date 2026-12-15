@@ -178,6 +178,27 @@ describe('DeviceBackend: downloading missing covers', () => {
     expect(hits.slice(n).filter((h) => !h.startsWith('/_ump_art_/'))).toEqual([]);
   });
 
+  it('downloads a cover for a phone song whose own cover check got no answer (added folders too)', async () => {
+    const made = artDeps({ type: 'wifi' });
+    const base = made.deps.fetch!;
+    const fid = 'd0000000000000009';
+    made.deps.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input) === `/_ump_art_/${fid}`) throw new TypeError('Failed to fetch');
+      return base(input, init);
+    }) as typeof fetch;
+    made.deps.mediaLibrary = {
+      ...made.deps.mediaLibrary!, listFolders: async () => [], pickFolder: async () => null, removeFolder: async () => {},
+      listFolderTracks: async () => [row(0, { id: fid, title: 'Carry on Wayward Son', artist: 'Kansas', album: 'Leftoverture', albumId: fid, relativePath: 'Music/', displayName: 'kansas.mp3' })],
+    };
+    const b = new DeviceBackend(made.deps);
+    await settle(b);
+    const song = (await b.tracks({ q: 'wayward' })).tracks[0];
+    expect(song.hasArtwork).toBe(true);
+    expect(b.artworkUrl(song)).toMatch(/^blob:art-/);
+    expect(made.hits.some((h) => decodeURIComponent(h).includes('Leftoverture'))).toBe(true);
+    expect((await b.artwork.status()).missing).toBe(0);
+  });
+
   it('waits for Wi-Fi, can be turned off, and shows no cover until one is found', async () => {
     const { deps, hits } = artDeps({ type: 'cellular' });
     const b = new DeviceBackend(deps);
@@ -897,5 +918,78 @@ describe('DeviceBackend: listening history and scrobbling', () => {
     await sc.signOutLastfm();
     expect(state.secrets.has('lastfm.apiKey')).toBe(false);
     expect((await sc.status()).lastfm).toMatchObject({ user: null, configured: false });
+  });
+});
+
+describe('DeviceBackend: folders added by hand', () => {
+  const fid = (n: number) => `d${String(n).padStart(16, '0')}`;
+  const folderRow = (n: number, over: Partial<NativeAudioTrack> = {}) => row(0, {
+    id: fid(n), title: `Folder song ${n}`, albumId: fid(n), relativePath: 'Music/Mine/', displayName: `f${n}.flac`, mimeType: 'audio/flac',
+    uri: `content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2FMine%2Ff${n}.flac`, ...over,
+  });
+
+  function withFolders(folderRows: NativeAudioTrack[]) {
+    const made = makeDeps({ demo: false });
+    const folders = [{ uri: 'content://tree/music', name: 'Music', path: 'Music', storage: 'Internal storage' }];
+    const progress: number[] = [];
+    made.deps.mediaLibrary = {
+      ...made.deps.mediaLibrary!,
+      listFolders: async () => folders,
+      pickFolder: async () => folders[0],
+      removeFolder: async () => { folders.length = 0; },
+      listFolderTracks: async (on) => { on?.({ processed: folderRows.length, total: folderRows.length }); progress.push(folderRows.length); return folders.length ? folderRows : []; },
+    };
+    return { ...made, folders, progress };
+  }
+
+  it('adds the folder songs to the phone music, plays them and shows their covers', async () => {
+    const { deps, progress } = withFolders([folderRow(1), folderRow(2, { albumId: null })]);
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const local = (await b.tracks({ source: 'local' })).tracks;
+    expect(local.map((t) => t.title).sort()).toEqual(['Déjà Vu', 'Folder song 1', 'Folder song 2', 'Song 1']);
+    const f1 = local.find((t) => t.title === 'Folder song 1')!;
+    expect(f1).toMatchObject({ id: `local:${fid(1)}`, format: 'flac', hasArtwork: true });
+    expect(b.streamUrl(f1)).toBe(`/_ump_media_/${fid(1)}`);
+    expect(b.artworkUrl(f1)).toBe(`/_ump_art_/${fid(1)}`);
+    expect(local.find((t) => t.title === 'Folder song 2')!.hasArtwork).toBe(false);
+    expect(progress).toEqual([2]);
+    expect((await b.providers()).providers.find((p) => p.id === 'local')!.status).toBe('4 songs on this phone (2 from added folders)');
+    expect((await b.folder('')).folders.map((f) => f.name)).toContain('Music');
+  });
+
+  it("keeps a file Android also lists only once, as Android's song", async () => {
+    const { deps, state } = withFolders([folderRow(1, { relativePath: 'Music/', displayName: 'SONG1.mp3' }), folderRow(2)]);
+    state.rows = [row(1, { relativePath: 'Music/', displayName: 'song1.mp3' })];
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect((await b.tracks({ source: 'local' })).tracks.map((t) => t.id).sort()).toEqual(['local:1', `local:${fid(2)}`]);
+  });
+
+  it('reads added folders even without the music permission', async () => {
+    const { deps, state } = withFolders([folderRow(1)]);
+    state.perm = 'denied';
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect((await b.tracks({ source: 'local' })).tracks.map((t) => t.id)).toEqual([`local:${fid(1)}`]);
+    const p = (await b.providers()).providers.find((x) => x.id === 'local')!;
+    expect(p).toMatchObject({ available: true, status: '1 songs on this phone (1 from added folders) · music access off: only added folders are read' });
+  });
+
+  it('lists, adds and removes folders; removed ones drop out at the next scan', async () => {
+    const { deps } = withFolders([folderRow(1)]);
+    const b = new DeviceBackend(deps);
+    expect(b.addedFolders).toBeDefined();
+    expect(await b.addedFolders!.add()).toMatchObject({ name: 'Music' });
+    await b.refreshAll();
+    expect((await b.providers()).stats.local).toBe(3);
+    await b.addedFolders!.remove('content://tree/music');
+    expect(await b.addedFolders!.list()).toEqual([]);
+    await b.refreshAll();
+    expect((await b.providers()).stats.local).toBe(2);
+  });
+
+  it('has no added folders without the native support (browser preview)', () => {
+    expect(new DeviceBackend(makeDeps().deps).addedFolders).toBeUndefined();
   });
 });

@@ -4,7 +4,7 @@ import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { Artwork } from '../components/common';
-import { albumArtistOf, artistsOf, isRadioOrPodcast, mainArtistOf } from '@ump/core';
+import { albumArtistOf, artistsOf, isAddedFolderSong, isRadioOrPodcast, mainArtistOf } from '@ump/core';
 import { Icon, type IconName } from './icons';
 import { Sheet } from './Sheet';
 import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
@@ -130,7 +130,7 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
         <Item icon="playNext" label="Play next" disabled={!n} onClick={() => run(() => { player.playNext(tracks); toast(`${what} will play next`); })} />
         <Item icon="queue" label="Add to queue" disabled={!n} onClick={() => run(() => { player.enqueue(tracks); toast(`Added ${what} to the queue`); })} />
         {!outside && <Item icon="listPlus" label="Add to playlist…" disabled={!n} onClick={() => setMode('playlists')} chevron />}
-        {one?.kind === 'local' && <Item icon="edit" label="Edit info…" onClick={() => setMode('edit')} chevron />}
+        {one?.kind === 'local' && !isAddedFolderSong(one.sourceId) && <Item icon="edit" label="Edit info…" onClick={() => setMode('edit')} chevron />}
         {canHandOff(one) && <Item icon="youtube" label="Open in YouTube Music" onClick={() => run(async () => {
           if (player.getSnapshot().current?.id === one.id) player.pause();
           if (!(await openInYouTubeMusic(youtubeMusicSongUrl(one.sourceId)))) toast('Could not open YouTube Music');

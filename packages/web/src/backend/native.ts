@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin, type PermissionState } from '@capacitor/core
 import { SecureStoragePlugin } from 'capacitor-secure-storage-plugin';
 import type { SongTags } from '@ump/core';
 import type { MediaLibrary, NativeAudioTrack, PermissionResult, SecretStore } from './device';
+import type { AddedFolder } from './types';
 
 /**
  * JS side of the app's own native plugin (android/app/src/main/java/.../MediaLibraryPlugin.java),
@@ -16,6 +17,11 @@ interface MediaLibraryPlugin {
   readLyrics(o: { id: string }): Promise<{ lyrics: string | null }>;
   requestWriteAccess(o: { ids: string[] }): Promise<{ granted: boolean }>;
   deleteFiles(o: { ids: string[] }): Promise<{ deleted: string[] }>;
+  listFolders(): Promise<{ folders: AddedFolder[] }>;
+  pickFolder(): Promise<{ folder: AddedFolder | null }>;
+  removeFolder(o: { uri: string }): Promise<void>;
+  listFolderTracks(): Promise<{ tracks: NativeAudioTrack[] }>;
+  addListener(event: 'folderScan', cb: (p: { processed: number; total: number }) => void): Promise<PluginListenerHandle>;
 }
 
 const MediaLibraryNative = registerPlugin<MediaLibraryPlugin>('MediaLibrary');
@@ -42,6 +48,13 @@ export const nativeMediaLibrary: MediaLibrary = {
   },
   async deleteFiles(ids) {
     return (await MediaLibraryNative.deleteFiles({ ids })).deleted;
+  },
+  async listFolders() { return (await MediaLibraryNative.listFolders()).folders; },
+  async pickFolder() { return (await MediaLibraryNative.pickFolder()).folder; },
+  async removeFolder(uri) { await MediaLibraryNative.removeFolder({ uri }); },
+  async listFolderTracks(onProgress) {
+    const sub = onProgress ? await MediaLibraryNative.addListener('folderScan', onProgress) : null;
+    try { return (await MediaLibraryNative.listFolderTracks()).tracks; } finally { void sub?.remove(); }
   },
 };
 
