@@ -713,7 +713,7 @@ packages/
 1b. [done] TIDAL songs through TIDAL's embed player with a Nostr key (Tunebridge 2 only, see "TIDAL embed").
 2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
 3. [done] Artist page extras (see "Artist info").
-4. [built, testing] Visualizer (see "Visualizer").
+4. [done] Visualizer (see "Visualizer").
 5. Similar music after a search (Deezer related artists).
 6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.

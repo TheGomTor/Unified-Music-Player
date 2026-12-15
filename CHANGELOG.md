@@ -5,6 +5,10 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.06 (build #212)
+- **Visualizer** in Now Playing: Bars, Ring, Wave or Glow that move with the music, for your own phone, folder and cloud
+  songs. It only runs while it's on screen.
+
 ## 1.3.04 (build #210)
 - **Artist pages**: a short bio and photo from Wikipedia, facts (origin, years active, genres, members) and the full
   discography from MusicBrainz, with albums you own marked and a tap to search for the rest. Settings › Artist info turns
