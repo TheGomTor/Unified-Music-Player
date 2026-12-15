@@ -284,10 +284,10 @@ final class FolderLibrary {
                     }
                 }
             }
-        } catch (Exception ex) {
-            return null;
+        } catch (Throwable ex) {
+            return null; // unreadable file or a picture too big to load
         }
-        return raw == null ? null : toJpeg(raw);
+        try { return raw == null ? null : toJpeg(raw); } catch (Throwable ex) { return null; }
     }
 
     private static byte[] toJpeg(byte[] raw) {

@@ -175,7 +175,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     private WebResourceResponse serveArt(String rawId) {
         byte[] data = artCache.get(rawId);
         if (data == null) {
-            data = artFor(bridge.getContext(), rawId);
+            // Always answer: a request that fails instead of a 404 left the page thinking the cover was fine.
+            try { data = artFor(bridge.getContext(), rawId); } catch (Throwable t) { data = null; }
             if (data == null) return status(404, "Not Found");
             artCache.put(rawId, data);
         }

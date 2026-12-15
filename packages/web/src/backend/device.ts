@@ -963,6 +963,8 @@ export class DeviceBackend implements Backend {
     const ref = e?.artworkRef;
     const fetched = this.art.urlFor(t.id);
     if (!ref || !e?.hasArtwork || (t.providerId === 'local' && this.art.localAlbumHasNoArt(ref))) return fetched;
+    // A phone cover that couldn't be checked: a downloaded one, if there is one, is the safer choice.
+    if (t.providerId === 'local' && fetched && !this.art.localAlbumHasArt(ref)) return fetched;
     switch (t.providerId) {
       case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;

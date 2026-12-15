@@ -253,7 +253,10 @@ packages/
   in the app and files are never changed. Server: `library/art.ts`, tables `art_lookups` + `track_art` (schema v4),
   images in `artwork`; `GET /api/artwork/status`, `POST /api/artwork/fetch`; `FETCH_ARTWORK=false` turns it off.
   Phone: `backend/deviceArt.ts` (IndexedDB `art.*` keys, blob: URLs; Settings switches incl. Wi-Fi only). Phone albums
-  are probed once via `/_ump_art_/{albumId}` (404 = no art of their own).
+  are probed once via `/_ump_art_/{albumId}` (404 = no art of their own; added-folder songs by their own id). Only a "yes"
+  counts as own art when planning downloads and in the counts (`ownArt(e, strict)`): a probe that got no answer is asked
+  again next time (logged under "artwork"), the song may get a downloaded cover meanwhile, and `artworkUrl` then prefers the
+  downloaded one. `MediaWebViewClient.serveArt` always answers (404 on any failure).
 - **Sound** (`core/sound.ts`, `player/soundGraph.ts`, `player/soundSettings.ts`, `components/SoundPanel.tsx`): a Sound sheet in
   Now Playing (also ⚙ Settings › Sound) with a 10-band EQ + presets (built-in and saved), crossfade 0–12 s ("Keep albums gapless"
   skips it within an album), playback speed, sleep timer (minutes or end of song, 10 s fade via `engine.setMasterFade`),

@@ -62,10 +62,17 @@ export class DeviceArt {
     this.catalog().setArtworkCheck((e) => this.ownArt(e) || this.urls.has(this.byTrack.get(e.id) ?? ''));
   }
 
-  /** Whether a song has artwork of its own (embedded/server/demo cover). */
-  private ownArt(e: CatalogEntry): boolean {
+  /**
+   * Whether a song has artwork of its own (embedded/server/demo cover). For phone songs, strict = only when the phone
+   * answered that it has one: a check that failed (no answer) must not keep a song from getting a downloaded cover.
+   */
+  private ownArt(e: CatalogEntry, strict = false): boolean {
     if (!e.hasArtwork) return false;
-    if (e.providerId === 'local') return e.artworkRef ? this.localArt.get(e.artworkRef) !== false : false;
+    if (e.providerId === 'local') {
+      if (!e.artworkRef) return false;
+      const known = this.localArt.get(e.artworkRef);
+      return strict ? known === true : known !== false;
+    }
     return true;
   }
 
@@ -77,12 +84,14 @@ export class DeviceArt {
 
   /** The phone album is known to have no artwork of its own. */
   localAlbumHasNoArt(albumId: string): boolean { return this.localArt.get(albumId) === false; }
+  /** The phone answered that the album (or added-folder song) has artwork of its own. */
+  localAlbumHasArt(albumId: string): boolean { return this.localArt.get(albumId) === true; }
 
   status(): ArtStatus & { wifiOnly: boolean } {
     let found = 0, missing = 0;
     for (const t of this.catalog().browseTracks()) {
       const e = this.catalog().get(t.id);
-      if (!e || this.ownArt(e)) continue;
+      if (!e || this.ownArt(e, true)) continue;
       if (this.urlFor(t.id)) found++; else missing++;
     }
     return { enabled: this.options.enabled, wifiOnly: this.options.wifiOnly, running: this.running !== null, found, missing, lastRunAt: this.lastRunAt, lastError: this.lastError };
@@ -118,7 +127,7 @@ export class DeviceArt {
       const tracks: Track[] = [];
       for (const t of catalog.browseTracks()) {
         const e = catalog.get(t.id);
-        if (e) tracks.push({ ...t, hasArtwork: this.ownArt(e) });
+        if (e) tracks.push({ ...t, hasArtwork: this.ownArt(e, true) });
       }
       const r = await fetchMissingArt(tracks, {
         getLookup: (k) => this.lookups.get(k) ?? null,
@@ -148,12 +157,18 @@ export class DeviceArt {
       if (ref && !this.localArt.has(ref)) ids.add(ref);
     }
     if (!ids.size) return;
+    let failed = 0, lastError = '';
     for (const id of ids) {
       try {
         const res = await this.deps.fetch(this.deps.localArtworkUrl(id));
         this.localArt.set(id, res.ok);
-      } catch { /* try again next time */ }
+      } catch (e) {
+        // No answer: asked again next time, and meanwhile the song may get a downloaded cover.
+        failed++;
+        lastError = (e as Error).message;
+      }
     }
+    if (failed) logWarn('artwork', `Couldn't check ${failed} phone cover${failed === 1 ? '' : 's'}: ${lastError}`);
     await this.deps.kv.set(K.localArt, [...this.localArt]);
     this.onChange();
   }

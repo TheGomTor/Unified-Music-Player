@@ -178,6 +178,27 @@ describe('DeviceBackend: downloading missing covers', () => {
     expect(hits.slice(n).filter((h) => !h.startsWith('/_ump_art_/'))).toEqual([]);
   });
 
+  it('downloads a cover for a phone song whose own cover check got no answer (added folders too)', async () => {
+    const made = artDeps({ type: 'wifi' });
+    const base = made.deps.fetch!;
+    const fid = 'd0000000000000009';
+    made.deps.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input) === `/_ump_art_/${fid}`) throw new TypeError('Failed to fetch');
+      return base(input, init);
+    }) as typeof fetch;
+    made.deps.mediaLibrary = {
+      ...made.deps.mediaLibrary!, listFolders: async () => [], pickFolder: async () => null, removeFolder: async () => {},
+      listFolderTracks: async () => [row(0, { id: fid, title: 'Carry on Wayward Son', artist: 'Kansas', album: 'Leftoverture', albumId: fid, relativePath: 'Music/', displayName: 'kansas.mp3' })],
+    };
+    const b = new DeviceBackend(made.deps);
+    await settle(b);
+    const song = (await b.tracks({ q: 'wayward' })).tracks[0];
+    expect(song.hasArtwork).toBe(true);
+    expect(b.artworkUrl(song)).toMatch(/^blob:art-/);
+    expect(made.hits.some((h) => decodeURIComponent(h).includes('Leftoverture'))).toBe(true);
+    expect((await b.artwork.status()).missing).toBe(0);
+  });
+
   it('waits for Wi-Fi, can be turned off, and shows no cover until one is found', async () => {
     const { deps, hits } = artDeps({ type: 'cellular' });
     const b = new DeviceBackend(deps);
