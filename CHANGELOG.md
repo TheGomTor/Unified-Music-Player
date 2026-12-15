@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.2.89 (build #195)
+- Fixed: Now Playing's Up next repeated the current song (with a YouTube video showing, it was all that fit).
+
 ## 1.2.87 (build #193)
 - **Looks** (Settings › Look): pick Classic, Aurora Glass, Studio, Daylight (light) or Vinyl; applies at once, keeps
   the cover accent colour and is kept in backups. **Automatic** uses Daylight while the phone is in light mode.
