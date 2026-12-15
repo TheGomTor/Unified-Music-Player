@@ -10,6 +10,8 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.util.Rational;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import java.util.ArrayList;
 import java.util.List;
 import android.content.Context;
@@ -134,6 +136,17 @@ public class PlaybackPlugin extends Plugin {
         onWindow(call, (w) -> {
             if (on) w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
+    /** Dark status- and navigation-bar icons for a light theme (Daylight), light icons for the dark ones. */
+    @PluginMethod
+    public void setLightBars(PluginCall call) {
+        boolean light = Boolean.TRUE.equals(call.getBoolean("light", false));
+        onWindow(call, (w) -> {
+            WindowInsetsControllerCompat c = WindowCompat.getInsetsController(w, w.getDecorView());
+            c.setAppearanceLightStatusBars(light);
+            c.setAppearanceLightNavigationBars(light);
         });
     }
 

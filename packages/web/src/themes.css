@@ -1,0 +1,102 @@
+/* Themes picked in Settings › Look (ui/themes.ts sets <html data-theme>). Without data-theme: the Classic look in styles.css. */
+
+/* ---------- aurora ---------- */
+html[data-theme="aurora"] { --bg:#060912; --bg-2:#0d1220; --surface:rgb(255 255 255 / .06); --surface-2:rgb(255 255 255 / .1); --surface-3:rgb(255 255 255 / .16); --line:rgb(255 255 255 / .1); --text:#eef2ff; --muted:#9aa3bf; --faint:#66708c; --radius:20px; --radius-lg:28px; font-family:"Manrope Variable",system-ui,sans-serif; }
+html[data-theme="aurora"] body { font-weight:500; }
+html[data-theme="aurora"] .app-glow { height:620px; background: radial-gradient(90% 70% at 20% -10%, rgb(var(--accent-rgb) / .55), transparent 70%), radial-gradient(80% 60% at 100% 10%, rgb(56 189 248 / .25), transparent 70%); }
+html[data-theme="aurora"] .card .art-fill, html[data-theme="aurora"] .card .pl-tile { box-shadow: 0 10px 30px rgb(var(--accent-rgb) / .18), 0 0 0 1px rgb(255 255 255 / .08); }
+html[data-theme="aurora"] .settings .card, html[data-theme="aurora"] .hero-empty, html[data-theme="aurora"] .stat-tile { background: rgb(255 255 255 / .05); border:1px solid rgb(255 255 255 / .09); backdrop-filter: blur(20px); }
+html[data-theme="aurora"] .tabbar { background: rgb(10 14 26 / .6); backdrop-filter: blur(26px) saturate(1.6); border-top:1px solid rgb(255 255 255 / .1); }
+html[data-theme="aurora"] .mini { background: rgb(255 255 255 / .08); border:1px solid rgb(255 255 255 / .14); backdrop-filter: blur(26px) saturate(1.6); border-radius:22px; }
+html[data-theme="aurora"] .np { background:#060912; }
+html[data-theme="aurora"] .np-bg { opacity:.8; filter: blur(90px) saturate(1.8); }
+html[data-theme="aurora"] .np::after { background: linear-gradient(to bottom, rgb(var(--accent-rgb) / .2), rgb(6 9 18 / .35) 45%, rgb(6 9 18 / .85)); }
+html[data-theme="aurora"] .np-art { border-radius:28px; box-shadow: 0 30px 80px rgb(var(--accent-rgb) / .35), 0 0 0 1px rgb(255 255 255 / .12); }
+html[data-theme="aurora"] .np-title { font-weight:800; letter-spacing:-.03em; }
+html[data-theme="aurora"] .sheet { background: rgb(20 26 44 / .85); backdrop-filter: blur(30px); border:1px solid rgb(255 255 255 / .1); border-bottom:0; }
+html[data-theme="aurora"] h1 { font-weight:800; letter-spacing:-.035em; }
+html[data-theme="aurora"] .pill { border-radius: 999px; }
+
+/* ---------- studio ---------- */
+html[data-theme="studio"] { --bg:#000; --bg-2:#0a0a0a; --surface:transparent; --surface-2:#141414; --surface-3:#262626; --line:#222; --text:#fafafa; --muted:#9b9b9b; --faint:#5e5e5e; --radius:6px; --radius-lg:10px; font-family:"Space Grotesk Variable",system-ui,sans-serif; }
+html[data-theme="studio"] .app-glow { height:3px; background: rgb(var(--accent-rgb)); }
+html[data-theme="studio"] h1 { font-weight:700; letter-spacing:-.045em; text-transform: lowercase; }
+html[data-theme="studio"] h2 { font-weight:700; letter-spacing:-.02em; text-transform: lowercase; }
+html[data-theme="studio"] .eyebrow, html[data-theme="studio"] .card-sub, html[data-theme="studio"] .tabbar a, html[data-theme="studio"] .tabbar > button { font-family: ui-monospace, "JetBrains Mono", monospace; letter-spacing:.04em; }
+html[data-theme="studio"] .tabbar a, html[data-theme="studio"] .tabbar > button { text-transform: uppercase; font-size:10px; }
+html[data-theme="studio"] .settings .card, html[data-theme="studio"] .hero-empty, html[data-theme="studio"] .stat-tile { background: transparent; border:1px solid var(--line); }
+html[data-theme="studio"] .card .art-fill, html[data-theme="studio"] .card .pl-tile, html[data-theme="studio"] .art-fill { box-shadow:none; }
+html[data-theme="studio"] .art { border-radius:3px; }
+html[data-theme="studio"] .tabbar { background:#000; backdrop-filter:none; border-top:1px solid #1c1c1c; }
+html[data-theme="studio"] .tabbar a.on, html[data-theme="studio"] .tabbar > button.on { color: rgb(var(--accent-rgb)); }
+html[data-theme="studio"] .mini { background:#0d0d0d; border:1px solid #262626; border-radius:6px; box-shadow:none; }
+html[data-theme="studio"] .mini-progress { height:2px; background: rgb(var(--accent-rgb)); }
+html[data-theme="studio"] .np { background:#000; }
+html[data-theme="studio"] .np-bg { display:none; }
+html[data-theme="studio"] .np::after { background: linear-gradient(to bottom, rgb(var(--accent-rgb) / .12), transparent 30%); }
+html[data-theme="studio"] .np-art { border-radius:6px; box-shadow:none; outline:1px solid #262626; }
+html[data-theme="studio"] .np-title { font-weight:700; letter-spacing:-.03em; }
+html[data-theme="studio"] .sheet { background:#0b0b0b; border-top:1px solid #262626; border-radius:10px 10px 0 0; }
+html[data-theme="studio"] .pill { border-radius:6px; }
+html[data-theme="studio"] .card-play { border-radius:6px; }
+
+/* ---------- daylight ---------- */
+html[data-theme="daylight"] { --bg:#f5f3ee; --bg-2:#ffffff; --surface:#ffffff; --surface-2:#ecebe6; --surface-3:#dcdad3; --line:rgb(0 0 0 / .08); --text:#17171c; --muted:#5f5f69; --faint:#8b8b94; --radius:16px; --radius-lg:22px; color-scheme: light; font-family:"Inter Variable",system-ui,sans-serif; }
+html[data-theme="daylight"] .app-glow { height:360px; background: radial-gradient(110% 90% at 50% -25%, rgb(var(--accent-rgb) / .28), transparent 75%); }
+html[data-theme="daylight"] h1 { font-weight:800; letter-spacing:-.035em; }
+html[data-theme="daylight"] .settings .card, html[data-theme="daylight"] .hero-empty, html[data-theme="daylight"] .stat-tile { background:#fff; box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 6px 20px rgb(0 0 0 / .05); }
+html[data-theme="daylight"] .card .art-fill, html[data-theme="daylight"] .card .pl-tile, html[data-theme="daylight"] .art-fill { box-shadow: 0 6px 18px rgb(0 0 0 / .12); }
+html[data-theme="daylight"] .art { background: linear-gradient(135deg, #e6e4de, #d6d3cb); }
+html[data-theme="daylight"] .tabbar { background: rgb(255 255 255 / .85); backdrop-filter: blur(18px); border-top:1px solid var(--line); }
+html[data-theme="daylight"] .tabbar a.on, html[data-theme="daylight"] .tabbar > button.on { color: var(--text); }
+html[data-theme="daylight"] .mini { background: color-mix(in srgb, rgb(var(--accent-rgb)) 14%, #ffffff); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+html[data-theme="daylight"] .mini-sub { color: var(--muted); }
+html[data-theme="daylight"] .mini-progress { background: rgb(var(--accent-rgb)); }
+html[data-theme="daylight"] .np { background:#f5f3ee; color: var(--text); }
+html[data-theme="daylight"] .np-bg { opacity:.35; }
+html[data-theme="daylight"] .np::after { background: linear-gradient(to bottom, rgb(var(--accent-rgb) / .22), rgb(245 243 238 / .6) 40%, rgb(245 243 238 / .95)); }
+html[data-theme="daylight"] .np-artist { color: var(--muted); }
+html[data-theme="daylight"] .np-art { box-shadow: 0 24px 60px rgb(0 0 0 / .25); }
+html[data-theme="daylight"] .sheet { background:#fff; }
+html[data-theme="daylight"] .sheet-backdrop { background: rgb(0 0 0 / .3); }
+html[data-theme="daylight"] .light.ready, html[data-theme="daylight"] .light.setup { box-shadow:none; }
+html[data-theme="daylight"] .card-play { color:#fff; }
+
+/* ---------- vinyl ---------- */
+html[data-theme="vinyl"] { --bg:#15100c; --bg-2:#1e1813; --surface:rgb(255 232 200 / .06); --surface-2:rgb(255 232 200 / .1); --surface-3:rgb(255 232 200 / .16); --line:rgb(255 232 200 / .1); --text:#f7ede0; --muted:#bcab97; --faint:#86776a; --radius:12px; --radius-lg:20px; font-family:"DM Sans Variable",system-ui,sans-serif; }
+html[data-theme="vinyl"] body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; opacity:.08; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+html[data-theme="vinyl"] h1, html[data-theme="vinyl"] h2, html[data-theme="vinyl"] .np-title, html[data-theme="vinyl"] .card-title, html[data-theme="vinyl"] .mini-title, html[data-theme="vinyl"] .sheet-title { font-family:"Fraunces Variable",Georgia,serif; letter-spacing:-.01em; }
+html[data-theme="vinyl"] h1 { font-weight:800; font-size: 2.1em; }
+html[data-theme="vinyl"] .app-glow { background: radial-gradient(120% 100% at 50% -20%, rgb(var(--accent-rgb) / .3), rgb(255 160 80 / .06) 55%, transparent 80%); }
+html[data-theme="vinyl"] .eyebrow { color:#d9a066; letter-spacing:.18em; }
+html[data-theme="vinyl"] .card .art-fill, html[data-theme="vinyl"] .card .pl-tile { box-shadow: 0 10px 26px rgb(0 0 0 / .5); }
+html[data-theme="vinyl"] .settings .card, html[data-theme="vinyl"] .hero-empty, html[data-theme="vinyl"] .stat-tile { background: rgb(255 232 200 / .05); border:1px solid rgb(255 232 200 / .08); }
+html[data-theme="vinyl"] .tabbar { background: linear-gradient(to top, rgb(21 16 12 / .98) 60%, rgb(21 16 12 / .88)); }
+html[data-theme="vinyl"] .tabbar a.on, html[data-theme="vinyl"] .tabbar > button.on { color:#f2b872; }
+html[data-theme="vinyl"] .mini { background: color-mix(in srgb, rgb(var(--accent-rgb)) 22%, #241c15); border-radius:999px; padding-left:6px; }
+html[data-theme="vinyl"] .mini .art { border-radius:999px; }
+html[data-theme="vinyl"] .np { background:#15100c; }
+html[data-theme="vinyl"] .np::after { background: linear-gradient(to bottom, rgb(var(--accent-rgb) / .22), rgb(21 16 12 / .6) 40%, rgb(21 16 12 / .95)); }
+html[data-theme="vinyl"] .np-art { border-radius:999px; box-shadow: 0 0 0 10px #0d0907, 0 0 0 11px rgb(255 232 200 / .12), 0 30px 70px rgb(0 0 0 / .7); }
+html[data-theme="vinyl"] .sheet { background:#221a14; }
+html[data-theme="vinyl"] .pill { border-radius:999px; }
+
+/* Daylight: the parts of styles.css that assume a dark background. */
+html[data-theme="daylight"] .scrub::before { background: linear-gradient(to right, var(--text) var(--pct), rgb(0 0 0 / .2) var(--pct), rgb(0 0 0 / .2) var(--buf), rgb(0 0 0 / .1) var(--buf)); }
+html[data-theme="daylight"] .volume { background: linear-gradient(to right, var(--text) var(--pct), rgb(0 0 0 / .14) var(--pct)); }
+html[data-theme="daylight"] .notice.ok { background: #dcf5e6; color: #166534; }
+html[data-theme="daylight"] .md-code { border-color: rgb(0 0 0 / .1); }
+html[data-theme="daylight"] .log-row { background: rgb(0 0 0 / .04); }
+html[data-theme="daylight"] .lyric-line { color: rgb(0 0 0 / .35); }
+html[data-theme="daylight"] .lyric-line.past { color: rgb(0 0 0 / .5); }
+html[data-theme="daylight"] .lyric-line.on { color: var(--text); }
+html[data-theme="daylight"] .lyric-line.plain { color: rgb(0 0 0 / .8); }
+html[data-theme="daylight"] .smart-rule, html[data-theme="daylight"] .endless-switch, html[data-theme="daylight"] .dup-group,
+html[data-theme="daylight"] .plex-code-value { background: rgb(0 0 0 / .045); }
+html[data-theme="daylight"] .added-folders { border-top-color: var(--line); }
+html[data-theme="daylight"] .drive-row { border-bottom-color: var(--line); }
+html[data-theme="daylight"] .art { color: #8b8b94; }
+html[data-theme="daylight"] input[role="switch"]:checked::after { background: #fff; }
+html[data-theme="daylight"] .play-btn:not(.accent) { color: var(--bg); }
+/* Vinyl: the round cover with its rings fits inside the screen. */
+html[data-theme="vinyl"] .np-art { width: min(86%, 40vh, 460px); margin-left: auto; margin-right: auto; }

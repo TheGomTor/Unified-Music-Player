@@ -77,6 +77,8 @@ interface PlaybackNative {
   openAppSettings(): Promise<void>;
   openYouTube(o: { url: string }): Promise<{ opened: boolean }>;
   setKeepScreenOn(o: { on: boolean }): Promise<void>;
+  /** Dark system-bar icons for a light theme. */
+  setLightBars(o: { light: boolean }): Promise<void>;
   setDimmed(o: { on: boolean }): Promise<void>;
   /** Show the app on top of the lock screen (no unlock needed). */
   setShowWhenLocked(o: { on: boolean }): Promise<void>;

@@ -88,7 +88,7 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .brand-line img { width: 20px; height: 20px; border-radius: 5px; }
 /* Behind the phone's status bar, so pages scrolling under it stay readable. */
 .statusbar-scrim { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); z-index: 30; pointer-events: none;
-  background: rgb(9 9 12 / .88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 .page-head { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .page-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .page-head h1 { font-size: 28px; font-weight: 800; }
@@ -107,7 +107,7 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .pill.accent { background: var(--accent); color: #0b0b0f; }
 .pill.accent:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 .pill.danger { color: var(--danger); }
-.pill.on { background: var(--text); color: var(--bg); }
+.pill.on, .pill.on:hover:not(:disabled) { background: var(--text); color: var(--bg); }
 .play-btn { display: inline-grid; place-items: center; border-radius: 999px; background: var(--text); color: #0b0b0f; flex: none; transition: transform .12s, filter .15s; }
 .play-btn.sm { width: 38px; height: 38px; }
 .play-btn.md { width: 46px; height: 46px; }
@@ -746,3 +746,16 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .drive-list { display: grid; max-height: 50vh; overflow-y: auto; }
 .drive-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; text-align: left; border-bottom: 1px solid rgb(255 255 255 / .06); }
 .drive-row span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Settings › Look ---------- */
+.look-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; margin: 4px 0 12px; }
+.look-tile { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 6px; border-radius: 16px; border: 2px solid transparent; background: var(--surface); }
+.look-tile.on { border-color: var(--accent); }
+.look-preview { position: relative; display: block; height: 92px; border-radius: 11px; overflow: hidden; box-shadow: inset 0 0 0 1px rgb(127 127 127 / .25); }
+.look-aa { position: absolute; left: 10px; top: 6px; font-size: 22px; font-weight: 700; }
+.look-cover { position: absolute; right: 10px; top: 10px; width: 34px; height: 34px; background: var(--accent); }
+.look-bar { position: absolute; left: 10px; right: 10px; bottom: 26px; height: 12px; }
+.look-bar.short { right: 46px; bottom: 9px; }
+.look-name { font-weight: 700; font-size: 14px; margin-top: 4px; }
+.look-blurb { font-size: 12px; color: var(--muted); line-height: 1.25; }
+.look-auto { display: flex; align-items: center; gap: 12px; padding: 10px 2px; cursor: pointer; }

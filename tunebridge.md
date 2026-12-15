@@ -296,6 +296,15 @@ packages/
   (`windowSplashScreenBackground` #09090c in `styles.xml`). The main tabs pass `brand` to `PageHead` for a small icon +
   name line above the title (phone only; the sidebar shows it on wide screens). `.statusbar-scrim` sits behind the status
   bar so pages scrolled under it stay readable.
+- **Looks (themes)** (`ui/themes.ts`, `themes.css`, `components/LookCard.tsx`; Settings › Look, the first card): Classic (the
+  original dark look in styles.css, no `data-theme`), Aurora Glass (Manrope), Studio (Space Grotesk, mono labels), Daylight
+  (light, Inter) and Vinyl (DM Sans + Fraunces titles, round covers). Tapping a tile applies it at once via
+  `<html data-theme="…">`; themes.css rules are all scoped under it. **Automatic** shows Daylight while the phone is in light
+  mode (`prefers-color-scheme`) and the picked look otherwise. Every look keeps the album-art accent. localStorage
+  `ump.theme.v1` {theme, auto} (in backups), applied in `main.tsx` before the first draw (`installTheme`); Daylight also turns
+  the Android status/navigation-bar icons dark (`PlaybackPlugin.setLightBars`). Fonts are bundled from `@fontsource-variable/*`
+  (OFL), nothing loads from the internet. The start-up splash stays dark. When adding UI, use the CSS variables (`--bg`,
+  `--surface*`, `--text`, `--muted`, `--line`) rather than fixed dark colours, or add a Daylight rule in themes.css.
 - **Error log** (`web/src/log/errorLog.ts`, `log/setup.ts`, `components/ErrorLogCard.tsx`, Settings › Error log): errors and
   warnings kept on the device (localStorage `ump.errorLog.v1`, last 500; the same message within 10 s is counted as `(×n)`).
   Logged: failed songs (`controller.onError`, also the quiet skips at start-up), player notices (warnings), sync failures
@@ -797,6 +806,7 @@ See `.env.example`. Summary:
 - `core/test/onedrive.test.ts`, `web/test/device-backend.test.ts` (OneDrive, against `web/test/fake-onedrive.ts`): ids,
   shortcuts to shared folders, paging, browser sign-in result, account name, cancelled sign-in, no registration, an ended
   sign-in keeps the songs, sign-out; `web/test/guides.test.ts` checks the Java redirect/scopes match core and the guide.
+- `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).
