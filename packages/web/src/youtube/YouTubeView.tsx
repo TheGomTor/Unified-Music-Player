@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { youtubeToTrack, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
 import { usePlayer } from '../player/PlayerContext';
@@ -9,6 +9,7 @@ import { Icon } from '../ui/icons';
 import { useBackLayer } from '../ui/layers';
 import { openInYouTubeMusic, youtubeMusicAlbumUrl } from './handoff';
 import { logError } from '../log/errorLog';
+import { useAppData } from '../AppData';
 
 type Kind = 'songs' | 'albums';
 interface Results<T> { query: string; items: T[]; next: string | null }
@@ -134,9 +135,21 @@ function AlbumView({ album, onBack }: { album: YouTubeAlbum; onBack: () => void 
   const back = useBackLayer(true, onBack);
   const [tracks, setTracks] = useState<Track[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const { isAlbumLiked, toast } = useAppData();
+  const liked = useRef({ isAlbumLiked, toast });
+  liked.current = { isAlbumLiked, toast };
   useEffect(() => {
     let live = true;
-    backend.youtube!.albumTracks(album).then((t) => { if (live) setTracks(t); }, (e) => { if (live) setError((e as Error).message); });
+    backend.youtube!.albumTracks(album).then((t) => {
+      if (!live) return;
+      setTracks(t);
+      // A liked album's saved copy (Library) catches up with YouTube: new songs added, dropped ones taken out.
+      if (backend.syncSavedAlbum && liked.current.isAlbumLiked(album.title, album.artist)) {
+        backend.syncSavedAlbum(album.title, album.artist, t).then(({ added, removed }) => {
+          if (added || removed) liked.current.toast(`Updated "${album.title}" in your library: ${[added ? `${plural(added, 'song')} added` : '', removed ? `${plural(removed, 'song')} removed` : ''].filter(Boolean).join(', ')}`);
+        }, (e) => logError('youtube', `Couldn't update the saved album "${album.title}": ${(e as Error).message}`));
+      }
+    }, (e) => { if (live) setError((e as Error).message); });
     return () => { live = false; };
   }, [album]);
   const list = tracks ?? [];

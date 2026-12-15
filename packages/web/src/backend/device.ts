@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   cleanSongTags, canEditTagsOf, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
 } from '@ump/core';
@@ -691,6 +691,21 @@ export class DeviceBackend implements Backend {
     if (unhidden) { this.catalog.setHidden(this.removed.keys()); await this.persistRemoved(); }
     await this.persistCatalog();
     this.emit();
+  }
+
+  async syncSavedAlbum(album: string, artist: string, tracks: Track[]) {
+    await this.ready;
+    const key = albumKey(artist, album);
+    const want = new Set(tracks.map((t) => t.id));
+    const saved = this.catalog.providerEntries('youtube').filter((e) => albumKey(e.albumArtist || e.artist, e.album) === key);
+    const had = new Set(saved.map((e) => e.id));
+    const added = tracks.filter((t) => !had.has(t.id)).length;
+    const dropped = saved.filter((e) => !want.has(e.id) && !this.removed.has(e.id)
+      && !this.likesStore.hasTrack(e.id) && !this.playlistStore.containsTrack(e.id)).map((e) => e.id);
+    if (dropped.length) this.catalog.remove(dropped);
+    if (tracks.length) await this.saveTracks(tracks, false); // updates track numbers too; removed songs stay removed
+    else if (dropped.length) { await this.persistCatalog(); this.emit(); }
+    return { added, removed: dropped.length };
   }
 
   // ---------- removed songs ----------

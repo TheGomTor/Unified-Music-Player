@@ -357,7 +357,7 @@ packages/
   `YOUTUBE_PLAYLIST_MAX` = 5,000, 2 quota units per 50 songs, also for picked imports from the user's account) via the YouTube Data API v3 with the
   user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`, never in IndexedDB or the repo).
   YouTube songs are ordinary tracks (`youtube:<videoId>`, `core youtubeToTrack`): they go in the queue and in playlists
-  next to any other source. Liking one, liking its album or adding it to a playlist saves it to the library
+  next to any other source. Liking one, liking its album or adding it to a playlist saves it to the library (a liked album's saved copy is brought up to date each time it's opened from YouTube, `Backend.syncSavedAlbum`: missing songs saved, songs YouTube dropped taken out unless liked or in a playlist; Removed ones stay removed)
   (`Backend.saveTracks`, device only, catalog provider `youtube`; it then shows in Songs/Albums/Artists and search).
   **Playback:** YouTube's terms forbid extracting audio and require visible playback that stops in the background, so the
   engine hands these tracks to an `ExternalPlayer` (`youtube/externalPlayer.ts`, the official IFrame player) instead of

@@ -177,6 +177,9 @@ export class PlaylistStore {
   }
 
   /** The playlist exists, even if hidden because its service is switched off. */
+  /** Whether any playlist (also hidden entries) holds this song. */
+  containsTrack(trackId: string): boolean { return this.data.playlists.some((p) => p.entries.some((e) => e.trackId === trackId)); }
+
   has(id: number): boolean { return Boolean(this.find(id)); }
 
   /** Marks (or unmarks, with null) a playlist as imported from Spotify/YouTube. */
