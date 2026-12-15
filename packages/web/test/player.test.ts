@@ -756,21 +756,27 @@ describe('Radio & Podcasts in the player', () => {
     } finally { vi.useRealTimers(); FakeAudio.failingIf = null; }
   });
 
-  it('plays a station from its own address when the phone\'s radio path fails, for the rest of the session', async () => {
-    engine = new PlaybackEngine(() => new FakeAudio(), (t) => (t.providerId === 'radio' ? `/_ump_radio_/${t.sourceId}?u=x` : `/s/${t.id}`));
-    player = new PlayerController(engine, null, 1);
-    FakeAudio.failingIf = (src) => src.startsWith('/_ump_radio_/');
-    const errors: string[] = [];
-    engine.on('error', (id) => errors.push(id));
+  it('asks the phone to look for the song on air only while a station plays', async () => {
+    const { connectOnAir } = await import('../src/radio/onAir');
+    const calls: string[] = [];
+    const handlers: Record<string, (e: { id: string; title: string }) => void> = {};
+    const native = {
+      watch: async (o: { id: string; url: string }) => { calls.push(`watch ${o.id}`); },
+      unwatch: async () => { calls.push('unwatch'); },
+      addListener: async (ev: string, cb: (e: { id: string; title: string }) => void) => { handlers[ev] = cb; return { remove: async () => {} }; },
+    };
+    const stop = connectOnAir(player, native as never);
     const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
     player.playTracks([station]);
-    await flush(); await flush();
-    expect(active()!.src).toMatch(/^https:\/\/r\/s1\?ump_live=/);
-    expect(errors).toEqual([]);
+    await flush();
+    expect(calls).toEqual(['watch S1']);
+    handlers.title({ id: 'S1', title: 'Toto - Africa' });
+    expect(player.getSnapshot().onAir?.title).toBe('Africa');
     player.pause(); await flush();
-    player.play(); await flush();
-    expect(active()!.src.startsWith('https://r/s1')).toBe(true);
-    FakeAudio.failingIf = null;
+    expect(calls.at(-1)).toBe('unwatch');
+    player.playTracks([tr('L1')]); await flush();
+    expect(calls.filter((c) => c.startsWith('watch'))).toHaveLength(1);
+    stop();
   });
 
   it('shows what a station says is on air, and keeps the songs per station', async () => {

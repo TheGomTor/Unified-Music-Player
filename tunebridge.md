@@ -543,16 +543,17 @@ packages/
   of carrying on from the audio buffered when it paused. Each connection gets a fresh address (`?ump_live=<time>`,
   engine `liveUrl`) so the WebView can't hand back audio it kept from an earlier connection to the same address (that started
   where the old connection started); a station that refuses the mark is retried once on its plain address (`plainLive`).
-  Stations are never preloaded. **Song on air** (phone): stations play through `/_ump_radio_/<uuid>?u=<address>`
-  (`MediaWebViewClient` → `RadioStream.java`, which asks with `Icy-MetaData: 1`, follows redirects incl. http↔https, takes the
-  ICY metadata blocks out of the audio and reports each new `StreamTitle` through `RadioPlugin` `title` events; also makes stations
-  same-origin, so the EQ reaches them). Types the WebView doesn't know (`audio/aacp`, `audio/x-aac`, …) are sent under one it does
-  (`RadioStream.playableType`); a failed connection is reported (`failed` event, logged under "radio"). A station that won't play
-  through this path plays from its own address for the rest of the session (engine `directLive`, logged with the type or reason). `radio/onAir.ts` `connectOnAir` → core `parseOnAir` ("Artist - Song"; empty, dashes, web
+  Stations are never preloaded. **Song on air** (phone): stations play straight from their address; while one plays or
+  loads, `radio/onAir.ts` `connectOnAir` asks `RadioPlugin.watch({id, url})`, which every 20 s opens a short connection with
+  `Icy-MetaData: 1` (`RadioStream.look`: follows redirects incl. http↔https, skips the audio up to the first metadata block
+  (`icy-metaint`, ≤256 KB) and reads its `StreamTitle`, then hangs up) and sends each new title as a `title` event; a station
+  without metadata is reported once (`noTitles`) and left alone, three failed looks in a row are logged (`failed`, under "radio");
+  `unwatch` when it stops. (Proxying the audio itself through the app was tried first: the WebView refused to play the
+  intercepted stream, "format not supported", on both test stations.) Core `parseOnAir` ("Artist - Song"; empty, dashes, web
   addresses and the station's own name ignored) → `controller.setOnAir` (snapshot `onAir`, only while that station is current) →
   `nowShowing`: Now Playing ("On air" tag + artist · station), mini player, lock screen, widget and car. Each station keeps its
   last 20 songs (`pushOnAir`, localStorage `ump.radioPlayed.v1`, in backups): the station's ⋯ menu › **Played on this station**,
-  each with a search (`searchFor` in Search.tsx) and Clear. The computer version plays stations directly (no song on air).
+  each with a search (`searchFor` in Search.tsx) and Clear. The computer version has no song on air.
   **Reconnecting**: a station that errors or "ends" while it should play is connected again after 2, 5, 10, 15, 15, 15 s
   (`retryStation`, "Reconnecting to …" notice, nothing else starts), then pauses with "Couldn't reconnect…"; a user action or
   pause cancels it. A station's or episode's ⋯ menu has **Copy stream address** (the address radio-browser or

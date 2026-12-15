@@ -2,11 +2,7 @@ import {
   DEFAULT_SOUND, crossfadeSeconds, fadeInGain, fadeOutGain, needsProcessing, replayGainFactor, type SoundSettings, type Track,
 } from '@ump/core';
 import type { SoundProcessor } from './soundGraph';
-import { radioConnections } from '../radio/onAir';
-import { logWarn } from '../log/errorLog';
 
-/** Stations played through the phone's own radio path (MediaWebViewClient), which reads the song on air. */
-const RADIO_PATH = '/_ump_radio_/';
 
 /**
  * Minimal subset of HTMLAudioElement the engine uses — lets tests inject a fake.
@@ -357,15 +353,6 @@ export class PlaybackEngine {
     a.addEventListener('error', () => {
       if (a === this.standby) { this.standbyTrackId = null; return; } // failed preload: retry on demand
       if (!isActive()) return;
-      // A station that won't play through the phone's radio path (song on air): play its own address from now on.
-      const live = this.activeTrack && isLiveStream(this.activeTrack) ? this.activeTrack : null;
-      if (live?.url && !this.directLive.has(live.id) && (this.liveBust ?? this.urlFor(live)).startsWith(RADIO_PATH)) {
-        this.directLive.add(live.id);
-        const seen = radioConnections.get(live.sourceId);
-        logWarn('radio', `${live.title}: didn't play through the phone (${describeMediaError(a.error)}${seen?.error ? `; ${seen.error}` : seen?.type ? `; type ${seen.type}` : ''}), playing its own address (no song on air)`);
-        this.load(live, { autoplay: this._state.status !== 'paused' });
-        return;
-      }
       // A station that refuses our fresh-connection mark: play its plain address instead.
       if (this.liveBust && this.activeTrack && isLiveStream(this.activeTrack)) {
         this.plainLive.add(this.liveBust);
@@ -379,8 +366,6 @@ export class PlaybackEngine {
     });
   }
 
-  /** Stations that failed through the phone's radio path, so they play from their own address (this session). */
-  private directLive = new Set<string>();
   /** Stations that failed with the fresh-connection mark, so they get their plain address. */
   private plainLive = new Set<string>();
   /** Plain address of the station now loaded with the mark (null when none). */
@@ -391,7 +376,7 @@ export class PlaybackEngine {
    * from an earlier connection to the same address (which starts where that one started, not at what's on now).
    */
   private liveUrl(track: Track): string {
-    const url = this.directLive.has(track.id) && track.url ? track.url : this.urlFor(track);
+    const url = this.urlFor(track);
     this.liveBust = null;
     if (!isLiveStream(track) || this.plainLive.has(url) || url.startsWith('blob:') || url.startsWith('data:')) return url;
     this.liveBust = url;

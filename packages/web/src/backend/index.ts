@@ -32,7 +32,6 @@ function createBackend(): Backend {
     // Routes handled natively by MediaWebViewClient.java (Range-capable, numeric ids only).
     localMediaUrl: (id) => `/_ump_media_/${encodeURIComponent(id)}`,
     localArtworkUrl: (albumId) => `/_ump_art_/${encodeURIComponent(albumId)}`,
-    radioMediaUrl: native ? (id, address) => `/_ump_radio_/${encodeURIComponent(id)}?u=${encodeURIComponent(address)}` : undefined,
     objectUrl: (data, mime) => URL.createObjectURL(new Blob([data as BlobPart], { type: mime })),
     revokeObjectUrl: (u) => URL.revokeObjectURL(u),
     // Android WebView reports 'wifi' / 'cellular' (Network Information API); undefined elsewhere.

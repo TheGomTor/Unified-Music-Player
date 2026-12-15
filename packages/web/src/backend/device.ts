@@ -109,8 +109,6 @@ export interface DeviceDeps {
   /** Tests: a fake Drive API (also turns the Drive source on without the native side). */
   driveBaseUrl?: string;
   driveMediaUrl?: (fileId: string) => string;
-  /** A radio station through the phone (MediaWebViewClient /_ump_radio_/), which reads the song on air from the stream. */
-  radioMediaUrl?: (stationId: string, address: string) => string;
   /** OneDrive songs (OneDrivePlugin); without it there's no OneDrive source. */
   oneDriveNative?: OneDriveNative | null;
   /** Tests: a fake Graph API and token (also turn the OneDrive source on without the native side). */
@@ -1172,7 +1170,6 @@ export class DeviceBackend implements Backend {
 
   streamUrl(t: Track): string {
     // Internet radio and podcast episodes carry their own address.
-    if (t.providerId === 'radio' && t.url && /^https?:\/\//.test(t.url) && this.deps.radioMediaUrl) return this.deps.radioMediaUrl(t.sourceId, t.url);
     if (t.providerId === 'radio' || t.providerId === 'podcast') return t.url || 'about:invalid#no-stream-address';
     if (this.removed.has(t.id)) return 'about:invalid#removed-from-library';
     const e = this.catalog.get(t.id);
