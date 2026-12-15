@@ -18,6 +18,7 @@ import { Sheet } from '../ui/Sheet';
 import { SoundPanel } from './SoundPanel';
 import { setKeepScreenOnEnabled, setLockScreenEnabled, useKeepScreenOnSetting, useLockScreenSetting } from '../player/keepScreen';
 import { useTidalStatus } from '../tidal/TidalView';
+import { TidalEmbedSection } from '../tidal/EmbedSection';
 import { useSpotifyStatus } from '../spotify/SpotifyView';
 import { SpotifyInAppSection, useSpotifyInApp } from '../spotify/InAppSection';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
@@ -762,6 +763,7 @@ function TidalCard() {
       )}
       {sync?.error && <div className="notice error">{sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {YT_BACKGROUND && <TidalEmbedSection />}
     </ServiceFold>
   );
 }

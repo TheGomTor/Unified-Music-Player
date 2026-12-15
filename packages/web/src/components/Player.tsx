@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { mainArtistOf, formatDuration, isRadioOrPodcast, isYouTubeTrack, playOrder, type Track } from '@ump/core';
-import { usePlayer, usePlayerState, useYouTubePlayer } from '../player/PlayerContext';
+import { usePlayer, usePlayerState, useTidalEmbed, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
 import { useBackLayer } from '../ui/layers';
@@ -37,7 +37,7 @@ export function Scrubber({ big = false }: { big?: boolean }) {
   return (
     <div className={`scrubber${big ? ' big' : ''}`}>
       <div className="scrub" style={{ ['--pct' as string]: `${pct}%`, ['--buf' as string]: `${buf}%` }}>
-        <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(t, duration || 1)} disabled={!current || !duration}
+        <input type="range" min={0} max={duration || 1} step={0.1} value={Math.min(t, duration || 1)} disabled={!current || !duration || !player.canSeek(current)}
           aria-label="Seek" aria-valuetext={`${formatDuration(t)} of ${formatDuration(duration)}`}
           onChange={(e) => setScrub(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onPointerCancel={() => setScrub(null)} />
       </div>
@@ -95,8 +95,17 @@ export function Volume() {
  * A YouTube song in the mini player: the video plays in the cover's square (YouTube's player has to stay
  * visible). The iframe sits over this square (it never moves in the DOM), and taps pass through to the bar.
  */
-function MiniVideo({ track }: { track: Track }) {
+/** The player that has to show on screen for this track (YouTube's, or TIDAL's embed in Tunebridge 2), or null. */
+function useStagePlayer(t: Track | null | undefined) {
   const yt = useYouTubePlayer();
+  const tidal = useTidalEmbed();
+  if (!t) return null;
+  if (isYouTubeTrack(t)) return yt;
+  return tidal?.handles(t) ? tidal : null;
+}
+
+function MiniVideo({ track }: { track: Track }) {
+  const yt = useStagePlayer(track)!;
   const stage = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = stage.current;
@@ -111,13 +120,14 @@ export function MiniPlayer({ onOpen, npOpen }: { onOpen: () => void; npOpen: boo
   const s = usePlayerState();
   const { duration, time } = useProgress();
   const startY = useRef<number | null>(null);
+  const staged = useStagePlayer(s.current) !== null;
   if (!s.current) return null;
   const t = s.current;
   return (
     <div className="mini" role="button" tabIndex={0} aria-label={`Now playing: ${t.title}. Open player`} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(); }}
       onPointerDown={(e) => { startY.current = e.clientY; }} onPointerUp={(e) => { if (startY.current != null && startY.current - e.clientY > 40) onOpen(); startY.current = null; }}>
       <div className="mini-progress" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
-      {isYouTubeTrack(t) && !npOpen ? <MiniVideo key={t.id} track={t} /> : <Artwork track={t} size={42} />}
+      {staged && !npOpen ? <MiniVideo key={t.id} track={t} /> : <Artwork track={t} size={42} />}
       <div className="mini-text"><div className="mini-title ellipsis">{t.title}</div><div className="mini-sub ellipsis">{t.artist}</div></div>
       <PlayButton size="sm" />
       <button className="icon-btn" onClick={(e) => { e.stopPropagation(); player.next(); }} disabled={!s.canNext} aria-label="Next"><Icon name="next" /></button>
@@ -150,8 +160,8 @@ export function PlayerBar({ onOpen }: { onOpen: () => void }) {
 
 /** Full-screen Now Playing: big cover, swipe down (or back) to close, swipe the cover to skip. */
 /** Where YouTube's player shows while a YouTube song is current (it must be visible to play). */
-function YouTubeStage({ small }: { small: boolean }) {
-  const yt = useYouTubePlayer();
+function YouTubeStage({ small, track }: { small: boolean; track: Track }) {
+  const yt = useStagePlayer(track)!;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { const el = ref.current; yt.attach(el); return () => yt.release(el); }, [yt]);
   // Shown where the cover goes, at the cover's size, so a YouTube song looks like any other song.
@@ -171,6 +181,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const drag = useDragDismiss(() => dismiss(), setDy, 120);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const pip = usePip();
+  const staged = useStagePlayer(s.current) !== null;
   useEffect(() => { if (pip) setPanel('cover'); }, [pip]);
   useEffect(() => { if (open) { setDy(0); setPanel('cover'); } }, [open]);
   useEffect(() => { if (open && !s.current) dismiss(); }, [open, s.current]); // queue cleared
@@ -189,7 +200,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       </header>
       <CastBanner />
 
-      {isYouTubeTrack(t) && panel !== 'cover' && <YouTubeStage small />}
+      {staged && panel !== 'cover' && <YouTubeStage small track={t} />}
       {showQueue ? (
         <div className="np-queue"><div className="np-queue-head"><h2>Up next</h2><EndlessSwitch compact /></div><QueueList compact /></div>
       ) : panel === 'lyrics' ? (
@@ -204,7 +215,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
             const dx = e.clientX - st.x, dyy = e.clientY - st.y;
             if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dyy) * 1.5) { if (dx < 0) player.next(); else player.previous(); }
           }}>
-          {isYouTubeTrack(t) ? <YouTubeStage small={false} /> : <Artwork key={t.id} track={t} size="fill" className="np-art" />}
+          {staged ? <YouTubeStage small={false} track={t} /> : <Artwork key={t.id} track={t} size="fill" className="np-art" />}
         </div>
       )}
 

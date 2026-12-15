@@ -677,6 +677,10 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .inapp-steps { list-style: none; margin: 4px 0; padding: 0; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
 .inapp-steps .ok { color: var(--ok); }
 .inapp-steps .bad { color: var(--danger); }
+.inapp-howto { margin: 2px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.nostr-key { word-break: break-all; font-size: 12px; background: var(--surface-2); padding: 2px 6px; border-radius: 6px; }
+.tidal-test-stage { width: 100%; max-width: 360px; height: 0; overflow: hidden; border-radius: 12px; }
+.tidal-test-stage.on { height: 200px; }
 
 /* Settings: groups of folding cards (components/Fold.tsx) */
 .settings-tools { display: flex; justify-content: flex-end; max-width: 680px; }

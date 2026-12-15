@@ -4,11 +4,13 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
-import { nativeAudioEffects, nativeCast, nativePlayback, nativeSpotify, nativeTidal } from '../backend/native';
+import { nativeAudioEffects, nativeCast, nativePlayback, nativeSpotify, nativeTidal, nativeTidalEmbed, nativeSecrets } from '../backend/native';
 import { NativeExternalEffects } from './externalEffects';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { SpotifyInAppPlayer, sharedSpotifyDriver } from '../spotify/webPlayer';
 import { TidalExternalPlayer } from '../tidal/externalPlayer';
+import { TidalEmbedPlayer, EMBED_FRAME_SCRIPT } from '../tidal/embedPlayer';
+import { NostrKey } from '../tidal/nostr';
 import { isPodcastTrack, isRadioOrPodcast, isYouTubeTrack } from '@ump/core';
 import { episodeResume, refreshFollowed, saveEpisodePosition } from '../radio/store';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
@@ -23,9 +25,10 @@ import { CastPlayer, connectCast } from './cast';
 
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
+const TidalEmbedCtx = createContext<TidalEmbedPlayer | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { controller, youtube } = useMemo(() => {
+  const { controller, youtube, tidalEmbed } = useMemo(() => {
     // Every source resolves to a plain URL via the backend (server stream route, Android
     // content URI, Subsonic stream URL or a synthesized demo blob), so the engine stays source-agnostic.
     // YouTube songs are the exception: YouTube's own visible player plays them.
@@ -50,6 +53,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const sp = backend.spotify;
       engine.addExternalPlayer(new SpotifyExternalPlayer(nativeSpotify, () => sp.getClientId()));
     }
+    // Tunebridge 2: TIDAL songs can play in TIDAL's embed player, signed in with a Nostr key for full songs (when switched on).
+    let tidalEmbed: TidalEmbedPlayer | null = null;
+    if (YT_BACKGROUND && nativeTidalEmbed && backend.tidal) {
+      tidalEmbed = new TidalEmbedPlayer(new NostrKey(nativeSecrets));
+      tidalEmbed.onNotice = (msg) => controller.showNotice(msg);
+      void nativeTidalEmbed.install({ script: EMBED_FRAME_SCRIPT }).then(
+        (r) => { if (!r.supported) logWarn('tidal', `TIDAL's embed player can't be used: ${r.reason ?? 'not supported'}`); },
+        (e) => logWarn('tidal', `Couldn't set up TIDAL's embed player: ${e instanceof Error ? e.message : e}`),
+      );
+      engine.addExternalPlayer(tidalEmbed);
+    }
     // TIDAL songs play through TIDAL's player SDK inside the app (Android app only).
     if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
     // Casting: checked before every other player, but only takes songs while a device is connected.
@@ -68,7 +82,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
     controller.resumeAt = (t) => (isPodcastTrack(t) ? episodeResume(t.id) : undefined);
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
-    return { controller, youtube };
+    return { controller, youtube, tidalEmbed };
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
@@ -76,7 +90,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   usePodcastProgress(controller);
   useEffect(() => { void refreshFollowed(); }, []);
   usePictureInPicture(controller);
-  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></YtCtx.Provider></Ctx.Provider>;
+  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}><TidalEmbedCtx.Provider value={tidalEmbed}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></TidalEmbedCtx.Provider></YtCtx.Provider></Ctx.Provider>;
 }
 
 /** The YouTube player: Now Playing gives it a place to show the video (attach). */
@@ -85,6 +99,9 @@ export function useYouTubePlayer(): YouTubeExternalPlayer {
   if (!y) throw new Error('useYouTubePlayer outside PlayerProvider');
   return y;
 }
+
+/** TIDAL's embed player (Tunebridge 2), or null. */
+export function useTidalEmbed(): TidalEmbedPlayer | null { return useContext(TidalEmbedCtx); }
 
 export function usePlayer(): PlayerController {
   const c = useContext(Ctx);
