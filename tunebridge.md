@@ -113,6 +113,12 @@ packages/
   folder can't be switched off. Phone: kv `folders.excluded.v1` (in backups), `CatalogStore.setHiddenFolders` /
   `folderFiles`. Server: table `excluded_folders` (schema v10, folder + absolute prefix), part of the repository's `VISIBLE`
   filter; `LibraryRepository.localFiles`. Backend `folder`, `folderTracks`, `musicFolders`, `setFolderExcluded`.
+  **Hide voice notes and recordings** (phone only; switch at the top of Settings › Music folders, on by default, kv
+  `library.hideRecordings.v1`, in backups): core `isRecordingFolder` recognises folders by any part of their path
+  (WhatsApp (Business) Voice Notes, Recordings, Voice/Sound/Call Recorder, MIUI/sound_recorder, call_rec, Call recordings,
+  Voice memos, Zoom, Teams, Meet, Otter); `CatalogStore.setHideRecordings` hides them like a switched-off folder (also
+  left out of the Music folders list), so they're unavailable in playlists/Liked. Backend `recordings` / `setRecordingsHidden`
+  (`{hidden, count, ids}`); the player drops them from the queue at start-up and when the switch goes on.
 - **Duplicates and batch editing** (`core/duplicates.ts`: `duplicateKey`, `findDuplicates`, `compareKeep`, `combineStats`,
   `cleanMerges`, `mergePlaylistIds`): the same song more than once, from any source: same title and artist (case/accent-insensitive,
   "&" = "and", upload extras like "(Remastered 2011)", "(Official Video)", "feat. X" and YouTube "Artist - Title" titles cleaned via
@@ -700,7 +706,7 @@ See `.env.example`. Summary:
   (radio): similarity order, skipped songs left out, favourites preferred, top-up timing, ended queue, repeat.
 - `core/test/browse.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (browse): artist splitting
   (feat., ";", known names), per-artist counts, genres, decades/years, year and genre filters on both backends.
-- `core/test/folders.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (folders): browsing levels,
+- `core/test/folders.test.ts`, `server/test/api.test.ts`, `web/test/device-backend.test.ts` (folders): browsing levels, recording folders and the hide-recordings switch,
   folder spelling, switched-off folders hidden from every read and kept across restarts, the top folder refused.
 - `core/test/duplicates.test.ts`, `server/test/duplicates.test.ts`, `web/test/device-backend.test.ts` (duplicates): matching,
   keep order, merging playlists/likes/counts on both backends, batch editing with one access request.

@@ -164,6 +164,12 @@ export interface Backend {
   musicFolders(): Promise<{ folders: MusicFolder[]; excluded: string[] }>;
   /** Switch a folder off (its songs disappear from the library, search, browsing and radio; nothing is deleted) or on again. */
   setFolderExcluded(path: string, excluded: boolean): Promise<{ excluded: string[] }>;
+  /**
+   * Voice notes and recordings (files in folders like WhatsApp Voice Notes, Recordings, MIUI/sound_recorder, Zoom):
+   * whether they're hidden (on by default) and how many there are. Phone only.
+   */
+  recordings?(): Promise<{ hidden: boolean; count: number; ids: string[] }>;
+  setRecordingsHidden?(hidden: boolean): Promise<{ hidden: boolean; count: number; ids: string[] }>;
   /** The songs that make up selected albums/artists, or everything the list shows for a search + source filter. */
   browseTrackIds(sel: BrowseSelection): Promise<string[]>;
   providers(): Promise<{ providers: ProviderInfo[]; stats: LibraryStats; refresh: RefreshStatus }>;

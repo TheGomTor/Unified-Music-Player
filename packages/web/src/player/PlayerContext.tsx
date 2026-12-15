@@ -62,6 +62,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     controller.setHidden(vis.hidden());
     if (YT_BACKGROUND) { controller.setBackgroundVideo(true); youtube.backgroundPlay = true; }
     controller.setHiddenProviders(streamingOff());
+    // Voice notes and recordings left in a saved queue go when they're hidden (Settings › Music folders).
+    backend.recordings?.().then((r) => { if (r.hidden && r.ids.length) controller.removeTracks(r.ids); }, () => {});
     if (cast && nativeCast) { cast.onNotice = (msg) => controller.showNotice(msg); connectCast(nativeCast, cast, controller); }
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
     controller.resumeAt = (t) => (isPodcastTrack(t) ? episodeResume(t.id) : undefined);

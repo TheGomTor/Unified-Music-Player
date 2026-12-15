@@ -797,6 +797,27 @@ describe('backup and M3U on the phone', () => {
     expect((await b2.tracks({})).total).toBe(3);
     await expect(b2.setFolderExcluded('', true)).rejects.toThrow();
   });
+
+  it('hides voice notes and recordings by default, with a switch kept across restarts', async () => {
+    const { deps, state } = makeDeps({ demo: false });
+    state.rows = [row(1, { relativePath: 'Music/' }), row(2, { title: 'PTT-2026', relativePath: 'Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/202650/' }),
+      row(3, { title: 'Call', relativePath: 'MIUI/sound_recorder/call_rec/' }), row(4, { title: 'Standup', relativePath: 'Documents/Zoom/2026-12-15/' })];
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect((await b.tracks({})).tracks.map((t) => t.id)).toEqual(['local:1']);
+    expect(await b.recordings()).toEqual({ hidden: true, count: 3, ids: ['local:2', 'local:3', 'local:4'] });
+    expect((await b.musicFolders()).folders.map((f) => f.path)).toEqual(['Music']);
+    await b.setRecordingsHidden(false);
+    expect((await b.tracks({})).total).toBe(4);
+    const pl = await b.createPlaylist('Mix');
+    await b.setPlaylistEntries(pl.id, ['local:1', 'local:2']);
+    await b.setRecordingsHidden(true);
+    expect((await b.playlist(pl.id))!.entries.map((e) => e.track?.id ?? null)).toEqual(['local:1', null]); // unavailable while hidden
+    await b.setRecordingsHidden(false);
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.recordings()).hidden).toBe(false);
+    expect((await b2.tracks({})).total).toBe(4);
+  });
 });
 
 describe('DeviceBackend: duplicates and batch editing', () => {
