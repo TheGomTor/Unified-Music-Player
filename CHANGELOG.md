@@ -5,6 +5,14 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.2.98 (build #204)
+- **Neon Aurora** look (Settings › Look): navy aurora background, purple–blue gradient buttons, glowing play button,
+  fixed purple + cyan highlights.
+- **Fixing lyrics**: "Wrong lyrics?" searches LRCLIB and lets you pick the right ones (kept for that song), "Add
+  lyrics" takes pasted text or a .lrc/.txt file, optionally shared on LRCLIB for everyone; lyric colours (follow the
+  look, Karaoke, Paper, Neon, Sunset).
+- Songs that can't jump within the song show progress without a draggable bar.
+
 ## 1.2.89 (build #195)
 - Fixed: Now Playing's Up next repeated the current song (with a YouTube video showing, it was all that fit).
 
