@@ -4,7 +4,9 @@ import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { usePlayer } from '../player/PlayerContext';
 import { Artwork } from '../components/common';
-import { albumArtistOf, artistsOf, isAddedFolderSong, isRadioOrPodcast, mainArtistOf } from '@ump/core';
+import { albumArtistOf, artistsOf, isAddedFolderSong, isRadioOrPodcast, isRadioTrack, mainArtistOf } from '@ump/core';
+import { usePlayedOn, clearStationPlayed } from '../radio/onAir';
+import { searchFor } from '../pages/Search';
 import { Icon, type IconName } from './icons';
 import { Sheet } from './Sheet';
 import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/handoff';
@@ -25,7 +27,7 @@ export interface TrackMenuRequest {
   allowRemove?: boolean;
 }
 
-type Mode = 'main' | 'playlists' | 'edit';
+type Mode = 'main' | 'playlists' | 'edit' | 'played';
 
 const Ctx = createContext<(r: TrackMenuRequest) => void>(() => {});
 
@@ -108,6 +110,15 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
     );
   }
 
+  if (mode === 'played' && one) {
+    return (
+      <>
+        {head}
+        <PlayedOn track={one} onBack={() => setMode('main')} onSearch={(q) => run(() => { searchFor(q); go(href.search()); })} />
+      </>
+    );
+  }
+
   if (mode === 'playlists') {
     return (
       <>
@@ -142,6 +153,7 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
             ? names.map((name) => <Item key={name} icon="user" label={`Go to ${name}`} onClick={() => run(() => go(href.artist(name)))} />)
             : <Item icon="user" label="Go to artist" onClick={() => run(() => go(href.artist(mainArtistOf(one))))} />;
         })()}
+        {one && isRadioTrack(one) && <Item icon="queue" label="Played on this station" onClick={() => setMode('played')} chevron />}
         {one && outside && one.url && <Item icon="copy" label="Copy stream address" onClick={() => run(async () => {
           try { await navigator.clipboard.writeText(one.url!); toast('Copied the stream address'); }
           catch { toast(`Couldn't copy: ${one.url}`); }
@@ -211,5 +223,35 @@ function Item({ icon, label, hint, onClick, danger, disabled, chevron }: { icon:
       {hint && <span className="muted small">{hint}</span>}
       {chevron && <Icon name="chevronRight" size={18} />}
     </button>
+  );
+}
+
+const ago = (at: number, now: number) => {
+  const min = Math.round((now - at) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  if (min < 24 * 60) return `${Math.round(min / 60)} h ago`;
+  return new Date(at).toLocaleDateString();
+};
+
+/** Songs a station said were on air while it played here (newest first), each with a search for it. */
+function PlayedOn({ track, onBack, onSearch }: { track: Track; onBack: () => void; onSearch: (q: string) => void }) {
+  const list = usePlayedOn(track.id);
+  return (
+    <div className="sheet-list">
+      <Item icon="chevronLeft" label="Back" onClick={onBack} />
+      {list.length === 0
+        ? <p className="muted small" style={{ padding: '8px 12px' }}>Nothing yet. Songs show here while the station plays, if it says what's on air.</p>
+        : <div className="played-on">
+          {list.map((a) => (
+            <div className="played-on-row" key={`${a.at}-${a.title}`}>
+              <div className="txt"><div className="ellipsis">{a.title}</div>{a.artist && <div className="muted small ellipsis">{a.artist}</div>}</div>
+              <span className="when">{ago(a.at, Date.now())}</span>
+              <button className="icon-btn" aria-label={`Search for ${a.title}`} onClick={() => onSearch(a.artist ? `${a.artist} ${a.title}` : a.title)}><Icon name="search" size={18} /></button>
+            </div>
+          ))}
+        </div>}
+      {list.length > 0 && <Item icon="trash" label="Clear this list" onClick={() => clearStationPlayed(track.id)} />}
+    </div>
   );
 }

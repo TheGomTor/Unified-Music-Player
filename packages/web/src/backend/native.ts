@@ -273,3 +273,13 @@ export interface TidalEmbedNative {
   install(o: { script: string }): Promise<{ supported: boolean; reason?: string }>;
 }
 export const nativeTidalEmbed: TidalEmbedNative | null = Capacitor.isNativePlatform() ? registerPlugin<TidalEmbedNative>('TidalEmbed') : null;
+
+/** The song a radio station says is on air: the phone takes a short look at the stream every 20 s (RadioPlugin.java). */
+export interface RadioNative {
+  watch(o: { id: string; url: string }): Promise<void>;
+  unwatch(): Promise<void>;
+  addListener(event: 'title', cb: (e: { id: string; title: string }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'noTitles', cb: (e: { id: string }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'failed', cb: (e: { id: string; reason: string }) => void): Promise<{ remove(): Promise<void> }>;
+}
+export const nativeRadio: RadioNative | null = Capacitor.isNativePlatform() ? registerPlugin<RadioNative>('Radio') : null;

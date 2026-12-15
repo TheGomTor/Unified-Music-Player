@@ -83,3 +83,37 @@ export function stationToTrack(s: Station): Track {
 export function pushStation(list: Station[], s: Station, max = 10): Station[] {
   return [s, ...list.filter((x) => x.uuid !== s.uuid)].slice(0, max);
 }
+
+/** What a station says is on air ("Artist - Song" from its stream); artist is empty when it sent only one part. */
+export interface OnAir { title: string; artist: string; at: number }
+
+/**
+ * Reads a station's StreamTitle. Most send "Artist - Song"; some send only a name, ads or their own name, and some
+ * send nothing useful at all (empty, "-", the station's name, a web address): those give null.
+ */
+export function parseOnAir(text: string, stationName = '', at = 0): OnAir | null {
+  const s = text.replace(/\s+/g, ' ').trim();
+  if (!s || /^[-–—\s.]*$/.test(s) || /^(https?:\/\/|www\.)/i.test(s)) return null;
+  const plain = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  if (stationName && plain(s) === plain(stationName)) return null;
+  const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(s);
+  if (m) {
+    const artist = m[1].trim(), title = m[2].trim();
+    if (!title.replace(/[-–—\s]/g, '')) return null;
+    return { artist, title, at };
+  }
+  return { artist: '', title: s, at };
+}
+
+/** The title and artist to show for the current song: a station shows its song on air, with the station after it. */
+export function nowShowing(t: Pick<Track, 'title' | 'artist' | 'providerId'>, onAir: OnAir | null): { title: string; artist: string } {
+  if (!onAir || !isRadioTrack(t)) return { title: t.title, artist: t.artist ?? '' };
+  return { title: onAir.title, artist: onAir.artist ? `${onAir.artist} · ${t.title}` : t.title };
+}
+
+/** A station's recently heard songs, newest first, without repeating the one just added (max 20). */
+export function pushOnAir(list: OnAir[], item: OnAir, max = 20): OnAir[] {
+  const same = (a: OnAir) => a.title.toLowerCase() === item.title.toLowerCase() && a.artist.toLowerCase() === item.artist.toLowerCase();
+  if (list[0] && same(list[0])) return list;
+  return [item, ...list.filter((a) => !same(a))].slice(0, max);
+}

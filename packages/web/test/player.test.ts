@@ -727,6 +727,75 @@ describe('Radio & Podcasts in the player', () => {
     expect(errors).toEqual([]);
   });
 
+  it('reconnects a station that drops instead of moving on, and gives up after about a minute', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
+      player.playTracks([station, tr('L1')]);
+      await vi.advanceTimersByTimeAsync(1);
+      const loads = () => FakeAudio.all.reduce((n, a) => n + (a.src.includes('radio:S1') ? a.loads : 0), 0);
+      const el = () => [...FakeAudio.all].reverse().find((x) => x.src.includes('radio:S1'))!;
+      const before = loads();
+      el().dispatchEvent(new Event('ended')); // the stream stopped
+      await vi.advanceTimersByTimeAsync(1);
+      expect(player.getSnapshot().current?.id).toBe('radio:S1');
+      expect(player.getSnapshot().notice).toMatch(/Reconnecting/);
+      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(loads()).toBeGreaterThan(before);
+      // Every try fails: after 6 tries it stops with a message, still on the station.
+      FakeAudio.failingIf = () => true;
+      const notices: string[] = [];
+      player.subscribe(() => { const n = player.getSnapshot().notice; if (n && notices.at(-1) !== n) notices.push(n); });
+      el().dispatchEvent(new Event('error'));
+      for (let i = 0; i < 8; i++) await vi.advanceTimersByTimeAsync(15000);
+      const snap = player.getSnapshot();
+      expect(snap.current?.id).toBe('radio:S1');
+      expect(notices.at(-1)).toMatch(/Couldn't reconnect/);
+      expect(snap.engine.status).not.toBe('playing');
+    } finally { vi.useRealTimers(); FakeAudio.failingIf = null; }
+  });
+
+  it('asks the phone to look for the song on air only while a station plays', async () => {
+    const { connectOnAir } = await import('../src/radio/onAir');
+    const calls: string[] = [];
+    const handlers: Record<string, (e: { id: string; title: string }) => void> = {};
+    const native = {
+      watch: async (o: { id: string; url: string }) => { calls.push(`watch ${o.id}`); },
+      unwatch: async () => { calls.push('unwatch'); },
+      addListener: async (ev: string, cb: (e: { id: string; title: string }) => void) => { handlers[ev] = cb; return { remove: async () => {} }; },
+    };
+    const stop = connectOnAir(player, native as never);
+    const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
+    player.playTracks([station]);
+    await flush();
+    expect(calls).toEqual(['watch S1']);
+    handlers.title({ id: 'S1', title: 'Toto - Africa' });
+    expect(player.getSnapshot().onAir?.title).toBe('Africa');
+    player.pause(); await flush();
+    expect(calls.at(-1)).toBe('unwatch');
+    player.playTracks([tr('L1')]); await flush();
+    expect(calls.filter((c) => c.startsWith('watch'))).toHaveLength(1);
+    stop();
+  });
+
+  it('shows what a station says is on air, and keeps the songs per station', async () => {
+    const { noteOnAir, stationPlayed } = await import('../src/radio/onAir');
+    const station: Track = { ...tr('S1', 'radio'), title: 'Jacaranda FM', durationSec: null, url: 'https://r/s1' };
+    player.playTracks([station]);
+    await flush();
+    noteOnAir(player, 'S1', 'Toto - Africa', 1000);
+    expect(player.getSnapshot().onAir).toEqual({ artist: 'Toto', title: 'Africa', at: 1000 });
+    noteOnAir(player, 'OTHER', 'X - Y', 2000); // another station's report is ignored
+    expect(player.getSnapshot().onAir?.title).toBe('Africa');
+    noteOnAir(player, 'S1', 'Jacaranda FM', 3000); // just its own name: nothing on air
+    expect(player.getSnapshot().onAir).toBeNull();
+    expect(stationPlayed('radio:S1').map((a) => a.title)).toEqual(['Africa']);
+    player.playTracks([tr('L1')]);
+    await flush();
+    expect(player.getSnapshot().onAir).toBeNull();
+  });
+
   it('a radio station never counts as a play or skip, and endless radio leaves it alone', async () => {
     const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
     const listens: string[] = [];

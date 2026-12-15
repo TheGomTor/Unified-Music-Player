@@ -4,14 +4,15 @@ import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlay
 import { PlayerController, type PlayerSnapshot } from './controller';
 import { createMediaSession } from './mediaSession';
 import { backend } from '../backend';
-import { nativeAudioEffects, nativeCast, nativePlayback, nativeSpotify, nativeTidal, nativeTidalEmbed, nativeSecrets } from '../backend/native';
+import { nativeAudioEffects, nativeCast, nativePlayback, nativeSpotify, nativeTidal, nativeTidalEmbed, nativeSecrets, nativeRadio } from '../backend/native';
 import { NativeExternalEffects } from './externalEffects';
 import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { SpotifyInAppPlayer, sharedSpotifyDriver } from '../spotify/webPlayer';
 import { TidalExternalPlayer } from '../tidal/externalPlayer';
 import { TidalEmbedPlayer, EMBED_FRAME_SCRIPT } from '../tidal/embedPlayer';
 import { NostrKey } from '../tidal/nostr';
-import { isPodcastTrack, isRadioOrPodcast, isYouTubeTrack } from '@ump/core';
+import { isPodcastTrack, isRadioOrPodcast, isYouTubeTrack, nowShowing } from '@ump/core';
+import { connectOnAir } from '../radio/onAir';
 import { episodeResume, refreshFollowed, saveEpisodePosition } from '../radio/store';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
 import { WebAudioSound } from './soundGraph';
@@ -81,6 +82,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (cast && nativeCast) { cast.onNotice = (msg) => controller.showNotice(msg); connectCast(nativeCast, cast, controller); }
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
     controller.resumeAt = (t) => (isPodcastTrack(t) ? episodeResume(t.id) : undefined);
+    connectOnAir(controller, nativeRadio);
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
     return { controller, youtube, tidalEmbed };
   }, []);
@@ -181,10 +183,11 @@ function useMediaSession(c: PlayerController) {
     ms.setActionHandler('seekto', (d) => { if (d.seekTime != null) c.seek(d.seekTime); });
   }, [c, ms]);
   const t = s.current;
+  const shown = t ? nowShowing(t, s.onAir) : null;
   useEffect(() => {
     if (!ms) return;
-    ms.setMetadata(t ? { title: t.title, artist: t.artist, album: t.album, artwork: backend.artworkUrl(t, 512) } : null);
-  }, [ms, t]);
+    ms.setMetadata(t && shown ? { title: shown.title, artist: shown.artist, album: t.album, artwork: backend.artworkUrl(t, 512) } : null);
+  }, [ms, t, shown?.title, shown?.artist]);
   const status = s.engine.status;
   useEffect(() => {
     // "loading" says nothing yet (restoring the queue at launch loads a song without playing it).

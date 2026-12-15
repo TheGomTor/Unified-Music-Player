@@ -543,7 +543,20 @@ packages/
   of carrying on from the audio buffered when it paused. Each connection gets a fresh address (`?ump_live=<time>`,
   engine `liveUrl`) so the WebView can't hand back audio it kept from an earlier connection to the same address (that started
   where the old connection started); a station that refuses the mark is retried once on its plain address (`plainLive`).
-  Stations are never preloaded. A station's or episode's ⋯ menu has **Copy stream address** (the address radio-browser or
+  Stations are never preloaded. **Song on air** (phone): stations play straight from their address; while one plays or
+  loads, `radio/onAir.ts` `connectOnAir` asks `RadioPlugin.watch({id, url})`, which every 20 s opens a short connection with
+  `Icy-MetaData: 1` (`RadioStream.look`: follows redirects incl. http↔https, skips the audio up to the first metadata block
+  (`icy-metaint`, ≤256 KB) and reads its `StreamTitle`, then hangs up) and sends each new title as a `title` event; a station
+  without metadata is reported once (`noTitles`) and left alone, three failed looks in a row are logged (`failed`, under "radio");
+  `unwatch` when it stops. (Proxying the audio itself through the app was tried first: the WebView refused to play the
+  intercepted stream, "format not supported", on both test stations.) Core `parseOnAir` ("Artist - Song"; empty, dashes, web
+  addresses and the station's own name ignored) → `controller.setOnAir` (snapshot `onAir`, only while that station is current) →
+  `nowShowing`: Now Playing ("On air" tag + artist · station), mini player, lock screen, widget and car. Each station keeps its
+  last 20 songs (`pushOnAir`, localStorage `ump.radioPlayed.v1`, in backups): the station's ⋯ menu › **Played on this station**,
+  each with a search (`searchFor` in Search.tsx) and Clear. The computer version has no song on air.
+  **Reconnecting**: a station that errors or "ends" while it should play is connected again after 2, 5, 10, 15, 15, 15 s
+  (`retryStation`, "Reconnecting to …" notice, nothing else starts), then pauses with "Couldn't reconnect…"; a user action or
+  pause cancels it. A station's or episode's ⋯ menu has **Copy stream address** (the address radio-browser or
   the feed gives), for checking a station that misbehaves. **Podcasts**: search via
   Apple's directory (iTunes Search API, `media=podcast`), RSS feeds parsed by core `parseFeed` (audio enclosures only, newest 50,
   id `podcast:<md5(feed+guid)>`). Follow keeps the show and its episodes; episodes out before following aren't new (`newSince`); New
@@ -678,7 +691,7 @@ packages/
 ## Planned: phase 7 (agreed order, one chunk at a time, each its own branch and APK)
 1. [done] Lyrics fixes: search and pick, add your own + share on LRCLIB, lyrics colours (see "Lyrics").
 1b. [done] TIDAL songs through TIDAL's embed player with a Nostr key (Tunebridge 2 only, see "TIDAL embed").
-2. Radio: song on air + reconnect when a station drops.
+2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
 3. Artist page extras (Wikipedia bio, MusicBrainz links, discography).
 4. Visualizer (own and server audio only).
 5. Similar music after a search (Deezer related artists).

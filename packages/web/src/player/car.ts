@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Track } from '@ump/core';
-import { isYouTubeTrack } from '@ump/core';
+import { isYouTubeTrack, nowShowing } from '@ump/core';
 import { backend } from '../backend';
 import { nativeCar, nativeWidget, type CarAction, type CarNowPlaying } from '../backend/native';
 import { useAppData } from '../AppData';
@@ -61,13 +61,13 @@ export function resolveCarMedia(mediaId: string, lists: CarLists): { tracks: Tra
   return { tracks, index, shuffle: false };
 }
 
-export function carNowPlaying(s: Pick<PlayerSnapshot, 'current' | 'engine' | 'canNext'>): CarNowPlaying {
+export function carNowPlaying(s: Pick<PlayerSnapshot, 'current' | 'engine' | 'canNext'> & { onAir?: PlayerSnapshot['onAir'] }): CarNowPlaying {
   const t = s.current;
   const st = s.engine.status;
   return {
     hasTrack: t !== null,
-    title: t?.title ?? '',
-    artist: t?.artist ?? '',
+    title: t ? nowShowing(t, s.onAir ?? null).title : '',
+    artist: t ? nowShowing(t, s.onAir ?? null).artist : '',
     album: t?.album ?? '',
     duration: Math.max(0, Math.round((s.engine.duration ?? t?.durationSec ?? 0) * 1000)),
     position: Math.max(0, Math.round((s.engine.currentTime || 0) * 1000)),

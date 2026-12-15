@@ -15,6 +15,8 @@ const RECENT_KEY = 'ump.recentSearches';
 const readRecent = (): string[] => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); } catch { return []; } };
 let lastQuery = '';
 let lastSubmitted = '';
+/** Opens Search on this query, already searched (also Spotify/YouTube), e.g. a song heard on the radio. */
+export function searchFor(q: string) { lastQuery = q; lastSubmitted = q; }
 
 export function Search() {
   const player = usePlayer();
