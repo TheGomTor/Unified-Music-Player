@@ -348,10 +348,35 @@ export class PlaybackEngine {
     a.addEventListener('error', () => {
       if (a === this.standby) { this.standbyTrackId = null; return; } // failed preload: retry on demand
       if (!isActive()) return;
+      // A station that refuses our fresh-connection mark: play its plain address instead.
+      if (this.liveBust && this.activeTrack && isLiveStream(this.activeTrack)) {
+        this.plainLive.add(this.liveBust);
+        this.liveBust = null;
+        this.load(this.activeTrack, { autoplay: this._state.status !== 'paused' });
+        return;
+      }
       const msg = describeMediaError(a.error);
       this.set({ status: 'error', error: msg });
       this.emit('error', this.activeTrack!.id, msg);
     });
+  }
+
+  /** Stations that failed with the fresh-connection mark, so they get their plain address. */
+  private plainLive = new Set<string>();
+  /** Plain address of the station now loaded with the mark (null when none). */
+  private liveBust: string | null = null;
+
+  /**
+   * The address to load. A station gets a mark that changes every time, so the WebView can't hand back audio it kept
+   * from an earlier connection to the same address (which starts where that one started, not at what's on now).
+   */
+  private liveUrl(track: Track): string {
+    const url = this.urlFor(track);
+    this.liveBust = null;
+    if (!isLiveStream(track) || this.plainLive.has(url) || url.startsWith('blob:') || url.startsWith('data:')) return url;
+    this.liveBust = url;
+    const [base, hash] = url.split('#', 2);
+    return `${base}${base.includes('?') ? '&' : '?'}ump_live=${this.opts.now().toString(36)}${hash !== undefined ? `#${hash}` : ''}`;
   }
 
   /** Load a track into the active slot, reusing the preloaded element when possible. */
@@ -419,7 +444,7 @@ export class PlaybackEngine {
     this.set({ status: autoplay ? 'loading' : 'paused', trackId: track.id, currentTime: opts.startAt ?? 0, duration: track.durationSec, bufferedEnd: 0, error: null });
     this.active.muted = this._state.muted;
     if (!reuse) {
-      const url = this.urlFor(track);
+      const url = this.liveUrl(track);
       this.elementFor('active', url);
       this.fades.delete(this.active);
       this.active.src = url;
@@ -456,6 +481,7 @@ export class PlaybackEngine {
   preload(track: Track | null): void {
     this.nextExternal = track && this.isExternal(track) ? track : null;
     if (track && this.isExternal(track)) { this.externalFor(track)?.prepare?.(track); track = null; }
+    if (track && isLiveStream(track)) track = null; // a station is connected when it starts, so it's live
     // Our previous song is still fading out on the standby element: preload once it's done.
     if (this.outro && this.outro.el === this.standby) { this.outro.pending = track; return; }
     // The standby element is still fading out the previous song: preload once the fade is over.
