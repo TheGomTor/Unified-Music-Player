@@ -38,6 +38,14 @@
                 <data android:scheme="unifiedplayer" android:host="spotify-callback" />
             </intent-filter>
 
+            <!-- OneDrive sign-in comes back here (OneDrivePlugin). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="unifiedplayer" android:host="onedrive-callback" />
+            </intent-filter>
+
             <!-- TIDAL sign-in comes back here (TidalPlugin). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

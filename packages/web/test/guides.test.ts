@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SPOTIFY_REDIRECT_URI, TIDAL_REDIRECT_URI, TIDAL_SCOPES } from '@ump/core';
+import { readFileSync } from 'node:fs';
+import { ONEDRIVE_REDIRECT_URI, ONEDRIVE_SCOPES, SPOTIFY_REDIRECT_URI, TIDAL_REDIRECT_URI, TIDAL_SCOPES } from '@ump/core';
 import { GUIDES } from '../src/guides/guides';
 import { parseMarkdown } from '../src/ui/Markdown';
 import { ANDROID_CERT_SHA1, ANDROID_PACKAGE } from '../src/backend';
@@ -15,10 +16,18 @@ describe('setup guides', () => {
     expect(GUIDES.spotify).toContain(`\`${SPOTIFY_REDIRECT_URI}\``);
     expect(GUIDES.tidal).toContain(`\`${TIDAL_REDIRECT_URI}\``);
     for (const s of TIDAL_SCOPES) expect(GUIDES.tidal).toContain(`\`${s}\``);
+    expect(GUIDES.onedrive).toContain(`\`${ONEDRIVE_REDIRECT_URI}\``);
+    for (const s of ONEDRIVE_SCOPES.split(' ')) expect(GUIDES.onedrive).toContain(`\`${s}\``);
+  });
+
+  it('match the OneDrive sign-in values the Android side sends', () => {
+    const java = readFileSync(new URL('../android/app/src/main/java/io/github/thegomtor/unifiedplayer/OneDriveAccess.java', import.meta.url), 'utf8');
+    expect(java).toContain(`REDIRECT_URI = "${ONEDRIVE_REDIRECT_URI}"`);
+    expect(java).toContain(`SCOPES = "${ONEDRIVE_SCOPES}"`);
   });
 
   it('parse into a title, sections and numbered steps', () => {
-    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.tidal, GUIDES.lastfm, GUIDES.auto, GUIDES.drive]) {
+    for (const g of [GUIDES.youtube, GUIDES.spotify, GUIDES.tidal, GUIDES.lastfm, GUIDES.auto, GUIDES.drive, GUIDES.onedrive]) {
       const b = parseMarkdown(g);
       expect(b[0]).toMatchObject({ t: 'h', level: 1 });
       expect(b.filter((x) => x.t === 'h' && x.level === 2).length).toBeGreaterThanOrEqual(2);

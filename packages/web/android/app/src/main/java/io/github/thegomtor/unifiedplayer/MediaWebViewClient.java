@@ -42,6 +42,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String ART_PREFIX = "/_ump_art_/";
     static final String DRIVE_PREFIX = "/_ump_drive_/";
     static final String DRIVE_ART_PREFIX = "/_ump_drive_art_/";
+    static final String ONEDRIVE_PREFIX = "/_ump_onedrive_/";
+    static final String ONEDRIVE_ART_PREFIX = "/_ump_onedrive_art_/";
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
@@ -68,6 +70,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (path.startsWith(ART_PREFIX)) return serveArt(path.substring(ART_PREFIX.length()));
             if (path.startsWith(DRIVE_ART_PREFIX)) return serveDriveArt(path.substring(DRIVE_ART_PREFIX.length()));
             if (path.startsWith(DRIVE_PREFIX)) return serveDrive(path.substring(DRIVE_PREFIX.length()), request);
+            if (path.startsWith(ONEDRIVE_ART_PREFIX)) return serveOneDriveArt(Uri.decode(path.substring(ONEDRIVE_ART_PREFIX.length())));
+            if (path.startsWith(ONEDRIVE_PREFIX)) return serveOneDrive(Uri.decode(path.substring(ONEDRIVE_PREFIX.length())), request);
         }
         return super.shouldInterceptRequest(view, request);
     }
@@ -178,6 +182,22 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         } catch (Exception e) {
             return status(502, "Bad Gateway");
         }
+        return proxied(c);
+    }
+
+    private WebResourceResponse serveOneDrive(String id, WebResourceRequest request) {
+        if (!OneDriveAccess.ITEM_ID.matcher(id).matches()) return status(404, "Not Found");
+        java.net.HttpURLConnection c;
+        try {
+            c = OneDriveAccess.open(bridge.getContext(), id, header(request, "Range"));
+        } catch (Exception e) {
+            return status(502, "Bad Gateway");
+        }
+        return proxied(c);
+    }
+
+    /** Passes a cloud file's answer (200/206 with its length and range) on to the WebView. */
+    private static WebResourceResponse proxied(java.net.HttpURLConnection c) {
         if (c == null) return status(403, "Forbidden");
         try {
             int code = c.getResponseCode();
@@ -200,6 +220,19 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         } catch (IOException | RuntimeException e) {
             c.disconnect();
             return status(502, "Bad Gateway");
+        }
+    }
+
+    private WebResourceResponse serveOneDriveArt(String id) {
+        if (!OneDriveAccess.ITEM_ID.matcher(id).matches()) return status(404, "Not Found");
+        java.io.File f = OneDriveAccess.artFile(bridge.getContext(), id);
+        if (!f.isFile()) return status(404, "Not Found");
+        try {
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "max-age=86400");
+            return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new java.io.FileInputStream(f));
+        } catch (IOException e) {
+            return status(404, "Not Found");
         }
     }
 

@@ -6,6 +6,7 @@ import { startFakeSubsonic } from '../../server/test/fake-subsonic';
 import { startFakeJellyfin } from './fake-jellyfin';
 import { startFakePlex } from './fake-plex';
 import { startFakeDrive, DRIVE_FOLDER_MIME, type FakeDriveFile } from './fake-drive';
+import { startFakeGraph, type FakeItem } from './fake-onedrive';
 
 const row = (id: number, over: Partial<NativeAudioTrack> = {}): NativeAudioTrack => ({
   id: String(id), title: `Song ${id}`, artist: 'Phone Artist', album: 'Phone Album', albumId: '77', track: id,
@@ -673,6 +674,104 @@ describe('DeviceBackend + Google Drive', () => {
     await b.drive!.removeFolder('album0000001');
     await b.refreshAll();
     expect((await b.providers()).stats.byProvider.gdrive).toBeUndefined();
+  });
+});
+
+describe('DeviceBackend + OneDrive', () => {
+  const items: FakeItem[] = [
+    { id: 'MUSIC!1', name: 'Music', parent: 'root', folder: true },
+    { id: 'ALB!2', name: 'Live', parent: 'MUSIC!1', folder: true },
+    { id: 'S!3', name: '01 Opening.mp3', parent: 'ALB!2', mimeType: 'audio/mpeg', size: 100, modified: '2026-01-01T00:00:00Z' },
+    { id: 'S!4', name: '02 Encore.flac', parent: 'ALB!2', mimeType: 'application/octet-stream', size: 200, modified: '2026-01-01T00:00:00Z' },
+    { id: 'DOC!5', name: 'notes.txt', parent: 'MUSIC!1', mimeType: 'text/plain' },
+  ];
+  let fake: Awaited<ReturnType<typeof startFakeGraph>>;
+  beforeEach(async () => { fake = await startFakeGraph(items, { pageSize: 2, owner: 'Sam Tester' }); });
+  afterEach(() => fake.close());
+
+  function oneDriveDeps(opts: { configured?: boolean; signInResult?: { ok: boolean; error?: string } } = {}) {
+    const listeners = new Set<(r: { ok: boolean; error?: string }) => void>();
+    const native = {
+      signedIn: true, signIns: 0, signedOut: 0, reads: [] as string[], kept: [] as string[],
+      info: async () => ({ configured: opts.configured ?? true }),
+      signIn: async () => {
+        native.signIns++;
+        setTimeout(() => { for (const l of [...listeners]) l(opts.signInResult ?? { ok: true }); }, 5);
+      },
+      token: async () => {
+        if (!native.signedIn) throw Object.assign(new Error('Sign in to OneDrive again in Settings'), { code: 'NEEDS_SIGN_IN' });
+        return { token: fake.state.token };
+      },
+      addListener: async (_e: 'signInResult', cb: (r: { ok: boolean; error?: string }) => void) => {
+        listeners.add(cb);
+        return { remove: async () => { listeners.delete(cb); } };
+      },
+      readTags: async ({ fileId }: { fileId: string }) => {
+        native.reads.push(fileId);
+        return fileId === 'me1~S!3' ? { title: 'Opening', artist: 'The Band', album: 'Live at Home', track: '1', durationMs: '200000', hasCover: true } : { hasCover: false };
+      },
+      keepCovers: async ({ ids }: { ids: string[] }) => { native.kept = ids; },
+      signOut: async () => { native.signedOut++; },
+    };
+    return { ...makeDeps({ oneDriveNative: native, oneDriveBaseUrl: fake.url }), native, listeners };
+  }
+
+  it('signs in through the browser, shows the account and plays the picked folder\'s songs', async () => {
+    const { deps, native, listeners } = oneDriveDeps();
+    const b = new DeviceBackend(deps);
+    const od = b.onedrive!;
+    expect(await od.status()).toMatchObject({ available: true, signedIn: false, folders: [] });
+    await od.signIn();
+    expect(native.signIns).toBe(1);
+    expect(listeners.size).toBe(0);
+    expect(await od.status()).toMatchObject({ signedIn: true, account: 'Sam Tester' });
+    expect(await od.browse('root')).toEqual([{ id: 'me1~MUSIC!1', name: 'Music' }]);
+    await od.addFolder({ id: 'me1~MUSIC!1', name: 'Music' });
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats.byProvider.onedrive).toBe(2);
+    expect(providers.find((p) => p.id === 'onedrive')).toMatchObject({ available: true, status: '2 songs in 1 OneDrive folder' });
+    const songs = (await b.tracks({ provider: 'onedrive', limit: 10 })).tracks;
+    const opening = songs.find((t) => t.sourceId === 'me1~S!3')!;
+    expect(opening).toMatchObject({ title: 'Opening', album: 'Live at Home', durationSec: 200, hasArtwork: true, kind: 'streaming' });
+    expect(songs.find((t) => t.sourceId === 'me1~S!4')).toMatchObject({ title: '02 Encore', album: 'Live', format: 'flac' });
+    expect(b.streamUrl(opening)).toBe('/_ump_onedrive_/me1~S!3');
+    expect(b.artworkUrl(opening)).toBe('/_ump_onedrive_art_/me1~S!3');
+    expect(native.kept).toEqual(['me1~S!3']);
+
+    native.reads.length = 0;
+    await b.refreshAll();
+    expect(native.reads).toEqual([]);
+
+    const pl = await b.createPlaylist('O', [opening.id]);
+    await od.signOut();
+    expect(native.signedOut).toBe(1);
+    expect((await b.providers()).stats.byProvider.onedrive).toBeUndefined();
+    expect((await b.playlist(pl.id)).entries[0].track).toBeNull();
+    expect(await od.status()).toMatchObject({ signedIn: false, folders: [], songs: 0 });
+  });
+
+  it('reports a cancelled sign-in, a missing registration and an ended sign-in', async () => {
+    const cancelled = oneDriveDeps({ signInResult: { ok: false, error: 'Sign-in was cancelled' } });
+    const b = new DeviceBackend(cancelled.deps);
+    await expect(b.onedrive!.signIn()).rejects.toThrow('Sign-in was cancelled');
+    expect(await b.onedrive!.status()).toMatchObject({ signedIn: false });
+
+    const none = oneDriveDeps({ configured: false });
+    const b2 = new DeviceBackend(none.deps);
+    expect(await b2.onedrive!.status()).toMatchObject({ available: false });
+    await expect(b2.onedrive!.signIn()).rejects.toThrow(/no Microsoft app registration/);
+    expect(none.native.signIns).toBe(0);
+
+    const ended = oneDriveDeps();
+    const b3 = new DeviceBackend(ended.deps);
+    await b3.onedrive!.signIn();
+    await b3.onedrive!.addFolder({ id: 'me1~ALB!2', name: 'Live' });
+    await b3.refreshAll();
+    ended.native.signedIn = false;
+    await b3.refreshAll();
+    expect((await b3.providers()).stats.byProvider.onedrive).toBe(2);
+    expect(await b3.onedrive!.status()).toMatchObject({ signedIn: false });
   });
 });
 

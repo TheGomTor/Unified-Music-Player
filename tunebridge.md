@@ -560,6 +560,22 @@ packages/
   kv `settings.gdrive.v1` {signedIn, folders}. A failed scan keeps the songs; removing the last folder or signing out drops them
   (playlists keep them as unavailable; Delete for good keeps them hidden, `SERVER_PROVIDERS`). Not castable yet (CastServer doesn't
   proxy Drive). An API that's off says so in plain words.
+- **OneDrive** (phone only; `core/src/onedrive.ts` `OneDriveClient` (`folders`, `walk`, `account`), `graphFolder`, ids
+  `<drive id>~<item id>` (`oneDriveId`/`splitOneDriveId`, so folders shared from someone else's drive work too);
+  `backend/onedrive.ts` `OneDriveService` = `backend.onedrive`; `OneDriveAccess.java`, `OneDrivePlugin.java`; Settings ›
+  Streaming services › OneDrive (the Drive card and picker, shared via `CloudSpec`); guide `docs/guides/onedrive-setup.md`
+  = `#/guide/onedrive`): works like Google Drive (pick folders in My files or Shared with me, songs as provider `onedrive`,
+  tags + covers read once per file, kv `settings.onedrive.v1` {signedIn, account, folders} / `onedrive.index.v1`). Both
+  services share `CloudFolderService` (backend/drive.ts) and the device backend's `syncCloud`/`dropCloud`. Personal and
+  work/school accounts: Authorization Code + PKCE in the browser against the `common` tenant, scopes
+  `Files.Read.All offline_access`, redirect `unifiedplayer://onedrive-callback` (intent-filter); the outcome comes back as
+  a `signInResult` event (returning to the app without an answer = cancelled after 1.5 s). One shared app registration
+  (the owner's, guide Part 2): its client ID comes from the GitHub Actions variable `ONEDRIVE_CLIENT_ID` →
+  `BuildConfig.ONEDRIVE_CLIENT_ID` (empty = the card explains sign-in is off). Tokens live only on the phone: the refresh
+  token AES-GCM-encrypted with a Keystore key (prefs `onedrive`), access tokens in memory; the page asks `token()` only to
+  list folders. Streaming: `/_ump_onedrive_/<id>` (MediaWebViewClient asks Graph `/content` for the short-lived download
+  address, kept 40 min, and passes Range through), covers `/_ump_onedrive_art_/<id>` (`files/onedrive_art`). Not castable
+  yet. Delete for good keeps the songs hidden (`SERVER_PROVIDERS`).
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -670,6 +686,8 @@ Follow `docs/release/play-store.md` (personal developer account, worldwide; free
 - Sign in with Google: Google's OAuth verification for `youtube.readonly`, or leave it out of the public build.
 - Google Drive (`drive.readonly`, a restricted scope): Google's verification plus a paid security assessment, or leave Drive out
   of the public build.
+- OneDrive: Microsoft's publisher verification (shows a verified name on the consent screen; work/school tenants may
+  otherwise refuse unverified multitenant apps).
 - If paid (guide Part 8): decide paid vs free with an unlock (Google Play Billing) before the first release, since a free
   app can't become paid; check Spotify's ban on commercial use and YouTube's on charging for its content first.
 
@@ -694,7 +712,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
    - 13b [done] Plex (see "Plex").
 14. Google Drive / OneDrive folders.
    - 14a [done] Google Drive (see "Google Drive").
-   - 14b OneDrive.
+   - 14b [built, testing] OneDrive (see "OneDrive").
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
 verification, never offline downloads of Spotify/YouTube songs.
 
@@ -776,6 +794,9 @@ See `.env.example`. Summary:
 - `core/test/drive.test.ts`, `web/test/device-backend.test.ts` (Google Drive, against `web/test/fake-drive.ts`): audio detection, tag
   fallbacks, browsing and paging, nested and looping folders, rescans read only changed files, unreadable files retried, API off,
   sign-out and removing the last folder drop the songs.
+- `core/test/onedrive.test.ts`, `web/test/device-backend.test.ts` (OneDrive, against `web/test/fake-onedrive.ts`): ids,
+  shortcuts to shared folders, paging, browser sign-in result, account name, cancelled sign-in, no registration, an ended
+  sign-in keeps the songs, sign-out; `web/test/guides.test.ts` checks the Java redirect/scopes match core and the guide.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).

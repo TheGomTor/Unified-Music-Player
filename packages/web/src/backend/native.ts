@@ -208,6 +208,21 @@ const GooglePluginJs = registerPlugin<GoogleNative>('Google');
 /** Present only inside the Android app. */
 export const nativeGoogle: GoogleNative | null = Capacitor.isNativePlatform() ? GooglePluginJs : null;
 const DrivePluginJs = registerPlugin<DriveNative>('Drive');
+/**
+ * OneDrive on the phone (OneDrivePlugin.java): the sign-in (Microsoft's page in the browser, PKCE) and its tokens live
+ * on the phone (refresh token encrypted with a Keystore key); streaming is MediaWebViewClient's /_ump_onedrive_/.
+ */
+export interface OneDriveNative extends DriveNative {
+  /** Whether this build has the app's Microsoft registration (client ID) built in. */
+  info(): Promise<{ configured: boolean }>;
+  /** Opens Microsoft's sign-in page; the outcome comes as a "signInResult" event. */
+  signIn(): Promise<void>;
+  /** A current access token; rejects with code NEEDS_SIGN_IN when the sign-in is gone. */
+  token(): Promise<{ token: string }>;
+  addListener(event: 'signInResult', cb: (r: { ok: boolean; error?: string }) => void): Promise<PluginListenerHandle>;
+}
+const OneDrivePluginJs = registerPlugin<OneDriveNative>('OneDrive');
+export const nativeOneDrive: OneDriveNative | null = Capacitor.isNativePlatform() ? OneDrivePluginJs : null;
 export const nativeDrive: DriveNative | null = Capacitor.isNativePlatform() ? DrivePluginJs : null;
 
 /** The phone's equalizer for Spotify and YouTube songs (AudioEffectsPlugin.java). */

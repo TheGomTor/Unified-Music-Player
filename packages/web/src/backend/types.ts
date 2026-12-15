@@ -125,7 +125,7 @@ export interface SubsonicSettingsInput { url: string; user: string; password?: s
 export interface JellyfinSettings { url: string; user: string; serverName: string; signedIn: boolean }
 export interface JellyfinSettingsInput { url: string; user: string; password: string }
 /** Google Drive as shown in Settings. */
-export interface DriveStatus { available: boolean; signedIn: boolean; folders: { id: string; name: string }[]; songs: number; error: string | null }
+export interface DriveStatus { available: boolean; signedIn: boolean; account?: string; folders: { id: string; name: string }[]; songs: number; error: string | null }
 export interface DriveSource {
   status(): Promise<DriveStatus>;
   subscribe(cb: () => void): () => void;
@@ -331,6 +331,8 @@ export interface Backend {
   };
   /** Only on-device: music in picked Google Drive folders. */
   drive?: DriveSource;
+  /** Only on-device: OneDrive folders (OneDrivePlugin; the app's Microsoft registration is built in). */
+  onedrive?: DriveSource;
   /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
   youtube?: YouTubeSource;
   /** Only on-device: Spotify (needs the user's Spotify app client ID, the Spotify app and Premium). */
