@@ -4,7 +4,8 @@ import { ReorderList } from './Reorder';
 import { Artwork } from './common';
 import { Eq } from './TrackList';
 
-/** The current song plus everything after it, reorderable. Shared by the Queue page and the player. */
+/** The current song plus everything after it, reorderable. Shared by the Queue page and the player.
+ *  `compact` (Now Playing's Up next) leaves out the current song, which Now Playing already shows. */
 export function QueueList({ compact = false }: { compact?: boolean }) {
   const player = usePlayer();
   const { queue, engine } = usePlayerState();
@@ -24,8 +25,8 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
   return (
     <div className="queue-list">
       {!compact && <h3 className="list-head">Now playing</h3>}
-      <div className="qrow-current">{row(cur.track, playing ? <Eq /> : undefined)}</div>
-      <h3 className="list-head">Up next {after.length > 0 && <span className="muted">· {after.length}</span>}</h3>
+      {!compact && <div className="qrow-current">{row(cur.track, playing ? <Eq /> : undefined)}</div>}
+      {!compact && <h3 className="list-head">Up next {after.length > 0 && <span className="muted">· {after.length}</span>}</h3>}
       {after.length === 0 ? <div className="muted small pad">Nothing after this song{queue.repeat === 'all' ? ' — repeat is on, so the queue starts over.' : '.'}</div> : (
         <ReorderList
           items={after}
