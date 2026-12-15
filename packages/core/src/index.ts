@@ -5,6 +5,7 @@ export * from './random';
 export * from './md5';
 export * from './demo';
 export * from './subsonic';
+export * from './jellyfin';
 export * from './catalog';
 export * from './playlist-store';
 export * from './youtube';

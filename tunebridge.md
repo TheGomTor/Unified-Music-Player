@@ -518,6 +518,18 @@ packages/
   episodes aren't in the library: no likes, playlists, stats, lyrics or Go to artist (TrackMenu `outside`). localStorage
   `ump.radio.v1`, `ump.podcasts.v1`, `ump.podcastPos.v1` (in backups). On the phone fetch is native (CapacitorHttp), so feeds without
   CORS work; on the computer some podcast feeds may not load.
+- **Jellyfin** (phone only; `core/src/jellyfin.ts` `JellyfinClient`, `jellyfinSignIn`, `jellyfinServerInfo`, `cleanJellyfinUrl`;
+  Settings › Streaming services › Jellyfin, `JellyfinForm` in SettingsView): a source like Subsonic. Sign-in checks the address
+  (`/System/Info/Public`, typed addresses cleaned: no scheme → https, or http with a port; a pasted `/web/index.html` is cut), then
+  `POST /Users/AuthenticateByName` with the password, which is sent once and never kept; only Jellyfin's access token is stored,
+  in the Keystore (`jellyfin.token`). kv `settings.jellyfin.v1` {url, user, userId, serverName} (in backups, so a restored phone shows
+  "Signed out — sign in again"), `jellyfin.deviceId.v1` (random, sent in the `MediaBrowser` header). Every sync reads all Audio items
+  of the user (`/Users/{id}/Items`, pages of 500) into the catalog as provider `jellyfin` (artists joined with "; " so each counts,
+  `NormalizationGain` as ReplayGain, cover = the song's own image else its album's). Songs stream in original quality from
+  `/Audio/{id}/stream?static=true&api_key=<token>` (Range works; Cast devices get the same URL), covers from
+  `/Items/{id}/Images/Primary`. A failed sync keeps the previous catalog. Sign out ends the session on the server
+  (`/Sessions/Logout`), forgets the token and removes its songs (playlists keep them as unavailable). Delete for good keeps them
+  hidden, like Subsonic (`SERVER_PROVIDERS`).
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -646,6 +658,8 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 11. [done] Casting (Chromecast) for own and Subsonic songs (see "Casting").
 12. [done] Internet radio (radio-browser.info) + podcasts (RSS): see "Radio & Podcasts".
 13. Jellyfin + Plex.
+   - 13a [built, testing] Jellyfin (see "Jellyfin").
+   - 13b Plex.
 14. Google Drive / OneDrive folders.
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
 verification, never offline downloads of Spotify/YouTube songs.
@@ -721,6 +735,8 @@ See `.env.example`. Summary:
   MediaStore also lists stays once, folders read without the music permission, add/remove and rescan.
 - `web/test/removed-auto.test.ts`, `web/test/device-backend.test.ts`, `server/test/api.test.ts` (deleting removed songs): phone
   files after consent, refused ones kept, tombstones never come back, the 7-day pick.
+- `core/test/jellyfin.test.ts`, `web/test/device-backend.test.ts` (Jellyfin, against `web/test/fake-jellyfin.ts`): address cleanup,
+  sign-in with only the token kept, paging, song fields, Range streaming, restart, sign-out, outage keeps songs, backups without the token.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).

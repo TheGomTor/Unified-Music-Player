@@ -121,6 +121,9 @@ export interface TracksQuery { q?: string; source?: SourceFilter; provider?: str
 /** Subsonic connection as shown in Settings (the password itself is never read back). */
 export interface SubsonicSettings { url: string; user: string; hasPassword: boolean; transcodeFormat: string }
 export interface SubsonicSettingsInput { url: string; user: string; password?: string; transcodeFormat?: string }
+/** Jellyfin sign-in as shown in Settings (only a token is kept, never the password). */
+export interface JellyfinSettings { url: string; user: string; serverName: string; signedIn: boolean }
+export interface JellyfinSettingsInput { url: string; user: string; password: string }
 
 /**
  * Everything the UI needs from "where the music comes from". Two implementations:
@@ -295,6 +298,10 @@ export interface Backend {
     getSubsonic(): Promise<SubsonicSettings | null>;
     saveSubsonic(input: SubsonicSettingsInput): Promise<{ ok: boolean; message: string }>;
     removeSubsonic(): Promise<void>;
+    getJellyfin?(): Promise<JellyfinSettings | null>;
+    /** Signs in with the password (sent once) and keeps only Jellyfin's token. */
+    saveJellyfin?(input: JellyfinSettingsInput): Promise<{ ok: boolean; message: string }>;
+    removeJellyfin?(): Promise<void>;
   };
   /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
   youtube?: YouTubeSource;

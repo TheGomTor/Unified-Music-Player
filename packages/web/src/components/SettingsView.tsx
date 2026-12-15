@@ -5,7 +5,7 @@ import { AboutCard } from './AboutCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
-import { backend, type SubsonicSettings } from '../backend';
+import { backend, type SubsonicSettings, type JellyfinSettings } from '../backend';
 import { nativeCar, nativePlayback } from '../backend/native';
 import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
@@ -75,6 +75,8 @@ export function SettingsView() {
           <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See tunebridge.md.</p>
         </Fold>
       )}
+
+      {backend.settings?.saveJellyfin && <JellyfinForm onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />}
 
       <h3 className="settings-group">Scrobbling &amp; stats</h3>
       {backend.scrobble && <ScrobbleCard />}
@@ -285,6 +287,57 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
       <div className="actions-row">
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
         {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
+      </div>
+    </Fold>
+  );
+}
+
+function JellyfinForm({ onSaved }: { onSaved: () => void }) {
+  const { toast } = useAppData();
+  const st = backend.settings!;
+  const [current, setCurrent] = useState<JellyfinSettings | null | undefined>(undefined);
+  const [url, setUrl] = useState('');
+  const [user, setUser] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const load = () => st.getJellyfin!().then((s) => {
+    setCurrent(s);
+    if (s) { setUrl(s.url); setUser(s.user); }
+  });
+  useEffect(() => { load(); }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setResult(null);
+    try {
+      const r = await st.saveJellyfin!({ url, user, password });
+      setResult(r);
+      if (r.ok) { setPassword(''); await load(); onSaved(); }
+    } finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Sign out of Jellyfin? Its songs are removed from the library; playlists keep them as unavailable.')) return;
+    await st.removeJellyfin!();
+    setUrl(''); setUser(''); setPassword(''); setResult(null);
+    await load();
+    toast('Signed out of Jellyfin');
+  };
+
+  const status = current === undefined ? undefined : !current ? 'Not set up' : current.signedIn ? `Signed in as ${current.user} · ${current.serverName}` : 'Signed out — sign in again';
+  return (
+    <Fold id="jellyfin" as="form" onSubmit={submit} title="Jellyfin" status={status} defaultOpen={Boolean(current)}>
+      <p className="muted small">Play the music on your own Jellyfin server. Your password is sent to your server once to sign in and isn't kept; only the sign-in Jellyfin gives back is stored, in Android's encrypted keystore. Songs play in their original quality.</p>
+      <label>Server address<input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://jellyfin.example.com or 192.168.1.20:8096" value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
+      <label>User name<input autoCapitalize="off" autoCorrect="off" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} required /></label>
+      <label>Password<input type="password" autoComplete="current-password" placeholder={current?.signedIn ? 'Only needed to sign in again' : 'Leave empty if your user has none'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      <div className="actions-row">
+        <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Signing in…' : current?.signedIn ? 'Sign in again' : 'Sign in'}</button>
+        {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Sign out</button>}
       </div>
     </Fold>
   );
