@@ -28,7 +28,7 @@ import { useScrollToPendingService } from './StreamingMenu';
 import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
 import { logError } from '../log/errorLog';
-import { YT_BACKGROUND } from '../backend/features';
+import { YT_BACKGROUND, HIDE_UNUSED_SOURCES } from '../backend/features';
 import { AUTO_DELETE_DAYS, autoDeleteOn, setAutoDelete } from './removedAutoDelete';
 
 export function SettingsView() {
@@ -68,13 +68,14 @@ export function SettingsView() {
       </Fold>
       {nativePlayback && <BackgroundCard />}
       {backend.youtube && <ScreenCard />}
-      {nativeCar && <CarCard />}
+      {nativeCar && !HIDE_UNUSED_SOURCES && <CarCard />}
 
       <h3 className="settings-group">Streaming services</h3>
       {backend.youtube && <YouTubeKeyForm />}
       {backend.youtubeAccount && <YouTubeAccountCard />}
       {backend.spotify && <SpotifyCard />}
       {backend.tidal && <TidalCard />}
+      {!HIDE_UNUSED_SOURCES && <>
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
         <Fold id="subsonic" title="Subsonic / Navidrome" status="Set on the server">
           <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See tunebridge.md.</p>
@@ -85,6 +86,7 @@ export function SettingsView() {
       {backend.onedrive && <DriveCard source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />}
       {backend.settings?.startPlexSignIn && <PlexCard onChanged={() => startRefresh()} />}
       {backend.settings?.saveJellyfin && <JellyfinForm onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />}
+      </>}
 
       <h3 className="settings-group">Scrobbling &amp; stats</h3>
       {backend.scrobble && <ScrobbleCard />}

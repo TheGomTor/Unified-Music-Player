@@ -13,3 +13,9 @@ export const TIDAL_ENABLED = false;
  * owner's own phone only, never for a public release. The 1.2 edition (default) keeps YouTube's rules.
  */
 export const YT_BACKGROUND: boolean = import.meta.env.VITE_EDITION === 'personal';
+
+/**
+ * Tunebridge 2 hides the Settings cards its owner doesn't use: Subsonic / Navidrome, Google Drive, OneDrive, Plex,
+ * Jellyfin and Android Auto. Only the cards are hidden; the code and any saved set-up stay, and 1.x shows them all.
+ */
+export const HIDE_UNUSED_SOURCES: boolean = YT_BACKGROUND;
