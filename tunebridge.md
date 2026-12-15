@@ -658,7 +658,7 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
 11. [done] Casting (Chromecast) for own and Subsonic songs (see "Casting").
 12. [done] Internet radio (radio-browser.info) + podcasts (RSS): see "Radio & Podcasts".
 13. Jellyfin + Plex.
-   - 13a [built, testing] Jellyfin (see "Jellyfin").
+   - 13a [done] Jellyfin (see "Jellyfin").
    - 13b Plex.
 14. Google Drive / OneDrive folders.
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
