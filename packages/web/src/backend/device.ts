@@ -6,6 +6,7 @@ import {
 import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
+import { DeviceArtistInfo } from './deviceArtistInfo';
 import { YouTubeService } from './youtube';
 import { ScrobbleManager } from './scrobble';
 import { ListenHistory } from './listenHistory';
@@ -133,6 +134,8 @@ export interface DeviceDeps {
   lrclibUrl?: string;
   /** Test hooks: fake MusicBrainz / Cover Art Archive. */
   musicBrainzUrl?: string;
+  wikipediaUrl?: string;
+  wikidataUrl?: string;
   coverArtUrl?: string;
   artMinIntervalMs?: number;
 }
@@ -222,6 +225,7 @@ export class DeviceBackend implements Backend {
   private statsStore = new StatsStore();
   private smartStore = new SmartStore();
   private lyricsStore: DeviceLyrics;
+  private artistInfoStore: DeviceArtistInfo;
   private hiddenProviders = new Set<string>();
   private excludedFolders: string[] = [];
   private hideRecordings = true;
@@ -251,6 +255,10 @@ export class DeviceBackend implements Backend {
     this.lyricsStore = new DeviceLyrics({
       kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), now: () => this.now(), connectionType: deps.connectionType,
       readLocal: deps.mediaLibrary?.readLyrics ? (id) => deps.mediaLibrary!.readLyrics!(id) : undefined, baseUrl: deps.lrclibUrl,
+    });
+    this.artistInfoStore = new DeviceArtistInfo({
+      kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), now: () => this.now(), connectionType: deps.connectionType,
+      client: { musicBrainzUrl: deps.musicBrainzUrl, wikipediaUrl: deps.wikipediaUrl, wikidataUrl: deps.wikidataUrl, minIntervalMs: deps.artMinIntervalMs },
     });
     this.ready = this.load();
     this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, log: (m) => logError('scrobble', m) });
@@ -328,6 +336,7 @@ export class DeviceBackend implements Backend {
     this.catalog = new CatalogStore(entries ?? []);
     await this.art.load();
     await this.lyricsStore.load();
+    await this.artistInfoStore.load();
     this.art.attach();
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
@@ -703,6 +712,11 @@ export class DeviceBackend implements Backend {
   async pickLyrics(track: Track, pick: LyricsPick | null) { await this.ready; return this.lyricsStore.pick(track, pick); }
   async setLyricsOffset(track: Track, offset: number) { await this.ready; return this.lyricsStore.setOffset(track, offset); }
   async publishLyrics(track: Track, lyrics: Lyrics, opts?: { onProgress?: (tries: number) => void; signal?: AbortSignal }) { await this.ready; return this.lyricsStore.publish(track, lyrics, opts); }
+  async artistInfo(name: string) { await this.ready; return this.artistInfoStore.get(name); }
+  artistInfoSettings = {
+    get: async () => { await this.ready; return { ...this.artistInfoStore.options }; },
+    set: async (o: Partial<LyricsOptions>) => { await this.ready; await this.artistInfoStore.setOptions(o); return { ...this.artistInfoStore.options }; },
+  };
   lyricsSettings = {
     get: async () => { await this.ready; return { ...this.lyricsStore.options }; },
     set: async (o: Partial<LyricsOptions>) => { await this.ready; await this.lyricsStore.setOptions(o); return { ...this.lyricsStore.options }; },
@@ -713,7 +727,7 @@ export class DeviceBackend implements Backend {
   // ---------- backup / M3U ----------
 
   /** Settings kept here (kv) that go in a backup: no keys, tokens or passwords (those stay in the Keystore). */
-  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.plex, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
+  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.artistInfo.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.plex, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
 
   async exportBackup(): Promise<BackupData> {
     await this.ready;

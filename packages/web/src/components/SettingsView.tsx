@@ -61,6 +61,7 @@ export function SettingsView() {
       <MusicFoldersCard />
       <ArtCard />
       <LyricsCard />
+      <ArtistInfoCard />
       <RemovedSongsCard />
 
       <h3 className="settings-group">Playback &amp; sound</h3>
@@ -241,6 +242,21 @@ function LyricsCard() {
     <Fold id="lyrics" title="Lyrics" status={o.online ? (o.wifiOnly ? 'Online, Wi-Fi only' : 'Online') : 'Only from song files'} defaultOpen={o.online}>
       <p className="muted small">Lyrics come from the song file first. Songs without them, including Spotify and YouTube songs, are looked up on LRCLIB (a free, open lyrics database) when they start playing. Only the song's title, artist, album and length are sent. Found lyrics are kept on the phone.</p>
       <label className="toggle"><input type="checkbox" checked={o.online} onChange={(e) => set({ online: e.target.checked })} /> Look up lyrics online</label>
+      <label className="toggle"><input type="checkbox" checked={o.wifiOnly} disabled={!o.online} onChange={(e) => set({ wifiOnly: e.target.checked })} /> Only on Wi-Fi</label>
+    </Fold>
+  );
+}
+
+/** Artist pages' bio, facts and discography (phone; the server uses FETCH_ARTIST_INFO). */
+function ArtistInfoCard() {
+  const [o, setO] = useState<{ online: boolean; wifiOnly: boolean } | null>(null);
+  useEffect(() => { void backend.artistInfoSettings?.get().then(setO); }, []);
+  if (!backend.artistInfoSettings || !o) return null;
+  const set = async (p: Partial<{ online: boolean; wifiOnly: boolean }>) => setO(await backend.artistInfoSettings!.set(p));
+  return (
+    <Fold id="artist-info" title="Artist info" status={o.online ? (o.wifiOnly ? 'On, Wi-Fi only' : 'On') : 'Off'} defaultOpen={o.online}>
+      <p className="muted small">When you open an artist, Tunebridge looks up a short bio and photo (English Wikipedia), facts and the full discography (MusicBrainz). Only the artist's name is sent. It's kept on the phone and refreshed after 30 days.</p>
+      <label className="toggle"><input type="checkbox" checked={o.online} onChange={(e) => set({ online: e.target.checked })} /> Look up artist info</label>
       <label className="toggle"><input type="checkbox" checked={o.wifiOnly} disabled={!o.online} onChange={(e) => set({ wifiOnly: e.target.checked })} /> Only on Wi-Fi</label>
     </Fold>
   );

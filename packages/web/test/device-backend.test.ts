@@ -1135,6 +1135,40 @@ describe('lyrics on the phone', () => {
   });
 });
 
+describe('artist info on the phone', () => {
+  const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  const mb = () => {
+    const calls: string[] = [];
+    const fn = (async (input: string) => {
+      const u = new URL(input); calls.push(u.pathname);
+      if (u.pathname === '/ws/2/artist/') return json({ artists: [{ id: 'a1', name: 'Aurora Lane', score: 100 }] });
+      if (u.pathname === '/ws/2/artist/a1') return json({ id: 'a1', name: 'Aurora Lane', type: 'Group' });
+      if (u.pathname === '/ws/2/release-group') return json({ 'release-groups': [], 'release-group-count': 0 });
+      return json({});
+    }) as unknown as typeof fetch;
+    return { fn, calls };
+  };
+
+  it('keeps what it found, and respects off and Wi-Fi only', async () => {
+    let type = 'cellular';
+    const net = mb();
+    const { deps } = makeDeps({ demo: false, fetch: net.fn, musicBrainzUrl: 'https://mb.test/ws/2', artMinIntervalMs: 0, connectionType: () => type });
+    const b = new DeviceBackend(deps);
+    await b.artistInfoSettings!.set({ wifiOnly: true });
+    expect((await b.artistInfo('Aurora Lane')).status).toBe('off');
+    expect(net.calls).toHaveLength(0);
+    type = 'wifi';
+    expect((await b.artistInfo('Aurora Lane')).info?.kind).toBe('Group');
+    const n = net.calls.length;
+    const again = new DeviceBackend(deps);
+    expect((await again.artistInfo('AURORA LANE')).status).toBe('found');
+    expect(net.calls).toHaveLength(n);
+    await b.artistInfoSettings!.set({ online: false });
+    expect(await again.artistInfoSettings!.get()).toEqual({ online: true, wifiOnly: true });
+    expect(await new DeviceBackend(deps).artistInfoSettings!.get()).toEqual({ online: false, wifiOnly: true });
+  });
+});
+
 describe('backup and M3U on the phone', () => {
   const yt = { id: 'youtube:vid1', providerId: 'youtube', sourceId: 'vid1', kind: 'streaming' as const, title: 'YT Song', artist: 'YT Artist', album: 'YT Album', durationSec: 200, hasArtwork: true };
   it('backs up and merges into another phone without losing what is there', async () => {

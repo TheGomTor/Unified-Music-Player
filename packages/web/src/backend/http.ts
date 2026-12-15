@@ -1,4 +1,4 @@
-import { youtubeThumbnail, type DuplicateGroup, type DuplicateMerge, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type LyricsCandidate, type LyricsPick, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry, type ListenInfo, type ListeningStats, type StatsPeriod, type YearRecap } from '@ump/core';
+import { youtubeThumbnail, type DuplicateGroup, type DuplicateMerge, type ArtStatus, type Track, type Playlist, type PlaylistEntry, type PlaylistSummary, type ProviderInfo, type SongTags, type LikesState, type LikedTrack, type LikedAlbum, type TrackStats, type ListenOutcome, type LyricsAnswer, type ArtistInfoAnswer, type LyricsCandidate, type LyricsPick, type SmartSummary, type SmartDetail, type SmartPlaylist, type SmartPlaylistInput, type BackupData, type BackupResult, type M3uEntry, type ListenInfo, type ListeningStats, type StatsPeriod, type YearRecap } from '@ump/core';
 import type { BatchTagChange, BatchTagResult, AlbumPage, AlbumQuery, ArtistPage, ArtistQuery, Backend, BrowseSelection, GenreQuery, GenreSummary, DecadeSummary, SongSelection, SourceFilter, FolderView, MusicFolder, EntrySnapshot, LibraryStats, RefreshStatus, RemovedTrack, TrackPage, TracksQuery } from './types';
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -74,6 +74,7 @@ export class HttpBackend implements Backend {
   duplicates() { return req<{ groups: DuplicateGroup[] }>('GET', `${this.base}/api/duplicates`).then((r) => r.groups); }
   mergeDuplicates(merges: DuplicateMerge[]) { return req<{ removed: number; playlists: number }>('POST', `${this.base}/api/duplicates/merge`, { merges }); }
   removeTracks(trackIds: string[]) { return req<{ removed: number; playlistEntries: number }>('POST', `${this.base}/api/library/remove`, { trackIds }); }
+  artistInfo(name: string) { return req<ArtistInfoAnswer>('GET', `${this.base}/api/artists/info?name=${encodeURIComponent(name)}`); }
   lyrics(track: Track) { return req<LyricsAnswer>('GET', `${this.base}/api/tracks/${encodeURIComponent(track.id)}/lyrics`); }
   searchLyrics(q: { title: string; artist: string; durationSec?: number | null }) {
     const p = new URLSearchParams({ title: q.title, artist: q.artist });

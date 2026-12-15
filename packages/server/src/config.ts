@@ -18,6 +18,7 @@ export interface Config {
   fetchArtwork: boolean;
   /** Look up missing lyrics on LRCLIB (lrclib.net). */
   fetchLyrics: boolean;
+  fetchArtistInfo: boolean;
   musicBrainzUrl?: string;
   coverArtUrl?: string;
   subsonic: { url: string; user: string; password: string; clientName: string } | null;
@@ -46,6 +47,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mockStreaming: bool(env.MOCK_STREAMING, false),
     fetchArtwork: bool(env.FETCH_ARTWORK, true),
     fetchLyrics: bool(env.FETCH_LYRICS, true),
+    fetchArtistInfo: bool(env.FETCH_ARTIST_INFO, true),
     musicBrainzUrl: env.MUSICBRAINZ_URL?.trim() || undefined,
     coverArtUrl: env.COVERART_URL?.trim() || undefined,
     subsonic:
