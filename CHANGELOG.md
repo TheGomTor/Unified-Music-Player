@@ -5,6 +5,24 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.2.84 (build #190)
+- **OneDrive** (Settings › Streaming services › OneDrive): sign in with a personal or work/school Microsoft account and
+  play the music in the OneDrive folders you pick, streamed from OneDrive. Sign-in is switched on once the app's
+  Microsoft registration is added (OneDrive guide, Part 2).
+- Google Drive and OneDrive share one Settings card and folder picker.
+
+## 1.2.82 (build #188)
+- **Google Drive** (Settings › Streaming services › Google Drive): play the music in the Drive folders you pick
+  (My Drive or Shared with me), streamed from Drive, with tags and covers read from the files.
+
+## 1.2.80 (build #186)
+- **Plex** (Settings › Streaming services › Plex): sign in with a code at plex.tv/link, pick your servers' music
+  libraries; songs stream from the server at home or away (Remote Access) and can be cast.
+
+## 1.2.78 (build #184)
+- **Jellyfin** (Settings › Streaming services › Jellyfin): sign in to your server; its songs join the library, stream
+  in original quality and can be cast.
+
 ## 1.2.76 (build #182)
 - **Hide voice notes and recordings** (Settings › Music folders, on by default): WhatsApp voice notes, voice and call
   recordings and Zoom/Teams/Meet audio are hidden from the library, unavailable in playlists and taken out of the queue.
