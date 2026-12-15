@@ -75,7 +75,26 @@ export function MusicFoldersCard() {
   const { libraryVersion, reloadLibrary, toast } = useAppData();
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);
+  const player = usePlayer();
   const { data, error } = useLoad(() => backend.musicFolders(), [libraryVersion]);
+  const { data: rec } = useLoad(() => backend.recordings?.() ?? Promise.resolve(null), [libraryVersion]);
+  const setRec = async (hide: boolean) => {
+    setBusy(true);
+    try {
+      const r = await backend.setRecordingsHidden!(hide);
+      if (hide && r.ids.length) player.removeTracks(r.ids);
+      await reloadLibrary();
+      toast(hide ? 'Voice notes and recordings are hidden' : 'Voice notes and recordings are back');
+    } catch (e) { toast(`Couldn't change it: ${(e as Error).message}`); }
+    finally { setBusy(false); }
+  };
+  const recSwitch = rec && (
+    <label className="snd-switch">
+      <span><span className="snd-label">Hide voice notes and recordings</span>
+        <span className="snd-hint">WhatsApp voice notes, voice and call recordings, Zoom/Teams/Meet audio{rec.count ? ` · ${plural(rec.count, 'file')} found` : ''}. Nothing is deleted.</span></span>
+      <input type="checkbox" role="switch" aria-label="Hide voice notes and recordings" checked={rec.hidden} disabled={busy} onChange={(e) => setRec(e.target.checked)} />
+    </label>
+  );
   const set = async (path: string, off: boolean) => {
     setBusy(true);
     try {
@@ -85,13 +104,15 @@ export function MusicFoldersCard() {
     } catch (e) { toast(`Couldn't change the folder: ${(e as Error).message}`); }
     finally { setBusy(false); }
   };
-  if (error || !data || !data.folders.length) return null;
+  if (!recSwitch && (error || !data || !data.folders.length)) return null;
+  const folders = data?.folders ?? [];
   const SHOWN = 12;
-  const list = all ? data.folders : data.folders.slice(0, SHOWN);
-  const hidden = data.folders.filter((f) => f.excluded).length;
+  const list = all ? folders : folders.slice(0, SHOWN);
+  const hidden = folders.filter((f) => f.excluded).length;
   return (
-    <Fold id="folders" title="Music folders" status={hidden ? `${plural(hidden, 'folder')} hidden` : 'All shown'}>
-      <p className="muted small">Switch a folder off to hide its songs from the library, search, browsing and radio (e.g. voice notes or ringtones). Nothing is deleted, and switching it on brings them back. Folders inside a switched-off folder are off too.</p>
+    <Fold id="folders" title="Music folders" status={[hidden ? `${plural(hidden, 'folder')} hidden` : 'All shown', rec?.hidden ? 'recordings hidden' : ''].filter(Boolean).join(' · ')}>
+      {recSwitch && <div className="folder-switches">{recSwitch}</div>}
+      <p className="muted small">Switch a folder off to hide its songs from the library, search, browsing and radio (e.g. ringtones or audiobooks). Nothing is deleted, and switching it on brings them back. Folders inside a switched-off folder are off too.</p>
       <div className="folder-switches">
         {list.map((f) => (
           <label key={f.path} className="snd-switch">
@@ -100,7 +121,7 @@ export function MusicFoldersCard() {
           </label>
         ))}
       </div>
-      {data.folders.length > SHOWN && <div className="actions-row"><button className="pill" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${data.folders.length}`}</button></div>}
+      {folders.length > SHOWN && <div className="actions-row"><button className="pill" onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${folders.length}`}</button></div>}
     </Fold>
   );
 }

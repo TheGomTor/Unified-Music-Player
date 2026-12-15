@@ -11,6 +11,22 @@ export function cleanFolder(p: string): string {
   return p.replace(/\\/g, '/').split('/').filter((x) => x && x !== '.').join('/');
 }
 
+/**
+ * Folders where phones and apps keep voice notes, voice/call recordings and meeting audio (any part of the folder path,
+ * case-insensitive): WhatsApp (Business) Voice Notes, Recordings (Android 12+'s default, Samsung's Voice Recorder/Call),
+ * Xiaomi's MIUI/sound_recorder (+ call_rec), Call recordings, Voice Recorder, Voice memos, Zoom, Teams, Meet, Otter.
+ */
+const RECORDING_PARTS = [
+  /voice ?notes?$/, /^recordings?$/, /^(voice|sound|audio|call) ?recorder$/, /^sound_recorder$/, /^recorder$/,
+  /^call[ _]?rec(ording)?s?$/, /^(voice|call|audio) ?recordings?$/, /^voice ?memos?$/,
+  /^zoom$/, /^(microsoft )?teams$/, /^(google )?meet( recordings)?$/, /^otter$/,
+];
+
+/** Whether a folder holds voice notes or recordings rather than music (see RECORDING_PARTS). */
+export function isRecordingFolder(folder: string): boolean {
+  return cleanFolder(folder).toLowerCase().split('/').some((part) => RECORDING_PARTS.some((re) => re.test(part.trim())));
+}
+
 /** The folder a file is in: "Music/Rock/song.mp3" → "Music/Rock". */
 export function folderOfFile(relPath: string): string {
   const parts = cleanFolder(relPath).split('/');

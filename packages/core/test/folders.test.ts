@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { browseFolder, cleanExcluded, cleanFolder, folderOfFile, folderTracks, inFolders, listMusicFolders, CatalogStore, type FolderFile, type Track } from '../src/index';
+import { browseFolder, isRecordingFolder, cleanExcluded, cleanFolder, folderOfFile, folderTracks, inFolders, listMusicFolders, CatalogStore, type FolderFile, type Track } from '../src/index';
 
 let n = 0;
 const tr = (title: string, o: Partial<Track> = {}): Track => ({ id: `local:${++n}`, providerId: 'local', sourceId: String(n), kind: 'local', title, artist: 'A', album: 'X', durationSec: 1, hasArtwork: false, ...o });
@@ -58,5 +58,15 @@ describe('folders', () => {
     expect(c.folderFiles(true).map((x) => x.folder).sort()).toEqual(['Music', 'WhatsApp/Media']);
     c.setHiddenFolders([]);
     expect(c.browseTracks()).toHaveLength(2);
+  });
+});
+
+describe('isRecordingFolder', () => {
+  it('knows voice-note, recording and meeting folders, not music ones', () => {
+    for (const f of ['Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes/202650', 'WhatsApp Business/Media/WhatsApp Business Voice Notes',
+      'Recordings', 'Recordings/Call', 'Recordings/Voice Recorder', 'MIUI/sound_recorder', 'MIUI/sound_recorder/call_rec', 'Call recordings',
+      'Music/Voice Recorder', 'Documents/Zoom/2026-12-15', 'Download/Microsoft Teams', 'Meet Recordings', 'Voice Memos']) expect(isRecordingFolder(f), f).toBe(true);
+    for (const f of ['Music', 'Music/Recording Artists', 'Download', 'WhatsApp/Media/WhatsApp Audio', 'Music/Live Recordings 1999', 'Music/Zoom Out', 'Telegram/Telegram Audio'])
+      expect(isRecordingFolder(f), f).toBe(false);
   });
 });

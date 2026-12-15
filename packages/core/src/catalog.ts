@@ -1,6 +1,6 @@
 import type { Track, SourceKind } from './track';
 import { compareStats, type TrackSort, type TrackStats } from './stats';
-import { folderOfFile, inFolders, type FolderFile } from './folders';
+import { folderOfFile, inFolders, isRecordingFolder, type FolderFile } from './folders';
 
 /**
  * In-memory catalog with the same query semantics as the server's SQLite/FTS5 index:
@@ -164,7 +164,22 @@ export class CatalogStore {
   /** Replace the switched-off folders (folders relative to the storage root, e.g. "WhatsApp/Media"). */
   setHiddenFolders(folders: Iterable<string>) { this.hiddenFolders = [...folders]; this.sorted = null; }
 
+  private hideRecordings = false;
+  /** Hide phone/local files in voice-note and recording folders (core `isRecordingFolder`). */
+  setHideRecordings(on: boolean) { this.hideRecordings = on; this.sorted = null; }
+
+  /** Whether a song is a voice note or recording by its folder (whatever the switch says). */
+  static isRecording(e: CatalogEntry) { return e.kind === 'local' && !!e.path && isRecordingFolder(folderOfFile(e.path)); }
+
+  /** Ids of the stored recordings (also removed ones). */
+  recordingIds(): string[] {
+    const out: string[] = [];
+    for (const { entry } of this.byId.values()) if (CatalogStore.isRecording(entry)) out.push(entry.id);
+    return out;
+  }
+
   private inHiddenFolder(e: CatalogEntry) {
+    if (this.hideRecordings && CatalogStore.isRecording(e)) return true;
     return this.hiddenFolders.length > 0 && e.kind === 'local' && !!e.path && inFolders(folderOfFile(e.path), this.hiddenFolders);
   }
 
@@ -175,6 +190,7 @@ export class CatalogStore {
     const out: FolderFile[] = [];
     for (const { entry: e } of this.byId.values()) {
       if (e.kind !== 'local' || !e.path || this.hidden.has(e.id) || this.hiddenProviders.has(e.providerId)) continue;
+      if (this.hideRecordings && CatalogStore.isRecording(e)) continue; // not offered as a music folder either
       if (!includeHiddenFolders && this.inHiddenFolder(e)) continue;
       out.push({ track: this.pub(e), folder: folderOfFile(e.path) });
     }
