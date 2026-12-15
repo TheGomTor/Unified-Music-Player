@@ -416,6 +416,9 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .np-video.small { max-width: 360px; }
 .yt-host { position: fixed; z-index: 45; border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 18px 50px rgb(0 0 0 / .5); }
 .yt-host.mini-stage { border-radius: 8px; box-shadow: none; pointer-events: none; }
+/* TIDAL's player plays behind the app (under the dock and Now Playing): the song's own cover shows in front of it. */
+.yt-host.tidal-host { z-index: 19; box-shadow: none; pointer-events: none; }
+.tidal-hidden-stage { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
 .mini-video { width: 42px; height: 42px; flex: none; border-radius: 8px; overflow: hidden; }
 .yt-host > div, .yt-host iframe { width: 100%; height: 100%; border: 0; display: block; }
 .icon-btn.heart.on, .trow-heart { color: var(--accent); }

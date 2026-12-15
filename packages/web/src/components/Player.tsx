@@ -168,6 +168,17 @@ function YouTubeStage({ small, track }: { small: boolean; track: Track }) {
   return <div className={small ? 'np-video small' : 'np-art np-art-video'} ref={ref} />;
 }
 
+/**
+ * TIDAL's player in Now Playing: it stays laid out over the whole screen but behind Now Playing (`.tidal-host`
+ * sits under it), so it keeps playing while only the song's cover shows, as for any other song.
+ */
+function TidalHiddenStage({ track }: { track: Track }) {
+  const player = useStagePlayer(track)!;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { const el = ref.current; player.attach(el); return () => player.release(el); }, [player]);
+  return <div className="tidal-hidden-stage" ref={ref} aria-hidden="true" />;
+}
+
 export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => void }) {
   const player = usePlayer();
   const s = usePlayerState();
@@ -181,7 +192,10 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const drag = useDragDismiss(() => dismiss(), setDy, 120);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const pip = usePip();
-  const staged = useStagePlayer(s.current) !== null;
+  const stagePlayer = useStagePlayer(s.current);
+  // TIDAL's player plays out of sight with the cover showing; YouTube's video replaces the cover.
+  const hiddenStage = stagePlayer !== null && !!s.current && !isYouTubeTrack(s.current);
+  const staged = stagePlayer !== null && !hiddenStage;
   useEffect(() => { if (pip) setPanel('cover'); }, [pip]);
   useEffect(() => { if (open) { setDy(0); setPanel('cover'); } }, [open]);
   useEffect(() => { if (open && !s.current) dismiss(); }, [open, s.current]); // queue cleared
@@ -200,6 +214,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       </header>
       <CastBanner />
 
+      {hiddenStage && <TidalHiddenStage key={t.id} track={t} />}
       {staged && panel !== 'cover' && <YouTubeStage small track={t} />}
       {showQueue ? (
         <div className="np-queue"><div className="np-queue-head"><h2>Up next</h2><EndlessSwitch compact /></div><QueueList compact /></div>
