@@ -63,6 +63,7 @@ dependencies {
     implementation project(':capacitor-android')
     // Android Auto: MediaBrowserServiceCompat + MediaSessionCompat (CarMediaService).
     implementation 'androidx.media:media:1.7.0'
+    implementation "androidx.webkit:webkit:${rootProject.ext.androidxWebkitVersion}"
     // Google Cast (Chromecast): Cast framework + AndroidX MediaRouter's device list.
     implementation "com.google.android.gms:play-services-cast-framework:21.5.0"
     implementation "androidx.mediarouter:mediarouter:1.7.0"

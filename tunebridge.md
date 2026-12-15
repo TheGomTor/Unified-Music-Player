@@ -454,6 +454,22 @@ packages/
   calls wait for the running one instead of refusing with "Already connecting"; it gives up after 30 s with a plain message); `SpotifyPlugin` brings our activity back in front (`bringBack`, if it was in front) after waking or
   playing Spotify, so the app stays the one player. Spotify still shows its own notification. Spotify keeps playing
   with the screen off.
+- **TIDAL embed (Tunebridge 2 only)** (`tidal/embedPlayer.ts` `TidalEmbedPlayer`, `tidal/nostr.ts`, `tidal/EmbedSection.tsx`,
+  `TidalEmbedPlugin.java`): Tunebridge 2 has TIDAL back (`TIDAL_ENABLED` = personal edition) to test full songs through TIDAL's
+  official embed player (`embed.tidal.com/tracks/<id>`, open source at github.com/tidal-music/embed-player). TIDAL gives the embed
+  full-length playback to subscribers who sign in with a **Nostr key** added at account.tidal.com › Profile. Tunebridge makes the key
+  (`NostrKey`, secret in the Keystore as `tidal.nostrKey`, @noble/curves schnorr, npub via @scure/base) and only ever signs TIDAL's
+  sign-in event (kind 9467, `cleanLoginTemplate`). `TidalEmbedPlugin.install` puts `EMBED_FRAME_SCRIPT` into embed.tidal.com frames
+  only (androidx.webkit `addDocumentStartJavaScript`, Tunebridge 2 builds only): it offers `window.nostr` (asks the page, which signs),
+  presses the embed's Login button by itself (only once TIDAL has opened its sign-in dialog, `dialog.open`, and the button's code is loaded; the dialog is always in the page; up to 3 presses) and holds the first play until sign-in settles, then sends TIDAL's play message and, if nothing starts, presses the embed's play button (`.player tidal-play-trigger`) itself; it reports its steps (`stage`), and a song asked to play that hasn't started within 30 s fails with the reason (logged under "tidal") so the queue moves on; reports position/pause/end of the
+  page's media element (`HTMLMediaElement.play` is wrapped to find it) and presses play/pause via the embed's own `commandName`
+  messages. Messages: frame → page `{ump:'tidal-embed', type: ready|media|login|nostr}`, page → frame `tidal-embed-cmd` /
+  `tidal-embed-reply`, both checked by origin and source. The embed plays out of sight: only the song's cover shows (Now Playing and the mini player). Its
+  `.yt-host.tidal-host` follows a stage like YouTube's (`useStagePlayer` in Player.tsx; in Now Playing `TidalHiddenStage`, the whole
+  screen) and is fully transparent with taps passing through (`opacity: 0`), so it keeps playing unseen; only the Settings test shows it (`visible`, class `shown`). It can't seek (`ExternalPlayer.canSeek = false`, `engine.canSeek`, scrubber disabled) or set
+  the volume. Settings › TIDAL › **Full songs in TIDAL's player (test)**: the key with Copy and steps, then a test that plays a song
+  (a saved TIDAL song, else a search, else a TIDAL example) and passes past 32 s (a ≤35 s duration means a preview), logged; then the
+  switch `ump.tidalEmbed.v1` (`ump.tidalEmbedTested.v1`). With it off TIDAL songs use the SDK player (previews).
 - **TIDAL is paused** (`web/src/backend/features.ts` `TIDAL_ENABLED = false`, until phase 4): TIDAL only serves 30-second
   previews to our developer app (basic THIRD_PARTY access tier, even with a paid plan). While paused: `DeviceBackend` gets
   `tidal: false` (no `backend.tidal`, so no Streaming row, Settings card or Search section), `isStreamingOn('tidal')` is false so
@@ -695,7 +711,7 @@ Google/YouTube project (so no shared limits or keys inside the APK), and every s
 Bring TIDAL back once TIDAL raises the developer app's access tier for full-length playback: set `TIDAL_ENABLED` to true,
 put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note from `tidal-setup.md`, and test on the phone
 (sign-in, favourites import, search, full-length playback). Users sign out and in again after the update.
-- **Option to try if TIDAL won't raise the tier: TIDAL Embeds** (TIDAL's official embeddable iframe player, like the YouTube
+- **Option to try if TIDAL won't raise the tier: TIDAL Embeds** (being tested in Tunebridge 2, see "TIDAL embed") (TIDAL's official embeddable iframe player, like the YouTube
   IFrame player). It doesn't go through our developer app, so the access tier may not apply. Unknown: whether it plays full
   songs in the WebView (probably only when the user is signed in to TIDAL in that WebView, else previews), whether TIDAL
   allows that sign-in there, whether it reports the end of a song so the queue can move on, and what TIDAL's terms say about

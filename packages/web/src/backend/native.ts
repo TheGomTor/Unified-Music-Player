@@ -267,3 +267,9 @@ export interface CastNative {
 }
 /** Google Cast (Chromecast and speakers/TVs with it built in): Android app only. */
 export const nativeCast: CastNative | null = Capacitor.isNativePlatform() ? registerPlugin<CastNative>('Cast') : null;
+
+/** Tunebridge 2: puts Tunebridge's helper script into TIDAL's embed frames (TidalEmbedPlugin.java). */
+export interface TidalEmbedNative {
+  install(o: { script: string }): Promise<{ supported: boolean; reason?: string }>;
+}
+export const nativeTidalEmbed: TidalEmbedNative | null = Capacitor.isNativePlatform() ? registerPlugin<TidalEmbedNative>('TidalEmbed') : null;

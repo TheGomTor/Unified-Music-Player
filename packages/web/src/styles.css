@@ -416,6 +416,11 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .np-video.small { max-width: 360px; }
 .yt-host { position: fixed; z-index: 45; border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 18px 50px rgb(0 0 0 / .5); }
 .yt-host.mini-stage { border-radius: 8px; box-shadow: none; pointer-events: none; }
+/* TIDAL's player plays out of sight (fully transparent, taps pass through): the song's own cover shows instead.
+   Only the Settings test shows it. */
+.yt-host.tidal-host { z-index: 19; box-shadow: none; pointer-events: none; opacity: 0; background: transparent; }
+.yt-host.tidal-host.shown { z-index: 45; opacity: 1; pointer-events: auto; }
+.tidal-hidden-stage { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
 .mini-video { width: 42px; height: 42px; flex: none; border-radius: 8px; overflow: hidden; }
 .yt-host > div, .yt-host iframe { width: 100%; height: 100%; border: 0; display: block; }
 .icon-btn.heart.on, .trow-heart { color: var(--accent); }
@@ -730,6 +735,10 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .inapp-steps { list-style: none; margin: 4px 0; padding: 0; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
 .inapp-steps .ok { color: var(--ok); }
 .inapp-steps .bad { color: var(--danger); }
+.inapp-howto { margin: 2px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.nostr-key { word-break: break-all; font-size: 12px; background: var(--surface-2); padding: 2px 6px; border-radius: 6px; }
+.tidal-test-stage { width: 100%; max-width: 360px; height: 0; overflow: hidden; border-radius: 12px; }
+.tidal-test-stage.on { height: 200px; }
 
 /* Settings: groups of folding cards (components/Fold.tsx) */
 .settings-tools { display: flex; justify-content: flex-end; max-width: 680px; }

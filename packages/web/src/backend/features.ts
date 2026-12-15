@@ -1,10 +1,12 @@
 /**
- * TIDAL is paused: TIDAL only lets our developer app play 30-second previews (basic access tier), so it's hidden
+ * TIDAL is paused in 1.x: TIDAL only lets our developer app play 30-second previews (basic access tier), so it's hidden
  * until TIDAL grants full-length playback (phase 4). All of its code stays; set this to true to bring it back.
  * While false: no TIDAL in the Streaming list, Search, Settings or guides, its SDK is never set up, and saved
  * TIDAL songs are hidden everywhere (like a switched-off service), nothing deleted.
  */
-export const TIDAL_ENABLED = false;
+export const TIDAL_ENABLED: boolean = import.meta.env.VITE_EDITION === 'personal';
+// Tunebridge 2 has TIDAL back, for the TIDAL embed test: TIDAL's embed player signed in with a Nostr key plays full
+// songs for subscribers (tidal/embedPlayer.ts). Without it, TIDAL songs play as 30-second previews as before.
 
 /**
  * Tunebridge 2 (personal edition, built with VITE_EDITION=personal, versions 2.x): YouTube songs keep playing

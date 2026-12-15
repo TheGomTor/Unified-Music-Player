@@ -79,6 +79,8 @@ export interface ExternalPlayer {
    * its song). Needs a working setVolume. Not YouTube: its player has to stay on screen with its own song.
    */
   readonly overlapEnd?: boolean;
+  /** False when the player can't jump within a song (TIDAL's embed). Default true. */
+  readonly canSeek?: boolean;
 }
 
 /**
@@ -308,6 +310,8 @@ export class PlaybackEngine {
 
   /** Whether a track is played by an external player instead of our audio elements. */
   isExternal(track: Track | null | undefined): boolean { return this.externalFor(track) !== null; }
+  /** Whether the track's player can jump within it (all but TIDAL's embed). */
+  canSeek(track: Track | null | undefined): boolean { return this.externalFor(track)?.canSeek !== false; }
 
   on<K extends keyof Listener>(ev: K, cb: Listener[K]): () => void {
     this.listeners[ev].add(cb);

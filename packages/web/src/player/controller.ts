@@ -481,6 +481,8 @@ export class PlayerController {
   play() { this.resumeOnWake = null; this.wantPlay = true; this.quietErrors = false; this.engine.play(); }
   pause() { this.resumeOnWake = null; this.wantPlay = false; this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
+  /** Whether the current song can be jumped within (not TIDAL songs in TIDAL's embed). */
+  canSeek(track: Track | null | undefined = this.snapshot.current) { return this.engine.canSeek(track); }
   // ---------- sleep timer ----------
   /** Stop after `minutes`, or at the end of the current song; null turns it off. */
   setSleepTimer(opt: { minutes: number } | { endOfTrack: true } | null) {
