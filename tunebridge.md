@@ -320,7 +320,16 @@ packages/
   `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer (only with `?device&demo` in a browser or `demo: true` in tests), persisting to IndexedDB.
 - **Native code** (`android/app/src/main/java/io/github/thegomtor/unifiedplayer/`):
   `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
-  READ_EXTERNAL_STORAGE; `MediaWebViewClient` serves `/_ump_media_/{id}` with real HTTP Range (Capacitor's
+  READ_EXTERNAL_STORAGE; **Added folders** (`FolderLibrary.java`; Settings › Sources › Add a folder, `AddedFolders` in
+  SettingsView, `Backend.addedFolders`, device only): folders picked with Android's folder picker (`ACTION_OPEN_DOCUMENT_TREE`,
+  persisted tree permission, read + write) are walked (hidden files/folders skipped) and each new or changed audio file's tags
+  are read with `MediaMetadataRetriever` (title, artist, album, album artist, genre, year, track/disc, length, embedded cover;
+  else cover/folder.jpg/png next to it), kept in `files/folder_index.json` so later scans only read new/changed files.
+  They're added to the phone's music on every scan (start-up, Rescan), merged with MediaStore (`mergeFolderRows`: a file both
+  list, same folder + name, stays MediaStore's row), and need no music permission. Ids are `d` + 16 hex (SHA-1 of the document
+  URI; core `isAddedFolderSong`), served like MediaStore songs by `MediaWebViewClient` (`audioUri`/`artFor`, covers by song id)
+  and `CastServer`; lyrics and Delete for good work (delete through the folder permission, no prompt); Edit info isn't offered
+  for them yet. Scan progress comes as `folderScan` events. Removing a folder releases its permission; its songs go at the rescan. `MediaWebViewClient` serves `/_ump_media_/{id}` with real HTTP Range (Capacitor's
   content:// handler ignores Range, which breaks seeking) and `/_ump_art_/{albumId}` thumbnails.
 - **Android back** (`MainActivity`, AndroidX `OnBackPressedCallback`, so predictive back works too): goes back in the WebView's
   history while it can (overlays from `ui/layers.ts` and hash routes are history entries), else closes the app
@@ -694,6 +703,8 @@ See `.env.example`. Summary:
   DRM/permission/Premium errors, the in-app test).
 - `web/test/player.test.ts` (casting): hand-over at the same spot, skipping songs the device can't play, back to the phone paused.
 - `web/test/car.test.ts` + `web/test/player.test.ts` (in the car): Android Auto lists, tap resolution, now playing, YouTube skipped.
+- `web/test/device-backend.test.ts` (added folders): folder songs join the phone music with covers and stream URLs, a file
+  MediaStore also lists stays once, folders read without the music permission, add/remove and rescan.
 - `web/test/removed-auto.test.ts`, `web/test/device-backend.test.ts`, `server/test/api.test.ts` (deleting removed songs): phone
   files after consent, refused ones kept, tombstones never come back, the 7-day pick.
 - `web/test/about.test.ts`: version split and edition name.

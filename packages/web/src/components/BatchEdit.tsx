@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { canEditTagsOf, type Track } from '@ump/core';
+import { canEditTagsOf, isAddedFolderSong, type Track } from '@ump/core';
 import { backend } from '../backend';
 import { useAppData } from '../AppData';
 import { logError } from '../log/errorLog';
 import { Sheet } from '../ui/Sheet';
 import { plural } from '../pages/shared';
 
-/** Songs whose info can be written into the file: phone / computer files of a supported type. */
+/** Songs whose info can be written into the file: phone / computer files of a supported type (not yet songs from added folders). */
 export function canEditInFile(t: Track) {
-  return t.providerId === 'local' && canEditTagsOf(t.format);
+  return t.providerId === 'local' && canEditTagsOf(t.format) && !isAddedFolderSong(t.sourceId);
 }
 
 /** The value every song shares, or '' when they differ. */

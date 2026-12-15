@@ -724,3 +724,8 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .about-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
 .about-list dt { color: var(--muted); }
 .about-list dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Settings › Sources › Added folders */
+.added-folders { margin: 14px 0 12px; padding-top: 12px; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.added-folders > p { margin: 4px 0 8px; }
+.added-folders .pill { margin-top: 6px; }

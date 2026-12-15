@@ -137,6 +137,7 @@ public class MediaLibraryPlugin extends Plugin {
             call.reject("id, title, artist and album are required", "BAD_REQUEST");
             return;
         }
+        if (FolderLibrary.isFolderId(id)) { call.reject("Songs from added folders can't be edited yet", "NOT_SUPPORTED"); return; }
         ensureWriteAccess(call, uriFor(id));
     }
 
@@ -154,6 +155,7 @@ public class MediaLibraryPlugin extends Plugin {
         List<Uri> need = new ArrayList<>();
         try {
             for (int i = 0; i < ids.length(); i++) {
+                if (FolderLibrary.isFolderId(ids.getString(i))) continue;
                 Uri uri = uriFor(ids.getString(i));
                 int granted = getContext().checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                 if (granted != PackageManager.PERMISSION_GRANTED) need.add(uri);
@@ -190,6 +192,11 @@ public class MediaLibraryPlugin extends Plugin {
         try {
             for (int i = 0; i < ids.length(); i++) {
                 String id = ids.getString(i);
+                if (FolderLibrary.isFolderId(id)) {
+                    // The folder's permission covers deleting: no Android prompt for these.
+                    if (FolderLibrary.delete(getContext(), id)) gone.put(id);
+                    continue;
+                }
                 Uri uri = uriFor(id);
                 boolean exists;
                 try (android.database.Cursor c = resolver.query(uri, new String[]{MediaStore.Audio.Media._ID}, null, null, null)) {
@@ -284,7 +291,87 @@ public class MediaLibraryPlugin extends Plugin {
     }
 
     private Uri uriFor(String id) {
+        if (FolderLibrary.isFolderId(id)) {
+            Uri u = FolderLibrary.uriOf(getContext(), id);
+            if (u == null) throw new IllegalArgumentException("unknown folder song " + id);
+            return u;
+        }
         return ContentUris.withAppendedId(audioCollection(), Long.parseLong(id));
+    }
+
+    // ---------- folders picked by hand (FolderLibrary) ----------
+
+    /** The folders added in Settings › Sources: { folders: [{uri, name, path, storage}] }. */
+    @PluginMethod
+    public void listFolders(PluginCall call) {
+        JSObject out = new JSObject();
+        out.put("folders", FolderLibrary.folders(getContext()));
+        call.resolve(out);
+    }
+
+    /** Open Android's folder picker; resolves { folder } (null when the user backed out). */
+    @PluginMethod
+    public void pickFolder(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startActivityForResult(call, i, "onFolderPicked");
+    }
+
+    @ActivityCallback
+    private void onFolderPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        JSObject out = new JSObject();
+        Intent data = result.getData();
+        Uri tree = data == null ? null : data.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || tree == null) {
+            out.put("folder", JSONObject.NULL);
+            call.resolve(out);
+            return;
+        }
+        try {
+            FolderLibrary.keep(getContext(), tree);
+        } catch (Exception e) {
+            call.reject("Android didn't let Tunebridge keep access to that folder: " + e.getMessage(), "NOT_KEPT");
+            return;
+        }
+        JSArray all = FolderLibrary.folders(getContext());
+        for (int k = 0; k < all.length(); k++) {
+            try {
+                JSONObject f = all.getJSONObject(k);
+                if (f.getString("uri").equals(tree.toString())) { out.put("folder", f); call.resolve(out); return; }
+            } catch (Exception ignored) { }
+        }
+        out.put("folder", JSONObject.NULL);
+        call.resolve(out);
+    }
+
+    /** Stop using an added folder (its songs go at the next scan). */
+    @PluginMethod
+    public void removeFolder(PluginCall call) {
+        String uri = call.getString("uri");
+        if (uri == null) { call.reject("uri is required", "BAD_REQUEST"); return; }
+        FolderLibrary.forget(getContext(), Uri.parse(uri));
+        call.resolve();
+    }
+
+    /** Songs in the added folders, MediaStore-shaped like listTracks. Sends "folderScan" {processed, total} events. */
+    @PluginMethod
+    public void listFolderTracks(PluginCall call) {
+        getBridge().execute(() -> {
+            try {
+                JSArray rows = FolderLibrary.scan(getContext(), (done, total) -> {
+                    JSObject p = new JSObject();
+                    p.put("processed", done);
+                    p.put("total", total);
+                    notifyListeners("folderScan", p);
+                });
+                JSObject out = new JSObject();
+                out.put("tracks", rows);
+                call.resolve(out);
+            } catch (Exception e) {
+                call.reject("Could not read the added folders: " + e.getMessage(), "QUERY_FAILED", e);
+            }
+        });
     }
 
     private void ensureWriteAccess(PluginCall call, Uri uri) {

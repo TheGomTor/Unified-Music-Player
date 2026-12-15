@@ -18,6 +18,11 @@ export function cleanSongTags(input: unknown): SongTags {
 }
 
 /** Whether we can write tags into a local file of this format (Opus/raw AAC aren't supported on Android). */
+/** A phone song from a folder added by hand (Settings › Sources › Add a folder): ids "d" + 16 hex, not MediaStore's numbers. */
+export function isAddedFolderSong(sourceId: string): boolean {
+  return /^d[0-9a-f]{16}$/.test(sourceId);
+}
+
 export function canEditTagsOf(format: string | null | undefined): boolean {
   return ['mp3', 'flac', 'ogg', 'oga', 'm4a', 'mp4', 'm4b', 'wav'].includes((format ?? '').toLowerCase());
 }
