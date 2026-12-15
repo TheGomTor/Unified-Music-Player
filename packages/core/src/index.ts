@@ -32,4 +32,5 @@ export * from './duplicates';
 export * from './listening';
 export * from './scrobble';
 export * from './stations';
+export * from './artistInfo';
 export * from './podcast';

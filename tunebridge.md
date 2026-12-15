@@ -259,6 +259,17 @@ packages/
   (`publishLrclib`: request-challenge, proof of work with core `sha256`, publish; asks first; phone only, `Backend.publishLyrics`).
   The fix also holds a timing offset (`setLyricsOffset`, `activeLyricLineAt`), with no buttons yet. **Lyrics colours** (Aa):
   Default (follows the look), Karaoke, Paper, Neon, Sunset (`ump.lyricsTheme.v1`, in backups; `.lyr-<id>` in styles.css).
+- **Artist info** (`core/artistInfo.ts`: `ArtistInfoClient`, `ArtistInfoService`, `pickArtist`, `ownsRelease`, `activeYears`,
+  `artistInfoKey`): artist pages (`pages/Artist.tsx`) get **About** (first paragraph + photo of the English Wikipedia article, with
+  Show more and "Read more on Wikipedia"; facts: type, origin, active years / born, top 5 genres, members and former members) and a
+  **Discography** (MusicBrainz albums, EPs and singles, studio releases only, newest first, max 300; singles show 10 until "Show all").
+  A release whose name matches one of the artist's library albums (case/accents/"(Deluxe…)" aside) says "In your library"; tapping
+  a row searches for artist + title (`searchFor`). The artist is found on MusicBrainz by exact name or alias with score ≥ 90 (else
+  nothing is shown); Wikipedia via MusicBrainz's Wikipedia link, else Wikidata's enwiki sitelink; disambiguation pages are skipped.
+  Looked up when the page opens, kept for 30 days (a failed refresh shows the older copy), rate-limited like cover art. Phone:
+  `backend/deviceArtistInfo.ts`, kv `artistInfo.<key>`, settings `settings.artistInfo.v1` {online, wifiOnly} (in backups),
+  Settings › Artist info. Server: `server/src/artistInfo.ts`, table `artist_info` (schema v14), `GET /api/artists/info?name=`,
+  `FETCH_ARTIST_INFO=false` turns it off. Backend `artistInfo(name)`, `artistInfoSettings`.
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -692,7 +703,7 @@ packages/
 1. [done] Lyrics fixes: search and pick, add your own + share on LRCLIB, lyrics colours (see "Lyrics").
 1b. [done] TIDAL songs through TIDAL's embed player with a Nostr key (Tunebridge 2 only, see "TIDAL embed").
 2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
-3. Artist page extras (Wikipedia bio, MusicBrainz links, discography).
+3. [done] Artist page extras (see "Artist info").
 4. Visualizer (own and server audio only).
 5. Similar music after a search (Deezer related artists).
 6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
@@ -790,13 +801,14 @@ See `.env.example`. Summary:
 | `SUBSONIC_TRANSCODE`, `SUBSONIC_MAX_BITRATE`, `SUBSONIC_MAX_TRACKS` | unset | optional |
 | `FETCH_ARTWORK` | `true` | download covers for songs without art (MusicBrainz + Cover Art Archive) |
 | `FETCH_LYRICS` | `true` | look up lyrics on LRCLIB for songs without their own |
+| `FETCH_ARTIST_INFO` | `true` | artist pages: Wikipedia bio/photo, MusicBrainz facts and discography |
 | `WEB_DIST` | `packages/web/dist` | empty string disables static UI serving |
 
 ## API
 `GET /api/tracks?q&source=all|local|streaming&provider&artist&album&limit&offset` ·
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
 `GET /api/albums?q&artist&genre&yearFrom&yearTo&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
-`GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/folders?path` · `GET /api/folders/tracks?path` (→ `{tracks}`) ·
+`GET /api/artists/info?name` (→ `{status, info}`) · `GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/folders?path` · `GET /api/folders/tracks?path` (→ `{tracks}`) ·
 `GET /api/duplicates` (→ `{groups}`) · `POST /api/duplicates/merge` (`{merges: [{keep, remove}]}` → `{removed, playlists}`) · `GET /api/folders/all` (→ `{folders, excluded}`) · `PUT /api/folders/excluded` (`{path, excluded}`) · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
@@ -857,6 +869,9 @@ See `.env.example`. Summary:
 - `core/test/onedrive.test.ts`, `web/test/device-backend.test.ts` (OneDrive, against `web/test/fake-onedrive.ts`): ids,
   shortcuts to shared folders, paging, browser sign-in result, account name, cancelled sign-in, no registration, an ended
   sign-in keeps the songs, sign-out; `web/test/guides.test.ts` checks the Java redirect/scopes match core and the guide.
+- `core/test/artistInfo.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (artist info): exact-name
+  matching, facts/members/genres, studio releases only, paging, Wikipedia direct or via Wikidata, disambiguation, 30-day cache,
+  off/Wi-Fi only, older copy when offline.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.

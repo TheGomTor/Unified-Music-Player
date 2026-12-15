@@ -23,6 +23,8 @@ import { cleanTags } from './library/tags';
 import { ArtService } from './library/art';
 import type { CoverArtClientOptions } from '@ump/core';
 import { sendStream } from './routes/stream';
+import { createArtistInfoService } from './artistInfo';
+import type { ArtistInfoService } from '@ump/core';
 
 export interface AppContext {
   db: DB;
@@ -34,6 +36,8 @@ export interface AppContext {
   likes?: LikesRepository;
   /** Test hook: a lyrics service with a fake LRCLIB. */
   lyrics?: LyricsService;
+  /** Test hook: artist info with a fake MusicBrainz/Wikipedia. */
+  artistInfo?: ArtistInfoService;
 }
 
 /** Wire providers from config. Credentials are read here and never leave the server. */
@@ -100,6 +104,7 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
   const smart = new SmartRepository(ctx.db, library);
   const backup = new BackupService(ctx.db, library, playlists, likes, smart, config.musicDir);
   const lyricsService = ctx.lyrics ?? new LyricsService(ctx.db, { online: config.fetchLyrics });
+  const artistInfo = ctx.artistInfo ?? createArtistInfoService(ctx.db, { online: config.fetchArtistInfo, client: { musicBrainzUrl: config.musicBrainzUrl } });
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const code = err instanceof ProviderError ? err.statusCode : err.statusCode ?? 500;
@@ -334,6 +339,8 @@ export async function buildApp(config: Config, ctx: AppContext = createContext(c
       kind: b.kind, keys: b.keys as string[] | undefined, q: typeof b.q === 'string' ? b.q : undefined, source: sourceOf(typeof b.source === 'string' ? b.source : undefined),
     }) };
   });
+  // Artist page extras: bio + photo (English Wikipedia), facts and discography (MusicBrainz), cached for 30 days.
+  app.get<{ Querystring: { name?: string } }>('/api/artists/info', async (req) => artistInfo.get(req.query.name ?? ''));
   app.get<{ Querystring: { q?: string; source?: string; limit?: string; offset?: string } }>('/api/artists', async (req) => {
     const q = req.query;
     return summarizeArtists(library.browseTracks(), { q: q.q, source: sourceOf(q.source), limit: num(q.limit), offset: num(q.offset) });

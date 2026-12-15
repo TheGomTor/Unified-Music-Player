@@ -9,7 +9,7 @@ import path from 'node:path';
  * scanner, streaming catalogs by their provider's sync), so "All / Local / Streaming" browsing
  * and FTS5 search are single indexed queries.
  */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 const MIGRATIONS: Record<number, string> = {
   1: `
@@ -193,6 +193,12 @@ const MIGRATIONS: Record<number, string> = {
     CREATE TABLE lyrics_fix (
       track_id TEXT PRIMARY KEY,
       data     TEXT NOT NULL
+    );
+  `,
+  14: `
+    CREATE TABLE artist_info (
+      key  TEXT PRIMARY KEY,
+      data TEXT NOT NULL
     );
   `,
 };
