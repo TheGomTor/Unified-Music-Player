@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { isRadioTrack, parseOnAir, pushOnAir, type OnAir } from '@ump/core';
 import type { PlayerController } from '../player/controller';
 import type { RadioNative } from '../backend/native';
+import { logWarn } from '../log/errorLog';
 
 /** Songs heard on each station (track id → newest first, max 20), kept on the phone and in backups. */
 export const RADIO_PLAYED_KEY = 'ump.radioPlayed.v1';
@@ -36,11 +37,19 @@ export function noteOnAir(controller: PlayerController, stationSourceId: string,
   if (onAir) { played = { ...played, [cur.id]: pushOnAir(played[cur.id] ?? [], onAir) }; save(); }
 }
 
+/** What the phone's radio path last saw for each station (by station id): its audio type, or why it failed. */
+export const radioConnections = new Map<string, { type?: string; error?: string }>();
+
 /** Listens to the phone's radio connection (RadioPlugin) for the whole app session. */
 export function connectOnAir(controller: PlayerController, native: RadioNative | null): () => void {
   if (!native) return () => {};
   const subs: Promise<{ remove(): Promise<void> }>[] = [
     native.addListener('title', (e) => noteOnAir(controller, e.id, e.title)),
+    native.addListener('connected', (e) => { radioConnections.set(e.id, { type: e.type }); }),
+    native.addListener('failed', (e) => {
+      radioConnections.set(e.id, { error: e.reason });
+      logWarn('radio', `Station ${e.id}: the phone couldn't connect (${e.reason})`);
+    }),
   ];
   return () => { for (const s of subs) void s.then((h) => h.remove()); };
 }

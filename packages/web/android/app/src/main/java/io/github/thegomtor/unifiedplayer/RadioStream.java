@@ -28,23 +28,39 @@ final class RadioStream {
         try {
             HttpURLConnection c = open(address);
             int code = c.getResponseCode();
-            if (code != 200) { c.disconnect(); return error(code == 404 ? 404 : 502); }
+            if (code != 200) { c.disconnect(); RadioPlugin.failed(id, "the station answered " + code); return error(code == 404 ? 404 : 502); }
             int metaint = 0;
             try { String m = c.getHeaderField("icy-metaint"); if (m != null) metaint = Integer.parseInt(m.trim()); } catch (NumberFormatException ignored) { }
-            String mime = c.getContentType();
-            if (mime == null || !(mime.startsWith("audio/") || mime.startsWith("application/ogg") || mime.startsWith("video/"))) mime = "audio/mpeg";
-            int semi = mime.indexOf(';');
-            if (semi > 0) mime = mime.substring(0, semi).trim();
+            String sent = c.getContentType();
+            String mime = playableType(sent);
             String name = c.getHeaderField("icy-name");
-            RadioPlugin.started(id, name);
+            RadioPlugin.started(id, name, sent);
             InputStream in = c.getInputStream();
             if (metaint > 0 && metaint < 1_000_000) in = new IcyInputStream(in, metaint, id);
             Map<String, String> h = new HashMap<>();
             h.put("Cache-Control", "no-store");
             return new WebResourceResponse(mime, null, 200, "OK", h, in);
         } catch (IOException | RuntimeException e) {
+            RadioPlugin.failed(id, e.getClass().getSimpleName() + (e.getMessage() != null ? ": " + e.getMessage() : ""));
             return error(502);
         }
+    }
+
+    /**
+     * The audio type under a name the WebView's player knows: stations often send SHOUTcast-era names
+     * ("audio/aacp", "audio/x-aac", "audio/x-mpeg"), which it refuses as "format not supported".
+     */
+    static String playableType(String sent) {
+        String t = sent == null ? "" : sent.toLowerCase(java.util.Locale.ROOT);
+        int semi = t.indexOf(';');
+        if (semi >= 0) t = t.substring(0, semi);
+        t = t.trim();
+        if (t.contains("aac") || t.equals("audio/mp4") || t.equals("audio/x-m4a")) return "audio/aac";
+        if (t.contains("ogg") || t.contains("opus") || t.contains("vorbis")) return "audio/ogg";
+        if (t.contains("flac")) return "audio/flac";
+        if (t.contains("wav")) return "audio/wav";
+        if (t.contains("webm")) return "audio/webm";
+        return "audio/mpeg";
     }
 
     /** Follows up to 5 redirects, also between http and https (HttpURLConnection won't switch protocols itself). */

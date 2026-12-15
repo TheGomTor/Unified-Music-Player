@@ -756,6 +756,23 @@ describe('Radio & Podcasts in the player', () => {
     } finally { vi.useRealTimers(); FakeAudio.failingIf = null; }
   });
 
+  it('plays a station from its own address when the phone\'s radio path fails, for the rest of the session', async () => {
+    engine = new PlaybackEngine(() => new FakeAudio(), (t) => (t.providerId === 'radio' ? `/_ump_radio_/${t.sourceId}?u=x` : `/s/${t.id}`));
+    player = new PlayerController(engine, null, 1);
+    FakeAudio.failingIf = (src) => src.startsWith('/_ump_radio_/');
+    const errors: string[] = [];
+    engine.on('error', (id) => errors.push(id));
+    const station: Track = { ...tr('S1', 'radio'), durationSec: null, url: 'https://r/s1' };
+    player.playTracks([station]);
+    await flush(); await flush();
+    expect(active()!.src).toMatch(/^https:\/\/r\/s1\?ump_live=/);
+    expect(errors).toEqual([]);
+    player.pause(); await flush();
+    player.play(); await flush();
+    expect(active()!.src.startsWith('https://r/s1')).toBe(true);
+    FakeAudio.failingIf = null;
+  });
+
   it('shows what a station says is on air, and keeps the songs per station', async () => {
     const { noteOnAir, stationPlayed } = await import('../src/radio/onAir');
     const station: Track = { ...tr('S1', 'radio'), title: 'Jacaranda FM', durationSec: null, url: 'https://r/s1' };

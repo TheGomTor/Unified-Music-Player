@@ -546,7 +546,9 @@ packages/
   Stations are never preloaded. **Song on air** (phone): stations play through `/_ump_radio_/<uuid>?u=<address>`
   (`MediaWebViewClient` → `RadioStream.java`, which asks with `Icy-MetaData: 1`, follows redirects incl. http↔https, takes the
   ICY metadata blocks out of the audio and reports each new `StreamTitle` through `RadioPlugin` `title` events; also makes stations
-  same-origin, so the EQ reaches them). `radio/onAir.ts` `connectOnAir` → core `parseOnAir` ("Artist - Song"; empty, dashes, web
+  same-origin, so the EQ reaches them). Types the WebView doesn't know (`audio/aacp`, `audio/x-aac`, …) are sent under one it does
+  (`RadioStream.playableType`); a failed connection is reported (`failed` event, logged under "radio"). A station that won't play
+  through this path plays from its own address for the rest of the session (engine `directLive`, logged with the type or reason). `radio/onAir.ts` `connectOnAir` → core `parseOnAir` ("Artist - Song"; empty, dashes, web
   addresses and the station's own name ignored) → `controller.setOnAir` (snapshot `onAir`, only while that station is current) →
   `nowShowing`: Now Playing ("On air" tag + artist · station), mini player, lock screen, widget and car. Each station keeps its
   last 20 songs (`pushOnAir`, localStorage `ump.radioPlayed.v1`, in backups): the station's ⋯ menu › **Played on this station**,

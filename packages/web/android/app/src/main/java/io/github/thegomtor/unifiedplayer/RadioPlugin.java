@@ -15,13 +15,23 @@ public class RadioPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() { if (instance == this) instance = null; }
 
-    static void started(String id, String name) {
+    static void started(String id, String name, String type) {
         RadioPlugin p = instance;
         if (p == null) return;
         JSObject o = new JSObject();
         o.put("id", id);
         if (name != null) o.put("name", name);
+        if (type != null) o.put("type", type);
         p.notifyListeners("connected", o);
+    }
+
+    static void failed(String id, String reason) {
+        RadioPlugin p = instance;
+        if (p == null) return;
+        JSObject o = new JSObject();
+        o.put("id", id);
+        o.put("reason", reason);
+        p.notifyListeners("failed", o);
     }
 
     static void title(String id, String title) {

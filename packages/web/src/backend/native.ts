@@ -277,6 +277,7 @@ export const nativeTidalEmbed: TidalEmbedNative | null = Capacitor.isNativePlatf
 /** Radio stations played through the phone report the song on air (RadioPlugin.java). */
 export interface RadioNative {
   addListener(event: 'title', cb: (e: { id: string; title: string }) => void): Promise<{ remove(): Promise<void> }>;
-  addListener(event: 'connected', cb: (e: { id: string; name?: string }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'connected', cb: (e: { id: string; name?: string; type?: string }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'failed', cb: (e: { id: string; reason: string }) => void): Promise<{ remove(): Promise<void> }>;
 }
 export const nativeRadio: RadioNative | null = Capacitor.isNativePlatform() ? registerPlugin<RadioNative>('Radio') : null;
