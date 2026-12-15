@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { mainArtistOf, formatDuration, isRadioOrPodcast, isYouTubeTrack, playOrder, type Track } from '@ump/core';
+import { mainArtistOf, formatDuration, isRadioOrPodcast, isYouTubeTrack, nowShowing, playOrder, type Track } from '@ump/core';
 import { usePlayer, usePlayerState, useTidalEmbed, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
@@ -128,7 +128,7 @@ export function MiniPlayer({ onOpen, npOpen }: { onOpen: () => void; npOpen: boo
       onPointerDown={(e) => { startY.current = e.clientY; }} onPointerUp={(e) => { if (startY.current != null && startY.current - e.clientY > 40) onOpen(); startY.current = null; }}>
       <div className="mini-progress" style={{ width: duration ? `${(time / duration) * 100}%` : 0 }} />
       {staged && !npOpen ? <MiniVideo key={t.id} track={t} /> : <Artwork track={t} size={42} />}
-      <div className="mini-text"><div className="mini-title ellipsis">{t.title}</div><div className="mini-sub ellipsis">{t.artist}</div></div>
+      <div className="mini-text"><div className="mini-title ellipsis">{nowShowing(t, s.onAir).title}</div><div className="mini-sub ellipsis">{nowShowing(t, s.onAir).artist}</div></div>
       <PlayButton size="sm" />
       <button className="icon-btn" onClick={(e) => { e.stopPropagation(); player.next(); }} disabled={!s.canNext} aria-label="Next"><Icon name="next" /></button>
     </div>
@@ -236,8 +236,10 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
 
       <div className="np-info">
         <div className="np-titles">
-          <h1 className="np-title">{t.title}</h1>
-          {isRadioOrPodcast(t)
+          <h1 className="np-title">{s.onAir ? s.onAir.title : t.title}</h1>
+          {s.onAir
+            ? <span className="np-artist"><span className="on-air">On air</span>{s.onAir.artist ? `${s.onAir.artist} · ` : ''}{t.title}</span>
+            : isRadioOrPodcast(t)
             ? <span className="np-artist">{t.artist}</span>
             : <a className="np-artist" href={href.artist(mainArtistOf(t))} onClick={(e) => { e.preventDefault(); dismiss(() => go(href.artist(mainArtistOf(t)))); }}>{t.artist}</a>}
         </div>

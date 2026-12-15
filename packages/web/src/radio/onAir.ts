@@ -1,0 +1,46 @@
+import { useSyncExternalStore } from 'react';
+import { isRadioTrack, parseOnAir, pushOnAir, type OnAir } from '@ump/core';
+import type { PlayerController } from '../player/controller';
+import type { RadioNative } from '../backend/native';
+
+/** Songs heard on each station (track id → newest first, max 20), kept on the phone and in backups. */
+export const RADIO_PLAYED_KEY = 'ump.radioPlayed.v1';
+
+type Played = Record<string, OnAir[]>;
+const listeners = new Set<() => void>();
+let played: Played = read();
+
+function read(): Played {
+  try {
+    const v = JSON.parse(localStorage.getItem(RADIO_PLAYED_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? v as Played : {};
+  } catch { return {}; }
+}
+function save() {
+  try { localStorage.setItem(RADIO_PLAYED_KEY, JSON.stringify(played)); } catch { /* storage full */ }
+  for (const l of listeners) l();
+}
+
+export function stationPlayed(trackId: string): OnAir[] { return played[trackId] ?? []; }
+export function clearStationPlayed(trackId: string) { const { [trackId]: _gone, ...rest } = played; played = rest; save(); }
+export function usePlayedOn(trackId: string): OnAir[] {
+  return useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => stationPlayed(trackId));
+}
+
+/** Records what a station says is on air: shown by the player (title, lock screen, widget, car) and kept per station. */
+export function noteOnAir(controller: PlayerController, stationSourceId: string, text: string, now = Date.now()) {
+  const cur = controller.getSnapshot().current;
+  if (!cur || !isRadioTrack(cur) || cur.sourceId !== stationSourceId) return;
+  const onAir = parseOnAir(text, cur.title, now);
+  controller.setOnAir(cur.id, onAir);
+  if (onAir) { played = { ...played, [cur.id]: pushOnAir(played[cur.id] ?? [], onAir) }; save(); }
+}
+
+/** Listens to the phone's radio connection (RadioPlugin) for the whole app session. */
+export function connectOnAir(controller: PlayerController, native: RadioNative | null): () => void {
+  if (!native) return () => {};
+  const subs: Promise<{ remove(): Promise<void> }>[] = [
+    native.addListener('title', (e) => noteOnAir(controller, e.id, e.title)),
+  ];
+  return () => { for (const s of subs) void s.then((h) => h.remove()); };
+}

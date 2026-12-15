@@ -44,6 +44,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String DRIVE_ART_PREFIX = "/_ump_drive_art_/";
     static final String ONEDRIVE_PREFIX = "/_ump_onedrive_/";
     static final String ONEDRIVE_ART_PREFIX = "/_ump_onedrive_art_/";
+    static final String RADIO_PREFIX = "/_ump_radio_/";
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
@@ -72,6 +73,10 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (path.startsWith(DRIVE_PREFIX)) return serveDrive(path.substring(DRIVE_PREFIX.length()), request);
             if (path.startsWith(ONEDRIVE_ART_PREFIX)) return serveOneDriveArt(Uri.decode(path.substring(ONEDRIVE_ART_PREFIX.length())));
             if (path.startsWith(ONEDRIVE_PREFIX)) return serveOneDrive(Uri.decode(path.substring(ONEDRIVE_PREFIX.length())), request);
+            if (path.startsWith(RADIO_PREFIX)) {
+                WebResourceResponse r = RadioStream.serve(Uri.decode(path.substring(RADIO_PREFIX.length())), url.getQueryParameter("u"));
+                return r != null ? r : status(400, "Bad Request");
+            }
         }
         return super.shouldInterceptRequest(view, request);
     }

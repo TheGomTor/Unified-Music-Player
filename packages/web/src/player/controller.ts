@@ -1,7 +1,7 @@
 import {
   isSpotifyTrack, isYouTubeTrack, listenOutcome, playThreshold, type ListenOutcome, type ListenInfo,
   createQueue, queueReducer, currentItem, peekNext, hasNext, hasPrevious,
-  type QueueAction, type QueueState, type RepeatMode, type Track,
+  type QueueAction, type QueueState, type RepeatMode, type Track, isRadioTrack, type OnAir,
 } from '@ump/core';
 import { PlaybackEngine, type EngineState } from './engine';
 import { logError, logWarn } from '../log/errorLog';
@@ -20,6 +20,8 @@ export interface PlayerSnapshot {
   sleep: SleepState | null;
   /** Endless radio: similar library songs are added before the queue runs out. */
   endless: boolean;
+  /** The song a radio station says is on air (only while that station is current). */
+  onAir: OnAir | null;
 }
 
 export type SleepState = { endsAt: number; endOfTrack: false } | { endsAt: null; endOfTrack: true };
@@ -29,6 +31,8 @@ export const SLEEP_FADE_SEC = 10;
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 const STORAGE_KEY = 'ump.player.v1';
+/** Waits between tries when a station's connection drops (about a minute in all). */
+const STATION_RETRY_SEC = [2, 5, 10, 15, 15, 15];
 const HISTORY_KEY = 'ump.history.v1';
 const ENDLESS_KEY = 'ump.endless.v1';
 /** Endless radio asks for more songs once fewer than this many are left after the current one. */
@@ -92,10 +96,21 @@ export class PlayerController {
   /** Songs to move past right now: YouTube while hidden, and songs the cast device can't play. */
   private blocked = (t: Track | null | undefined) => Boolean(t && ((this.hidden && this.visibleOnly(t)) || (this.casting && !this.casting(t))));
 
+  private onAir: OnAir | null = null;
+  private onAirFor: string | null = null;
+  /** Reconnecting a station whose connection dropped: tries so far and the waiting timer. */
+  private stationRetry: { id: string; tries: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+
   constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
     this.queue = createQueue(seed);
     this.snapshot = this.build();
-    engine.on('state', (st) => { if (st.status === 'playing') this.quietErrors = false; this.trackListen(st); this.publish(); });
+    engine.on('state', (st) => {
+      if (st.status === 'playing') {
+        this.quietErrors = false;
+        if (this.stationRetry && this.stationRetry.tries > 0 && this.stationRetry.id === this.snapshot.current?.id) { this.stationRetry = null; this.notice = null; }
+      }
+      this.trackListen(st); this.publish();
+    });
     engine.on('ended', () => this.onEnded());
     engine.on('error', (id, msg) => this.onError(id, msg));
     this.restore();
@@ -108,7 +123,7 @@ export class PlayerController {
 
   private build(): PlayerSnapshot {
     const cur = currentItem(this.queue);
-    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, history: this.hiddenProviders.size ? this.history.filter((t) => !this.hiddenProviders.has(t.providerId)) : this.history, sleep: this.sleep, endless: this.endless };
+    return { queue: this.queue, engine: this.engine.state, current: cur?.track ?? null, canNext: hasNext(this.queue), canPrevious: hasPrevious(this.queue) || this.engine.state.currentTime > RESTART_THRESHOLD_SEC, notice: this.notice, onAir: cur && this.onAirFor === cur.track.id ? this.onAir : null, history: this.hiddenProviders.size ? this.history.filter((t) => !this.hiddenProviders.has(t.providerId)) : this.history, sleep: this.sleep, endless: this.endless };
   }
 
   private publish() {
@@ -339,6 +354,8 @@ export class PlayerController {
   }
 
   private onEnded() {
+    // A live station never ends by itself: its connection dropped.
+    if (this.retryStation('the station stopped sending')) return;
     this.consecutiveErrors = 0;
     const wasRepeatOne = this.queue.repeat === 'one';
     if (this.sleep?.endOfTrack) {
@@ -355,6 +372,7 @@ export class PlayerController {
 
   private onError(_trackId: string, message: string) {
     const cur = this.snapshot.current;
+    if (!this.quietErrors && this.retryStation(message)) return;
     const title = cur?.title ?? 'track';
     logError('playback', `${title}${cur ? ` – ${cur.artist} (${cur.providerId})` : ''}: ${message}${this.quietErrors ? ' (skipped quietly at start-up)' : ''}`, _trackId);
     this.consecutiveErrors++;
@@ -373,6 +391,53 @@ export class PlayerController {
       this.flash(`Can't play "${title}": ${message}`);
       this.publish();
     }
+  }
+
+  /**
+   * A station that drops while it should be playing is connected again after 2, 5, 10, 15, 15 and 15 s
+   * (about a minute); then it stops with a message. Nothing else in the queue starts meanwhile.
+   */
+  private retryStation(message: string): boolean {
+    const cur = this.snapshot.current;
+    if (!cur || !isRadioTrack(cur) || !this.wantPlay) return false;
+    let r = this.stationRetry;
+    if (!r || r.id !== cur.id) r = this.stationRetry = { id: cur.id, tries: 0, timer: null };
+    if (r.timer) return true;
+    if (r.tries >= STATION_RETRY_SEC.length) {
+      logError('playback', `${cur.title} (radio): couldn't reconnect: ${message}`, cur.id);
+      this.stationRetry = null;
+      this.wantPlay = false;
+      this.engine.pause();
+      this.flash(`Couldn't reconnect to "${cur.title}". Check your connection and press play to try again.`);
+      this.publish();
+      return true;
+    }
+    if (r.tries === 0) logWarn('playback', `${cur.title} (radio): connection dropped (${message}), reconnecting`);
+    const wait = STATION_RETRY_SEC[r.tries++];
+    this.notice = `Reconnecting to "${cur.title}"…`;
+    if (this.noticeTimer) clearTimeout(this.noticeTimer);
+    const retry = r;
+    retry.timer = setTimeout(() => {
+      retry.timer = null;
+      const now = this.snapshot.current;
+      if (this.stationRetry !== retry || !now || now.id !== retry.id || !this.wantPlay) return;
+      this.engine.load(now, { autoplay: true });
+    }, wait * 1000);
+    this.publish();
+    return true;
+  }
+
+  private stopStationRetry() {
+    if (this.stationRetry?.timer) clearTimeout(this.stationRetry.timer);
+    if (this.stationRetry && this.notice?.startsWith('Reconnecting')) this.notice = null;
+    this.stationRetry = null;
+  }
+
+  /** What a station says is on air (from its stream), for the station with this track id. */
+  setOnAir(trackId: string, onAir: OnAir | null) {
+    this.onAir = onAir;
+    this.onAirFor = onAir ? trackId : null;
+    this.publish();
   }
 
   private flash(msg: string) {
@@ -401,7 +466,7 @@ export class PlayerController {
 
   // ---------- public API ----------
   /** The user started playback: from now on a failing song is reported (quiet skipping is only for the restored song). */
-  private userStarted() { this.quietErrors = false; this.consecutiveErrors = 0; }
+  private userStarted() { this.quietErrors = false; this.consecutiveErrors = 0; this.stopStationRetry(); }
   playTracks(tracks: Track[], startIndex = 0) {
     this.userStarted();
     this.movedOn = true;
@@ -479,7 +544,7 @@ export class PlayerController {
     this.engine.toggle();
   }
   play() { this.resumeOnWake = null; this.wantPlay = true; this.quietErrors = false; this.engine.play(); }
-  pause() { this.resumeOnWake = null; this.wantPlay = false; this.engine.pause(); }
+  pause() { this.resumeOnWake = null; this.wantPlay = false; this.stopStationRetry(); this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
   /** Whether the current song can be jumped within (not TIDAL songs in TIDAL's embed). */
   canSeek(track: Track | null | undefined = this.snapshot.current) { return this.engine.canSeek(track); }

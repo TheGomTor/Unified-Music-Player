@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Track } from '@ump/core';
-import { isYouTubeTrack } from '@ump/core';
+import { isYouTubeTrack, nowShowing } from '@ump/core';
 import { backend } from '../backend';
 import { nativeWidget, type WidgetAction, type WidgetUpdate } from '../backend/native';
 import type { ArtColor } from '../ui/theme';
@@ -9,14 +9,14 @@ import { usePlayer, usePlayerState } from './PlayerContext';
 import type { PlayerSnapshot } from './controller';
 
 /** What the home-screen widget shows for this player state. */
-export function widgetState(s: Pick<PlayerSnapshot, 'current' | 'engine'>, liked: boolean, color: ArtColor,
+export function widgetState(s: Pick<PlayerSnapshot, 'current' | 'engine'> & { onAir?: PlayerSnapshot['onAir'] }, liked: boolean, color: ArtColor,
   yt: { play: boolean; next: boolean; previous: boolean } = { play: false, next: false, previous: false }): WidgetUpdate {
   const t = s.current;
   const st = s.engine.status;
   return {
     hasTrack: t !== null,
-    title: t?.title ?? '',
-    artist: t?.artist ?? '',
+    title: t ? nowShowing(t, s.onAir ?? null).title : '',
+    artist: t ? nowShowing(t, s.onAir ?? null).artist : '',
     playing: t !== null && (st === 'playing' || st === 'loading'),
     liked: t !== null && liked,
     color: argb(color),
