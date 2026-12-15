@@ -353,7 +353,8 @@ packages/
   picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
   API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
-  (albums are playlists: search.list type=playlist, then playlistItems + videos.list) via the YouTube Data API v3 with the
+  (albums are playlists: search.list type=playlist, then playlistItems + videos.list; every song is read, up to
+  `YOUTUBE_PLAYLIST_MAX` = 5,000, 2 quota units per 50 songs, also for picked imports from the user's account) via the YouTube Data API v3 with the
   user's own API key (entered in Settings, stored in the Keystore as `youtube.apiKey`, never in IndexedDB or the repo).
   YouTube songs are ordinary tracks (`youtube:<videoId>`, `core youtubeToTrack`): they go in the queue and in playlists
   next to any other source. Liking one, liking its album or adding it to a playlist saves it to the library

@@ -117,6 +117,12 @@ function friendlyError(status: number, reason: string | undefined, apiMessage: s
 
 interface ApiErrorBody { error?: { code?: number; message?: string; errors?: { reason?: string }[]; details?: { reason?: string }[]; status?: string } }
 
+/**
+ * Most songs read from one YouTube album/playlist (opening it, or importing it from the user's account). Every 50 songs
+ * cost 2 quota units (playlistItems + videos), so 5,000 is 200 of the 10,000 a day; a safety cap, not a usual size.
+ */
+export const YOUTUBE_PLAYLIST_MAX = 5000;
+
 export class YouTubeClient {
   private fetchImpl: typeof fetch;
   private base: string;
@@ -214,7 +220,7 @@ export class YouTubeClient {
    * The songs of an album/playlist in order (playlistItems.list, 1 unit per 50 songs, up to `max`),
    * with durations (videos.list, 1 unit per 50). Deleted, private and non-embeddable videos are left out.
    */
-  async albumSongs(playlistId: string, max = 200): Promise<YouTubeVideo[]> {
+  async albumSongs(playlistId: string, max = YOUTUBE_PLAYLIST_MAX): Promise<YouTubeVideo[]> {
     type Item = { snippet?: { title?: string; videoOwnerChannelTitle?: string; publishedAt?: string; resourceId?: { videoId?: string }; thumbnails?: Record<string, { url?: string }> } };
     const raw: Item[] = [];
     let token: string | undefined;
