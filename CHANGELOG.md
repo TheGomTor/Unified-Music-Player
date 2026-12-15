@@ -1,0 +1,241 @@
+# Tunebridge 1.x — changelog
+
+Each version is the first normal build from `main` that had the change (test APKs from feature branches are left
+out). The version is set by the build number: **1.0.N** = build N (up to #101), **1.1.N** = builds #102–105,
+**1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
+listed here. Newest first. Features and notable fixes only.
+
+## 1.2.84 (build #190)
+- **OneDrive** (Settings › Streaming services › OneDrive): sign in with a personal or work/school Microsoft account and
+  play the music in the OneDrive folders you pick, streamed from OneDrive. Sign-in is switched on once the app's
+  Microsoft registration is added (OneDrive guide, Part 2).
+- Google Drive and OneDrive share one Settings card and folder picker.
+
+## 1.2.82 (build #188)
+- **Google Drive** (Settings › Streaming services › Google Drive): play the music in the Drive folders you pick
+  (My Drive or Shared with me), streamed from Drive, with tags and covers read from the files.
+
+## 1.2.80 (build #186)
+- **Plex** (Settings › Streaming services › Plex): sign in with a code at plex.tv/link, pick your servers' music
+  libraries; songs stream from the server at home or away (Remote Access) and can be cast.
+
+## 1.2.78 (build #184)
+- **Jellyfin** (Settings › Streaming services › Jellyfin): sign in to your server; its songs join the library, stream
+  in original quality and can be cast.
+
+## 1.2.76 (build #182)
+- **Hide voice notes and recordings** (Settings › Music folders, on by default): WhatsApp voice notes, voice and call
+  recordings and Zoom/Teams/Meet audio are hidden from the library, unavailable in playlists and taken out of the queue.
+- **Add music folders by hand** (Settings › Sources › Add a folder), scanned with their tags and covers.
+- Phone songs with no cover now get one downloaded (a cover check that got no answer no longer counts as a cover).
+- **YouTube albums and playlists load every song** (up to 5,000), also when imported from your account.
+- A **liked YouTube album catches up** when opened from YouTube: new songs added, dropped ones removed.
+- Radio & Podcasts: **Copy stream address** in a station's or episode's menu; every station starts at what's on now.
+- Streaming sheet: Radio & Podcasts row lines up with the other services.
+
+## 1.2.67 (build #173)
+- **Library › Removed: Select, Delete and Delete all** (phone files deleted after Android asks), plus **auto delete**
+  of songs removed more than 7 days ago (Settings › Removed songs, on by default).
+- Radio always plays what's on now instead of carrying on from where it was paused.
+
+## 1.2.63 (build #169)
+- **About Tunebridge** card in Settings with the version and edition.
+- Spotify import skips playlists Spotify won't share instead of stopping the whole import.
+
+## 1.2.57 (build #163)
+- **Radio & Podcasts**: internet radio (search, popular by country, genres, Your stations) and podcasts (search,
+  follow, new episodes, carries on where you stopped).
+
+## 1.2.55 (build #161)
+- **Casting** to Chromecast, Google/Nest speakers and TVs for your own and Subsonic songs.
+
+## 1.2.53 (build #159)
+- Builds now come in two editions; 1.x keeps YouTube's rules (Tunebridge 2 is the personal edition).
+
+## 1.2.49 (build #155)
+- **Android Auto**: Recently played, Playlists and Liked songs on the car screen, with car controls.
+- **YouTube video plays in the mini player's cover square**; the floating video box was removed.
+
+## 1.2.46 (build #152)
+- Two-sided crossfade between your songs and Spotify playing inside Tunebridge.
+
+## 1.2.44 (build #150)
+- The "Connect the Spotify app" button was removed (the connection is made by itself).
+
+## 1.2.41 (build #147)
+- **Scrobbling** to Last.fm and ListenBrainz (offline plays sent later).
+- **Your stats** (top songs, artists, albums, genres, listening time) and a **yearly recap**.
+- **Play Spotify inside Tunebridge (test)**: Spotify songs without the Spotify app (Premium, after a built-in test).
+- **Settings in groups of folding cards**, with Open all / Close all.
+
+## 1.2.36 (build #142)
+- **Find duplicates**: keep the best copy, moving playlist places, likes and play counts to it.
+- **Batch Edit info**: change the artist/album of several songs at once.
+
+## 1.2.33 (build #139)
+- **Library › Folders**, and **Settings › Music folders** to switch folders off.
+
+## 1.2.31 (build #137)
+- **Library › Genres and Years** tabs; songs with several artists ("feat.", "A; B") count under each artist.
+
+## 1.2.29 (build #135)
+- Queue **Save as playlist** and **Endless** radio from your library.
+
+## 1.2.27 (build #133)
+- **Home-screen widgets** (small, wide, large).
+
+## 1.2.24 (build #130)
+- **Backup and restore** in one file (merges, never replaces), plus **M3U playlist import/export**.
+
+## 1.2.22 (build #128)
+- **Smart playlists** (rules on plays, ratings, dates, genre, artist, album, year), four ready-made.
+
+## 1.2.20 (build #126)
+- **Lyrics** in Now Playing: from the song's file or .lrc, else LRCLIB; synced lines follow the song.
+
+## 1.2.18 (build #124)
+- **Play counts, skips and 1–5 star ratings**; Songs sort by most played, highest rated, recently played.
+
+## 1.2.12 (build #118)
+- **Error log** (Settings › Error log): share or copy it; crashes and failed songs are recorded.
+
+## 1.2.09 (build #115)
+- **Phone equalizer for Spotify and YouTube songs**; your songs fade out/in around them (crossfade).
+- Fix: no more endless loading spinner when Spotify or YouTube already plays.
+
+## 1.2.05 (build #111)
+- The APK file is named after the app (`Tunebridge-<version>.apk`).
+
+## 1.2.03 (build #109)
+- Fix: a second Spotify connect waits for the first instead of failing.
+
+## 1.2.01 (build #107)
+- **Pick which Spotify and YouTube playlists to import** (nothing automatic); imported playlists get a Spotify/YouTube
+  mark and **Update from Spotify/YouTube**. **Sign in with Google** for your YouTube playlists and liked music.
+- The demo stream was removed. Version numbers move to 1.2.NN.
+
+## 1.1.105 (build #105)
+- The Spotify step-by-step guide button always shows in Settings.
+
+## 1.1.103 (build #103)
+- **Clear** for Recently added on Home (just the list, or also remove its songs). Version numbers move to 1.1.
+
+## 1.0.97 (build #97)
+- **TIDAL paused** until TIDAL allows full-length playback (it only gives this app 30-second previews).
+- TIDAL fixes: sign-in permissions, search, favourites import, stereo quality, and the reason a song fails.
+- Player notices show on top of Now Playing.
+
+## 1.0.87 (build #87)
+- **Step-by-step setup guides** in the app for YouTube, Spotify and TIDAL.
+
+## 1.0.85 (build #85)
+- **One Streaming button** with status lights (green/yellow/red) instead of a tab per service.
+
+## 1.0.83 (build #83)
+- A switched-off streaming service's songs, albums and playlists are hidden until it's switched back on.
+
+## 1.0.81 (build #81)
+- **TIDAL**: sign-in, search, likes, playlists, favourites import and playback.
+
+## 1.0.78 (build #78)
+- **On/off switches** for set-up streaming services.
+
+## 1.0.76 (build #76)
+- Songs that fail right after start-up are skipped without a warning.
+
+## 1.0.74 (build #74)
+- The start-up screen stays for 5 seconds.
+
+## 1.0.72 (build #72)
+- **Start-up screen** with the name and "Bridging all your music"; app name above page titles.
+
+## 1.0.70 (build #70)
+- **Closing the app stops the music** (back on the first screen, or swiping it away).
+
+## 1.0.68 (build #68)
+- YouTube albums in Search.
+
+## 1.0.66 (build #66)
+- **Renamed to Tunebridge.**
+
+## 1.0.64 (build #64)
+- YouTube and Spotify show in the menu and Search only once they're set up.
+
+## 1.0.62 (build #62)
+- The Sound sheet shows only the options that work for the playing song.
+
+## 1.0.59 (build #59)
+- **Android back** goes back through pages and closes overlays.
+
+## 1.0.57 (build #57)
+- **Unified search** across your library, Spotify and YouTube.
+
+## 1.0.55 (build #55)
+- Library › Albums and Artists: **Select + Remove** (with Undo) and **Remove all**.
+
+## 1.0.53 (build #53)
+- **Select** for liked albums and playlist songs, with Undo; Unlike all / Remove all.
+
+## 1.0.50 (build #50)
+- Liked songs: **Select** to unlike several with Undo, and **Unlike all**.
+
+## 1.0.48 (build #48)
+- **Sound**: 10-band EQ with presets, crossfade, speed, sleep timer, volume levelling, mono, balance, skip silence.
+
+## 1.0.46 (build #46)
+- YouTube player can show over the lock screen.
+
+## 1.0.44 (build #44)
+- **One queue for every source**: Spotify songs mix with the rest; YouTube video plays in the cover's place.
+
+## 1.0.42 (build #42)
+- Fix: Spotify seeking restarted the song.
+
+## 1.0.40 (build #40) / 1.0.38 (build #38)
+- Spotify fixes: smaller search pages for development-mode apps; the missing sign-in permission.
+
+## 1.0.36 (build #36)
+- **Spotify**: sign-in, search, likes, playlists and playback through the Spotify app (Premium).
+
+## 1.0.34 (build #34)
+- New **app icon**.
+
+## 1.0.32 (build #32)
+- Floating YouTube video box (removed again in 1.2.49).
+
+## 1.0.30 (build #30)
+- **Picture-in-picture** for YouTube songs when you leave the app.
+
+## 1.0.28 (build #28)
+- Screen stays on (dimmed) while a YouTube song plays.
+
+## 1.0.26 (build #26)
+- **Background playback** with the screen off (wake lock, battery settings help).
+
+## 1.0.24 (build #24)
+- Generated playlist covers.
+
+## 1.0.22 (build #22)
+- **Liked songs and albums** for every source; YouTube songs can be saved to the library.
+
+## 1.0.20 (build #20)
+- Fix: crash on Android 12+ when the media notification stopped.
+
+## 1.0.17 (build #17)
+- **Downloaded covers** for songs without one (MusicBrainz / Cover Art Archive). Fix: a start-up crash.
+
+## 1.0.14 (build #14)
+- **Edit song info** (title, artist, album) written into the music file, with Reset to original.
+
+## 1.0.11 (build #11)
+- **New design**: Home, Library, album and artist pages, full-screen Now Playing, album-colour accent.
+
+## 1.0.9 (build #9)
+- **Remove from library**, with Library › Removed to restore.
+
+## 1.0.7 (build #7)
+- **YouTube Music**: search and play with your own API key.
+
+## 1.0.5 (build #5)
+- First Android app: your phone's music and a Subsonic/Navidrome server in one library and one queue, gapless
+  playback, playlists, search, lock-screen controls.
