@@ -14,7 +14,7 @@ import { pickTextFile, shareFile } from '../ui/shareFile';
 export const BACKUP_UI_KEYS = [
   'ump.sound.v1', 'ump.songSort.v1', 'ump.endless.v1', 'ump.removedAutoDelete.v1', 'ump.streamingOn.v1', 'ump.ytKeepScreenOn.v1', 'ump.ytLockScreen.v1', 'ump.ytFloatCorner.v1',
   'ump.history.v1', 'ump.recentClearedAt.v1', 'ump.recentSearches', 'ump.libtab', 'ump.source',
-  'ump.radio.v1', 'ump.podcasts.v1', 'ump.podcastPos.v1', 'ump.theme.v1',
+  'ump.radio.v1', 'ump.podcasts.v1', 'ump.podcastPos.v1', 'ump.theme.v1', 'ump.lyricsTheme.v1',
 ];
 
 function uiSettings(): Record<string, string> {

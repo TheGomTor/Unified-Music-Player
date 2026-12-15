@@ -1,4 +1,4 @@
-import { fetchLrclib, lyricsCacheFresh, parseLyrics, LRCLIB_URL, type LyricsAnswer, type LyricsCacheEntry, type Track } from '@ump/core';
+import { applyLyricsFix, cleanLyricsOffset, cleanLyricsPick, fetchLrclib, lyricsCacheFresh, parseLyrics, searchLrclib, LRCLIB_URL, type LyricsAnswer, type LyricsCacheEntry, type LyricsFix, type Track } from '@ump/core';
 import type { DB } from './db';
 import type { MusicProvider } from './providers/types';
 
@@ -17,7 +17,46 @@ export class LyricsService {
     try { return JSON.parse(r.data) as LyricsCacheEntry; } catch { return null; }
   }
 
+  /** The song's lyrics with your fixes on top (lyrics_fix: a pick replaces the lookup, the timing is passed along). */
   async get(track: Track, provider: MusicProvider | undefined): Promise<LyricsAnswer> {
+    const fix = this.fix(track.id);
+    if (fix?.pick) return applyLyricsFix(null, fix);
+    return applyLyricsFix(await this.found(track, provider), fix);
+  }
+
+  search(q: { title: string; artist: string; durationSec?: number | null }) {
+    return searchLrclib(q, this.opts.fetch ?? fetch, this.opts.baseUrl ?? LRCLIB_URL);
+  }
+
+  async pick(track: Track, provider: MusicProvider | undefined, pick: unknown): Promise<LyricsAnswer> {
+    const fix: LyricsFix = { ...this.fix(track.id) };
+    const clean = pick == null ? null : cleanLyricsPick(pick);
+    if (pick != null && !clean) throw Object.assign(new Error('There are no lyrics in that'), { statusCode: 400 });
+    if (clean) fix.pick = { ...clean, at: new Date(this.now()).toISOString() }; else delete fix.pick;
+    this.saveFix(track.id, fix);
+    return this.get(track, provider);
+  }
+
+  async setOffset(track: Track, provider: MusicProvider | undefined, offset: number): Promise<LyricsAnswer> {
+    const fix: LyricsFix = { ...this.fix(track.id) };
+    const o = cleanLyricsOffset(offset);
+    if (o) fix.offset = o; else delete fix.offset;
+    this.saveFix(track.id, fix);
+    return this.get(track, provider);
+  }
+
+  private fix(id: string): LyricsFix | null {
+    const r = this.db.prepare('SELECT data FROM lyrics_fix WHERE track_id = ?').get(id) as { data: string } | undefined;
+    if (!r) return null;
+    try { return JSON.parse(r.data) as LyricsFix; } catch { return null; }
+  }
+
+  private saveFix(id: string, fix: LyricsFix) {
+    if (fix.pick || fix.offset) this.db.prepare('INSERT OR REPLACE INTO lyrics_fix(track_id, data) VALUES (?, ?)').run(id, JSON.stringify(fix));
+    else this.db.prepare('DELETE FROM lyrics_fix WHERE track_id = ?').run(id);
+  }
+
+  private async found(track: Track, provider: MusicProvider | undefined): Promise<LyricsAnswer> {
     const own = provider?.readLyrics ? await provider.readLyrics(track.sourceId).catch(() => null) : null;
     const parsed = own && parseLyrics(own.text, own.source);
     if (parsed) return { lyrics: parsed, status: 'found' };

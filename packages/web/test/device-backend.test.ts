@@ -1102,6 +1102,24 @@ describe('lyrics on the phone', () => {
     expect(reads).toEqual(['1']);
   });
 
+  it('searches LRCLIB, keeps a pick for good, and goes back to automatic', async () => {
+    const net = lrclib([{ id: 9, trackName: 'Bohemian Rhapsody', artistName: 'Queen', duration: 359, syncedLyrics: '[00:01.00]Is this the real life' }]);
+    const made = makeDeps({ demo: false, fetch: net.fn, lrclibUrl: 'http://lrclib.test' });
+    const b = new DeviceBackend(made.deps);
+    const results = await b.searchLyrics({ title: 'Bohemian Rhapsody', artist: 'Queen', durationSec: 359 });
+    expect(results).toMatchObject([{ id: 9, synced: true }]);
+    expect(net.calls.at(-1)).toContain('/api/search?track_name=Bohemian+Rhapsody&artist_name=Queen');
+    const mine = await b.pickLyrics(song, { source: 'mine', text: 'My own words' });
+    expect(mine).toMatchObject({ status: 'found', picked: true, lyrics: { source: 'mine', lines: [{ text: 'My own words' }] } });
+    const again = new DeviceBackend(made.deps);
+    expect(await again.lyrics(song)).toMatchObject({ picked: true, lyrics: { source: 'mine' } });
+    await expect(again.pickLyrics(song, { source: 'mine', text: '   ' })).rejects.toThrow();
+    const auto = await again.pickLyrics(song, null);
+    expect(auto.picked).toBeFalsy();
+    expect(auto).toMatchObject({ lyrics: { source: 'lrclib', synced: true } });
+    expect(await made.deps.kv.get(`lyrics.fix.${song.id}`)).toBeFalsy();
+  });
+
   it('respects online lookup off and Wi-Fi only', async () => {
     let type = 'cellular';
     const net = lrclib([]);

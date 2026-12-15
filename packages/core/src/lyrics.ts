@@ -7,7 +7,8 @@ export interface LyricLine {
   time: number | null;
   text: string;
 }
-export type LyricsSource = 'file' | 'lrc' | 'lrclib';
+/** file / lrc: the song's own; lrclib: looked up (or picked by you); mine: lyrics you added yourself. */
+export type LyricsSource = 'file' | 'lrc' | 'lrclib' | 'mine';
 export interface Lyrics {
   synced: boolean;
   lines: LyricLine[];
@@ -130,7 +131,13 @@ export async function fetchLrclib(
 
 /** found: lyrics (possibly an instrumental); none: nobody has them; off: online lookup is off (or not on Wi-Fi); error: lookup failed. */
 export type LyricsStatus = 'found' | 'none' | 'off' | 'error';
-export interface LyricsAnswer { lyrics: Lyrics | null; status: LyricsStatus; message?: string }
+export interface LyricsAnswer {
+  lyrics: Lyrics | null; status: LyricsStatus; message?: string;
+  /** You picked these lyrics yourself (search or your own), instead of the automatic ones. */
+  picked?: boolean;
+  /** Seconds the synced lines are moved: positive = shown earlier (Earlier/Later in the lyrics view). */
+  offset?: number;
+}
 
 /** What's remembered per song: the lyrics, or that none were found (asked again after LYRICS_RETRY_MS). */
 export interface LyricsCacheEntry { at: string; lyrics: Lyrics | null }
@@ -140,4 +147,166 @@ export function lyricsCacheFresh(e: LyricsCacheEntry | null | undefined, now: nu
   if (e.lyrics) return true;
   const at = Date.parse(e.at);
   return Number.isFinite(at) && now - at < LYRICS_RETRY_MS;
+}
+
+// ---------- fixing wrong lyrics: search and pick, timing, your own ----------
+
+/** One LRCLIB search result to pick from. */
+export interface LyricsCandidate {
+  id: number;
+  title: string;
+  artist: string;
+  album: string | null;
+  durationSec: number | null;
+  synced: boolean;
+  instrumental: boolean;
+  /** The lyrics text as LRCLIB has it (synced LRC when there is one, else plain); empty for instrumentals. */
+  text: string;
+}
+
+/** What you picked for a song: an LRCLIB result, or lyrics of your own. Kept for good, until "Back to automatic". */
+export interface LyricsPick { source: 'lrclib' | 'mine'; text: string; lrclibId?: number; instrumental?: boolean }
+/** Per-song fixes: the pick and/or the timing. */
+export interface LyricsFix { pick?: LyricsPick & { at: string }; offset?: number }
+
+/** Offsets are kept to tenths of a second, within ±30 s. */
+export function cleanLyricsOffset(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(Math.max(-30, Math.min(30, n)) * 10) / 10;
+}
+
+export function lyricsFromPick(p: LyricsPick): Lyrics | null {
+  if (p.instrumental) return { synced: false, lines: [], source: p.source, instrumental: true };
+  return parseLyrics(p.text, p.source);
+}
+
+/** Checks a pick from outside (a request, an old store). Null when it has nothing to show. */
+export function cleanLyricsPick(p: unknown): LyricsPick | null {
+  if (!p || typeof p !== 'object') return null;
+  const o = p as Record<string, unknown>;
+  const source = o.source === 'mine' ? 'mine' : o.source === 'lrclib' ? 'lrclib' : null;
+  if (!source) return null;
+  const instrumental = o.instrumental === true;
+  const text = typeof o.text === 'string' ? o.text.slice(0, 200_000) : '';
+  const pick: LyricsPick = { source, text: instrumental ? '' : text };
+  if (instrumental) pick.instrumental = true;
+  if (typeof o.lrclibId === 'number' && Number.isFinite(o.lrclibId)) pick.lrclibId = o.lrclibId;
+  return lyricsFromPick(pick) ? pick : null;
+}
+
+/** The answer with your fixes on top: a pick replaces whatever was found; the offset is passed along. */
+export function applyLyricsFix(found: LyricsAnswer | null, fix: LyricsFix | null | undefined): LyricsAnswer {
+  const offset = cleanLyricsOffset(fix?.offset ?? 0);
+  const picked = fix?.pick ? lyricsFromPick(fix.pick) : null;
+  const base: LyricsAnswer = picked ? { lyrics: picked, status: 'found', picked: true } : (found ?? { lyrics: null, status: 'none' });
+  return offset ? { ...base, offset } : base;
+}
+
+/** The line to light up, with the timing fix: "Earlier" (positive offset) lights lines sooner. */
+export function activeLyricLineAt(lines: LyricLine[], time: number, offset = 0): number {
+  return activeLyricLine(lines, time + offset);
+}
+
+/**
+ * Searches LRCLIB for lyrics to pick from (title + artist; just the words when the artist is empty).
+ * Songs closest to `durationSec` come first, then synced before plain. At most 20.
+ */
+export async function searchLrclib(
+  q: { title: string; artist: string; durationSec?: number | null },
+  fetchFn: typeof fetch,
+  base = LRCLIB_URL,
+): Promise<LyricsCandidate[]> {
+  const title = q.title.trim(), artist = q.artist.trim();
+  if (!title) return [];
+  const params = artist ? new URLSearchParams({ track_name: title, artist_name: artist }) : new URLSearchParams({ q: title });
+  const r = await fetchFn(`${base}/api/search?${params}`);
+  if (!r.ok) throw new Error(`LRCLIB answered ${r.status}`);
+  const rows = await r.json() as (LrclibRecord & { id?: number })[];
+  if (!Array.isArray(rows)) return [];
+  const dur = q.durationSec && q.durationSec > 0 ? q.durationSec : null;
+  const list: LyricsCandidate[] = [];
+  for (const row of rows) {
+    if (typeof row.id !== 'number') continue;
+    const synced = Boolean(row.syncedLyrics && row.syncedLyrics.trim());
+    const text = (synced ? row.syncedLyrics : row.plainLyrics) ?? '';
+    const instrumental = row.instrumental === true;
+    if (!instrumental && !text.trim()) continue;
+    list.push({
+      id: row.id, title: row.trackName ?? title, artist: row.artistName ?? artist, album: row.albumName || null,
+      durationSec: typeof row.duration === 'number' ? row.duration : null, synced, instrumental, text: instrumental ? '' : text,
+    });
+  }
+  const gap = (c: LyricsCandidate) => (dur && c.durationSec != null ? Math.abs(c.durationSec - dur) : 1e9);
+  return list
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => Math.min(gap(a.c), 30) - Math.min(gap(b.c), 30) || Number(b.c.synced) - Number(a.c.synced) || a.i - b.i)
+    .slice(0, 20)
+    .map((x) => x.c);
+}
+
+/** Plain text of lyrics (no time stamps), for showing a preview or sending as plain lyrics. */
+export function plainLyricsText(l: Lyrics): string {
+  return l.lines.map((x) => x.text).join('\n');
+}
+
+/** LRCLIB's publish challenge: a nonce whose SHA-256 with the prefix is at or below the target (both hex). */
+export function lrclibNonceValid(prefix: string, nonce: string, targetBytes: Uint8Array, hash: (b: Uint8Array) => Uint8Array): boolean {
+  const h = hash(new TextEncoder().encode(prefix + nonce));
+  for (let i = 0; i < targetBytes.length; i++) {
+    if (h[i] > targetBytes[i]) return false;
+    if (h[i] < targetBytes[i]) return true;
+  }
+  return true;
+}
+
+function hexBytes(hex: string): Uint8Array {
+  const clean = hex.trim();
+  const out = new Uint8Array(clean.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+/**
+ * Shares lyrics on LRCLIB for everyone (POST /api/publish): asks for a challenge, works out its answer (a
+ * proof of work that takes from seconds to a couple of minutes), then sends the song and the lyrics.
+ * The song needs a title, artist and length. `pause` lets the screen breathe between rounds.
+ */
+export async function publishLrclib(
+  song: { title: string; artist: string; album?: string | null; durationSec?: number | null },
+  lyrics: Lyrics,
+  deps: {
+    fetch: typeof fetch; hash: (b: Uint8Array) => Uint8Array; base?: string;
+    pause?: () => Promise<void>; onProgress?: (tries: number) => void; signal?: AbortSignal;
+  },
+): Promise<void> {
+  const base = deps.base ?? LRCLIB_URL;
+  const dur = song.durationSec && song.durationSec > 0 ? Math.round(song.durationSec) : 0;
+  if (!song.title.trim() || !song.artist.trim() || !dur) throw new Error('The song needs a title, an artist and a length to share its lyrics');
+  if (!lyrics.instrumental && !lyrics.lines.some((l) => l.text.trim())) throw new Error('There are no lyrics to share');
+  const ch = await deps.fetch(`${base}/api/request-challenge`, { method: 'POST' });
+  if (!ch.ok) throw new Error(`LRCLIB answered ${ch.status}`);
+  const { prefix, target } = await ch.json() as { prefix?: string; target?: string };
+  if (!prefix || !target) throw new Error('LRCLIB sent no challenge');
+  const targetBytes = hexBytes(target);
+  let nonce = 0;
+  for (;;) {
+    if (deps.signal?.aborted) throw new Error('Cancelled');
+    if (lrclibNonceValid(prefix, String(nonce), targetBytes, deps.hash)) break;
+    nonce++;
+    if (nonce % 20000 === 0) { deps.onProgress?.(nonce); await (deps.pause?.() ?? Promise.resolve()); }
+  }
+  const fmt = (t: number) => { const m = Math.floor(t / 60), s = t - m * 60; return `[${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}]`; };
+  const body = {
+    trackName: song.title.trim(), artistName: song.artist.trim(), albumName: (song.album ?? '').trim(), duration: dur,
+    plainLyrics: lyrics.instrumental ? '' : plainLyricsText(lyrics),
+    syncedLyrics: lyrics.synced && !lyrics.instrumental ? lyrics.lines.map((l) => `${fmt(l.time ?? 0)} ${l.text}`).join('\n') : '',
+  };
+  const r = await deps.fetch(`${base}/api/publish`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Publish-Token': `${prefix}:${nonce}` }, body: JSON.stringify(body), signal: deps.signal,
+  });
+  if (!r.ok) {
+    let why = '';
+    try { why = ((await r.json()) as { message?: string }).message ?? ''; } catch { /* no reason given */ }
+    throw new Error(`LRCLIB refused the lyrics (${r.status})${why ? `: ${why}` : ''}`);
+  }
 }

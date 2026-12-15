@@ -19,3 +19,6 @@ export function loadLyrics(track: Track): Promise<LyricsAnswer> {
 
 /** Settings changed: ask again. */
 export function forgetLyrics() { cache.clear(); }
+
+/** A song's lyrics were picked or changed: show this answer from now on. */
+export function setLyrics(id: string, answer: LyricsAnswer) { cache.set(id, Promise.resolve(answer)); }

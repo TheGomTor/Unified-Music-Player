@@ -1,9 +1,11 @@
-import { fetchLrclib, lyricsCacheFresh, parseLyrics, LRCLIB_URL, type LyricsAnswer, type LyricsCacheEntry, type Track } from '@ump/core';
+import { applyLyricsFix, cleanLyricsOffset, cleanLyricsPick, fetchLrclib, lyricsCacheFresh, parseLyrics, publishLrclib, searchLrclib, sha256, LRCLIB_URL, type Lyrics, type LyricsAnswer, type LyricsCacheEntry, type LyricsCandidate, type LyricsFix, type LyricsPick, type Track } from '@ump/core';
 import type { KeyValueStore } from './kv';
 
 export interface LyricsOptions { online: boolean; wifiOnly: boolean }
 const OPTIONS_KEY = 'settings.lyrics.v1';
 const cacheKey = (id: string) => `lyrics.${id}`;
+/** Your fixes per song (picked lyrics, timing), kept for good. */
+const fixKey = (id: string) => `lyrics.fix.${id}`;
 
 /**
  * Lyrics on the phone: the song's own (phone songs, read from the file's tags) else LRCLIB, remembered per song
@@ -33,7 +35,50 @@ export class DeviceLyrics {
     await this.deps.kv.set(OPTIONS_KEY, this.options);
   }
 
-  get(track: Track): Promise<LyricsAnswer> {
+  /** The song's lyrics with your fixes on top: a pick replaces the lookup, the timing is passed along. */
+  async get(track: Track): Promise<LyricsAnswer> {
+    const fix = await this.fix(track.id);
+    if (fix?.pick) return applyLyricsFix(null, fix);
+    return applyLyricsFix(await this.found(track), fix);
+  }
+
+  /** LRCLIB results to pick from (an explicit search, so it runs even with Wi-Fi only on). */
+  search(q: { title: string; artist: string; durationSec?: number | null }): Promise<LyricsCandidate[]> {
+    return searchLrclib(q, this.deps.fetch ?? fetch.bind(globalThis), this.deps.baseUrl ?? LRCLIB_URL);
+  }
+
+  /** Keep these lyrics for the song (null: back to the automatic ones). */
+  async pick(track: Track, pick: LyricsPick | null): Promise<LyricsAnswer> {
+    const fix = { ...(await this.fix(track.id)) };
+    const clean = pick && cleanLyricsPick(pick);
+    if (pick && !clean) throw new Error('There are no lyrics in that');
+    if (clean) fix.pick = { ...clean, at: new Date(this.now()).toISOString() }; else delete fix.pick;
+    await this.saveFix(track.id, fix);
+    return this.get(track);
+  }
+
+  async setOffset(track: Track, offset: number): Promise<LyricsAnswer> {
+    const fix = { ...(await this.fix(track.id)) };
+    const o = cleanLyricsOffset(offset);
+    if (o) fix.offset = o; else delete fix.offset;
+    await this.saveFix(track.id, fix);
+    return this.get(track);
+  }
+
+  /** Shares lyrics on LRCLIB for everyone (the publish challenge takes from seconds to a couple of minutes). */
+  publish(track: Track, lyrics: Lyrics, opts: { onProgress?: (tries: number) => void; signal?: AbortSignal } = {}): Promise<void> {
+    return publishLrclib(track, lyrics, {
+      fetch: this.deps.fetch ?? fetch.bind(globalThis), hash: sha256, base: this.deps.baseUrl ?? LRCLIB_URL,
+      pause: () => new Promise((r) => setTimeout(r, 0)), ...opts,
+    });
+  }
+
+  private fix(id: string) { return this.deps.kv.get<LyricsFix>(fixKey(id)); }
+  private async saveFix(id: string, fix: LyricsFix) {
+    if (fix.pick || fix.offset) await this.deps.kv.set(fixKey(id), fix); else await this.deps.kv.delete(fixKey(id));
+  }
+
+  private found(track: Track): Promise<LyricsAnswer> {
     const running = this.pending.get(track.id);
     if (running) return running;
     const p = this.lookup(track).finally(() => this.pending.delete(track.id));

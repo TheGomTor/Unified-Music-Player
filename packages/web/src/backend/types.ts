@@ -1,8 +1,8 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
-import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
+import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
-export type { LyricsAnswer, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
+export type { LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
 
 /** YouTube Music search (Android app). Playback uses YouTube's embedded player, never our audio engine. */
 export interface YouTubeSource {
@@ -270,6 +270,14 @@ export interface Backend {
   setRating(trackId: string, rating: number): Promise<TrackStats>;
   /** A song's lyrics: its own (file / .lrc), else LRCLIB if online lookup is on. Any source (YouTube/Spotify too on the phone). */
   lyrics(track: Track): Promise<LyricsAnswer>;
+  /** LRCLIB results to pick from when a song's lyrics are wrong (closest length first). */
+  searchLyrics(q: { title: string; artist: string; durationSec?: number | null }): Promise<LyricsCandidate[]>;
+  /** Keep these lyrics for the song for good (a search result or your own); null goes back to the automatic ones. */
+  pickLyrics(track: Track, pick: LyricsPick | null): Promise<LyricsAnswer>;
+  /** Move a song's synced lyrics: positive seconds show each line earlier, negative later. 0 clears it. */
+  setLyricsOffset(track: Track, offset: number): Promise<LyricsAnswer>;
+  /** Only on the phone: share lyrics on LRCLIB for everyone (takes up to a couple of minutes). */
+  publishLyrics?(track: Track, lyrics: Lyrics, opts?: { onProgress?: (tries: number) => void; signal?: AbortSignal }): Promise<void>;
   /** Only on-device: online lyrics lookup on/off and Wi-Fi only (the server uses FETCH_LYRICS). */
   lyricsSettings?: {
     get(): Promise<{ online: boolean; wifiOnly: boolean }>;
