@@ -5,6 +5,7 @@ import { MemoryKV } from '../src/backend/kv';
 import { startFakeSubsonic } from '../../server/test/fake-subsonic';
 import { startFakeJellyfin } from './fake-jellyfin';
 import { startFakePlex } from './fake-plex';
+import { startFakeDrive, DRIVE_FOLDER_MIME, type FakeDriveFile } from './fake-drive';
 
 const row = (id: number, over: Partial<NativeAudioTrack> = {}): NativeAudioTrack => ({
   id: String(id), title: `Song ${id}`, artist: 'Phone Artist', album: 'Phone Album', albumId: '77', track: id,
@@ -560,6 +561,118 @@ describe('DeviceBackend + Plex', () => {
     await b2.settings.startPlexSignIn!();
     (b2 as unknown as { plexPin: { id: number } }).plexPin = { id: 43 };
     expect(await b2.settings.checkPlexSignIn!()).toEqual({ ok: false, message: 'The code expired — start again' });
+  });
+});
+
+describe('DeviceBackend + Google Drive', () => {
+  const F = DRIVE_FOLDER_MIME;
+  const files: FakeDriveFile[] = [
+    { id: 'music0000001', name: 'Music', mimeType: F, parent: 'root' },
+    { id: 'photos000001', name: 'Photos', mimeType: F, parent: 'root' },
+    { id: 'album0000001', name: 'Blue Album', mimeType: F, parent: 'music0000001' },
+    { id: 'song00000001', name: '01 Intro.mp3', mimeType: 'audio/mpeg', parent: 'album0000001', modifiedTime: '2026-01-01T00:00:00Z', size: '100' },
+    { id: 'song00000002', name: '02 Second.flac', mimeType: 'application/octet-stream', parent: 'album0000001', modifiedTime: '2026-01-01T00:00:00Z', size: '200' },
+    { id: 'cover0000001', name: 'cover.jpg', mimeType: 'image/jpeg', parent: 'album0000001' },
+    { id: 'song00000003', name: 'Loose Track.m4a', mimeType: 'audio/mp4', parent: 'music0000001', modifiedTime: '2026-01-01T00:00:00Z', size: '300' },
+    { id: 'loop00000001', name: 'Loop', mimeType: F, parent: 'album0000001' },
+    { id: 'shared000001', name: 'Band Demos', mimeType: F, parent: 'elsewhere', shared: true },
+  ];
+  let fake: Awaited<ReturnType<typeof startFakeDrive>>;
+  beforeEach(async () => { fake = await startFakeDrive(files, { pageSize: 2 }); });
+  afterEach(() => fake.close());
+
+  function driveDeps() {
+    const reads: string[] = [];
+    const google = { granted: true, available: async () => ({ available: true }), authorize: async (o: { interactive: boolean; scope?: string }) => {
+      expect(o.scope).toBe('drive');
+      if (!google.granted) throw Object.assign(new Error('Sign in with Google again in Settings'), { code: 'NEEDS_SIGN_IN' });
+      return { token: fake.state.token };
+    } };
+    const native = {
+      fail: new Set<string>(),
+      kept: [] as string[],
+      signedOut: 0,
+      readTags: async ({ fileId }: { fileId: string }) => {
+        reads.push(fileId);
+        if (native.fail.has(fileId)) throw new Error('timeout');
+        if (fileId === 'song00000001') return { title: 'Intro', artist: 'Blue Band', album: 'Blue', albumArtist: 'Blue Band', track: '1/9', year: '2004-05-01', durationMs: '61000', genre: 'Rock', hasCover: true };
+        if (fileId === 'song00000002') return { title: 'Second', artist: 'Blue Band', album: 'Blue', track: '2', durationMs: '120400', hasCover: false };
+        return { hasCover: false };
+      },
+      keepCovers: async ({ ids }: { ids: string[] }) => { native.kept = ids; },
+      signOut: async () => { native.signedOut++; },
+    };
+    const made = makeDeps({ googleNative: google, driveNative: native, driveBaseUrl: fake.url });
+    return { ...made, google, native, reads };
+  }
+
+  it('signs in, browses folders and plays every song in a picked folder and the folders inside it', async () => {
+    const { deps, native, reads } = driveDeps();
+    const b = new DeviceBackend(deps);
+    const drive = b.drive!;
+    expect(await drive.status()).toMatchObject({ available: true, signedIn: false, folders: [] });
+    await drive.signIn();
+    expect(await drive.browse('root')).toEqual([{ id: 'music0000001', name: 'Music' }, { id: 'photos000001', name: 'Photos' }]);
+    expect(await drive.browse('music0000001')).toEqual([{ id: 'album0000001', name: 'Blue Album' }]);
+    expect(await drive.browse('shared')).toEqual([{ id: 'shared000001', name: 'Band Demos' }]);
+    await drive.addFolder({ id: 'music0000001', name: 'Music' });
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats.byProvider.gdrive).toBe(3);
+    expect(providers.find((p) => p.id === 'gdrive')).toMatchObject({ available: true, status: '3 songs in 1 Drive folder' });
+    const songs = (await b.tracks({ provider: 'gdrive', limit: 10 })).tracks;
+    const intro = songs.find((t) => t.sourceId === 'song00000001')!;
+    expect(intro).toMatchObject({ title: 'Intro', artist: 'Blue Band', album: 'Blue', trackNo: 1, year: 2004, durationSec: 61, format: 'mp3', hasArtwork: true, kind: 'streaming' });
+    expect(songs.find((t) => t.sourceId === 'song00000003')).toMatchObject({ title: 'Loose Track', album: 'Music', artist: 'Unknown Artist', hasArtwork: false });
+    expect(b.streamUrl(intro)).toBe('/_ump_drive_/song00000001');
+    expect(b.artworkUrl(intro)).toBe('/_ump_drive_art_/song00000001');
+    expect(native.kept).toEqual(['song00000001']);
+    expect(reads.sort()).toEqual(['song00000001', 'song00000002', 'song00000003']);
+
+    // A rescan reads only new or changed files.
+    reads.length = 0;
+    files.find((f) => f.id === 'song00000002')!.modifiedTime = '2026-02-02T00:00:00Z';
+    await b.refreshAll();
+    expect(reads).toEqual(['song00000002']);
+    files.find((f) => f.id === 'song00000002')!.modifiedTime = '2026-01-01T00:00:00Z';
+
+    // Signing out drops the songs; playlists keep them as unavailable.
+    const pl = await b.createPlaylist('D', [intro.id]);
+    await drive.signOut();
+    expect(native.signedOut).toBe(1);
+    expect((await b.providers()).stats.byProvider.gdrive).toBeUndefined();
+    expect((await b.playlist(pl.id)).entries[0].track).toBeNull();
+    expect(await drive.status()).toMatchObject({ signedIn: false, folders: [], songs: 0 });
+  });
+
+  it('keeps the songs when Drive fails, says when the API is off, and retries unreadable files', async () => {
+    const { deps, native } = driveDeps();
+    const b = new DeviceBackend(deps);
+    await b.drive!.signIn();
+    await b.drive!.addFolder({ id: 'album0000001', name: 'Blue Album' });
+    native.fail.add('song00000002');
+    await b.refreshAll();
+    let songs = (await b.tracks({ provider: 'gdrive', limit: 10 })).tracks;
+    expect(songs.find((t) => t.sourceId === 'song00000002')!.title).toBe('02 Second');
+    expect((await b.drive!.status()).error).toMatch(/Couldn't read 1 file/);
+    native.fail.clear();
+    await b.refreshAll();
+    songs = (await b.tracks({ provider: 'gdrive', limit: 10 })).tracks;
+    expect(songs.find((t) => t.sourceId === 'song00000002')!.title).toBe('Second');
+    expect((await b.drive!.status()).error).toBeNull();
+
+    fake.state.disabled = true;
+    await b.refreshAll();
+    const { stats, providers, refresh } = await b.providers();
+    expect(stats.byProvider.gdrive).toBe(2);
+    expect(providers.find((p) => p.id === 'gdrive')!.available).toBe(false);
+    expect(refresh.lastResults.gdrive.errors[0]).toMatch(/Drive API isn't turned on/);
+
+    // Removing the last folder drops the songs at the next sync.
+    fake.state.disabled = false;
+    await b.drive!.removeFolder('album0000001');
+    await b.refreshAll();
+    expect((await b.providers()).stats.byProvider.gdrive).toBeUndefined();
   });
 });
 

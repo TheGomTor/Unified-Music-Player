@@ -124,6 +124,19 @@ export interface SubsonicSettingsInput { url: string; user: string; password?: s
 /** Jellyfin sign-in as shown in Settings (only a token is kept, never the password). */
 export interface JellyfinSettings { url: string; user: string; serverName: string; signedIn: boolean }
 export interface JellyfinSettingsInput { url: string; user: string; password: string }
+/** Google Drive as shown in Settings. */
+export interface DriveStatus { available: boolean; signedIn: boolean; folders: { id: string; name: string }[]; songs: number; error: string | null }
+export interface DriveSource {
+  status(): Promise<DriveStatus>;
+  subscribe(cb: () => void): () => void;
+  /** Google's account and permission screens (read-only Drive). */
+  signIn(): Promise<void>;
+  signOut(): Promise<void>;
+  /** Folders inside a folder: "root" = My Drive, "shared" = Shared with me. */
+  browse(parent: string): Promise<{ id: string; name: string }[]>;
+  addFolder(f: { id: string; name: string }): Promise<void>;
+  removeFolder(id: string): Promise<void>;
+}
 /** Plex as shown in Settings (tokens are never read back). */
 export interface PlexSettings {
   account: string;
@@ -316,6 +329,8 @@ export interface Backend {
     setPlexLibrary?(serverId: string, key: string, on: boolean): Promise<void>;
     removePlex?(): Promise<void>;
   };
+  /** Only on-device: music in picked Google Drive folders. */
+  drive?: DriveSource;
   /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
   youtube?: YouTubeSource;
   /** Only on-device: Spotify (needs the user's Spotify app client ID, the Spotify app and Premium). */

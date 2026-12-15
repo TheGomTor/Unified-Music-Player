@@ -11,8 +11,9 @@ import { ScrobbleManager } from './scrobble';
 import { ListenHistory } from './listenHistory';
 import { SpotifyService } from './spotify';
 import { TidalService } from './tidal';
-import type { GoogleNative, SpotifyNative, TidalNative } from './native';
+import type { DriveNative, GoogleNative, SpotifyNative, TidalNative } from './native';
 import { YouTubeAccountService } from './youtubeAccount';
+import { GoogleDriveService } from './drive';
 import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
 import { logError } from '../log/errorLog';
@@ -102,6 +103,11 @@ export interface DeviceDeps {
   spotifyNative?: SpotifyNative | null;
   /** Sign in with Google for YouTube (GooglePlugin); null outside the app. */
   googleNative?: GoogleNative | null;
+  /** Google Drive songs (DrivePlugin); without it there's no Drive source. */
+  driveNative?: DriveNative | null;
+  /** Tests: a fake Drive API (also turns the Drive source on without the native side). */
+  driveBaseUrl?: string;
+  driveMediaUrl?: (fileId: string) => string;
   /** The TIDAL plugin (Android app only). */
   tidalNative?: TidalNative | null;
   /** False while TIDAL is paused (features.ts): no TIDAL service at all. Default true. */
@@ -127,7 +133,7 @@ export interface DeviceDeps {
 const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
-const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'plex']);
+const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'plex', 'gdrive']);
 const PASSWORD_KEY = 'subsonic.password';
 /** Jellyfin's access token (Keystore only; the password is never kept). */
 const JELLYFIN_TOKEN_KEY = 'jellyfin.token';
@@ -224,6 +230,7 @@ export class DeviceBackend implements Backend {
   private listens: ListenHistory;
   readonly spotify: SpotifyService;
   readonly youtubeAccount: YouTubeAccountService;
+  readonly drive: GoogleDriveService | undefined;
   readonly tidal: TidalService | undefined;
   private readonly art: DeviceArt;
 
@@ -270,6 +277,10 @@ export class DeviceBackend implements Backend {
     this.spotify.attach(importWriter);
     this.youtubeAccount = new YouTubeAccountService({ kv: deps.kv, native: deps.googleNative ?? null, fetch: deps.fetch, headers: deps.youtubeHeaders, baseUrl: deps.youtubeBaseUrl, now: deps.now });
     this.youtubeAccount.attach(importWriter);
+    this.drive = deps.driveNative || deps.driveBaseUrl ? new GoogleDriveService({
+      kv: deps.kv, google: deps.googleNative ?? null, native: deps.driveNative ?? null, fetch: deps.fetch, baseUrl: deps.driveBaseUrl,
+      onSignOut: async () => { await this.ready; this.dropDrive(); await this.persistCatalog(); this.emit(); },
+    }) : undefined;
     this.tidal = deps.tidal === false ? undefined : new TidalService({ kv: deps.kv, native: deps.tidalNative ?? null, fetch: deps.fetch, now: deps.now });
     this.tidal?.attach({
       saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
@@ -458,6 +469,7 @@ export class DeviceBackend implements Backend {
     if (this.subsonicCfg) list.push({ id: 'subsonic', kind: 'streaming', displayName: 'Subsonic / Navidrome', ...this.info('subsonic') });
     if (this.jellyfinCfg) list.push({ id: 'jellyfin', kind: 'streaming', displayName: 'Jellyfin', ...this.info('jellyfin') });
     if (this.plexCfg) list.push({ id: 'plex', kind: 'streaming', displayName: 'Plex', ...this.info('plex') });
+    if (this.drive && await this.drive.active()) list.push({ id: 'gdrive', kind: 'streaming', displayName: 'Google Drive', ...this.info('gdrive') });
     return { providers: list, stats: this.catalog.stats(), refresh: structuredClone(this.refreshState) };
   }
 
@@ -486,6 +498,8 @@ export class DeviceBackend implements Backend {
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
       if (this.jellyfinCfg) await this.sync('jellyfin', () => this.syncJellyfin());
       if (this.plexCfg) await this.sync('plex', () => this.syncPlex());
+      if (this.drive && await this.drive.active()) await this.sync('gdrive', () => this.syncDrive());
+      else if (this.drive && !(await this.drive.status()).folders.length) this.dropDrive();
       await this.persistCatalog();
     } finally {
       this.refreshState.running = false;
@@ -568,6 +582,26 @@ export class DeviceBackend implements Backend {
     }
     this.status.jellyfin = { available: true, message: `${records.length} songs on ${this.jellyfinCfg?.serverName || new URL(this.jellyfin.cfg.url).host}` };
     return this.catalog.replaceProvider('jellyfin', records, this.isoNow());
+  }
+
+  /** No Drive folders any more (signed out or all removed): their songs leave; playlists keep them as unavailable. */
+  private dropDrive() {
+    delete this.status.gdrive;
+    if (this.catalog.providerEntries('gdrive').length) this.catalog.replaceProvider('gdrive', []);
+  }
+
+  private async syncDrive() {
+    const drive = this.drive!;
+    let records: CatalogInput[];
+    try {
+      records = await drive.scan((done, total) => { this.refreshState.progress = { phase: 'reading tags', processed: done, total }; this.emit(); });
+    } catch (e) {
+      this.status.gdrive = { available: false, message: (e as Error).message };
+      throw e;
+    }
+    const st = await drive.status();
+    this.status.gdrive = { available: true, message: `${records.length} songs in ${st.folders.length} Drive folder${st.folders.length === 1 ? '' : 's'}` + (st.error ? ` · ${st.error}` : '') };
+    return this.catalog.replaceProvider('gdrive', records, this.isoNow());
   }
 
   private async syncPlex() {
@@ -1131,6 +1165,8 @@ export class DeviceBackend implements Backend {
         return this.subsonic ? this.subsonic.streamUrl(t.sourceId) : 'about:invalid#subsonic-not-configured';
       case 'jellyfin':
         return this.jellyfin ? this.jellyfin.streamUrl(t.sourceId) : 'about:invalid#jellyfin-signed-out';
+      case 'gdrive':
+        return (this.deps.driveMediaUrl ?? ((id: string) => `/_ump_drive_/${encodeURIComponent(id)}`))(t.sourceId);
       case 'plex': {
         const sid = plexServerOf(t.sourceId);
         const uri = this.plexUriFor(sid);
@@ -1175,6 +1211,7 @@ export class DeviceBackend implements Backend {
       case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;
       case 'jellyfin': return this.jellyfin ? this.jellyfin.coverArtUrl(ref, size) : null;
+      case 'gdrive': return `/_ump_drive_art_/${encodeURIComponent(ref)}`;
       case 'plex': {
         const sid = plexServerOf(t.sourceId);
         const uri = this.plexUriFor(sid);

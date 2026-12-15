@@ -4,7 +4,7 @@ import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
 import { TIDAL_ENABLED } from './features';
-import { isNativeApp, nativeGoogle, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal } from './native';
+import { isNativeApp, nativeGoogle, nativeDrive, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal } from './native';
 
 export * from './types';
 
@@ -39,6 +39,7 @@ function createBackend(): Backend {
     // Lets the user restrict their YouTube API key to this app (Google Cloud "Android apps" restriction).
     spotifyNative: native ? nativeSpotify : null,
     googleNative: native ? nativeGoogle : null,
+    driveNative: native ? nativeDrive : null,
     tidalNative: native && TIDAL_ENABLED ? nativeTidal : null,
     tidal: TIDAL_ENABLED,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,

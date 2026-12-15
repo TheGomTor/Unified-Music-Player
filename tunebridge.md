@@ -544,6 +544,22 @@ packages/
   `<address><part key>?X-Plex-Token=` (Range; Cast devices get the same URL), covers via `/photo/:/transcode`. A server that can't be
   reached keeps its previous songs (the status says so, with the Remote Access hint when none answers). Sign out forgets the tokens
   and removes the songs. Delete for good keeps them hidden (`SERVER_PROVIDERS`).
+- **Google Drive** (phone only; `core/src/drive.ts` `DriveClient` (`children`, `folders`, `walk`), `isDriveAudio`, `driveRecord`,
+  `driveFileChanged`; `backend/drive.ts` `GoogleDriveService` = `backend.drive`; `DriveAccess.java`, `DrivePlugin.java`; Settings ›
+  Streaming services › Google Drive, `DriveCard` + `DriveFolderPicker` in SettingsView; guide `docs/guides/drive-setup.md` = `#/guide/drive`):
+  music in Drive folders the user picks (My Drive or Shared with me; folders inside them included, each folder once, max 50,000
+  files) joins the library as provider `gdrive` (kind streaming) and streams from Drive. Sign-in is Play services'
+  AuthorizationClient with scope `drive.readonly` (`GooglePlugin.authorize({scope: 'drive'})`, same Google Cloud project and Android
+  client as YouTube sign-in, plus the Drive API enabled and the scope on the consent screen; restricted scope, so testing mode only
+  (test users) until a Google security review). Play services keeps the token; JS asks for one per file listing, and the native side
+  gets its own (`DriveAccess.token`, silent, kept in memory 45 min, refreshed after a 401). Streaming: `/_ump_drive_/<file id>`
+  (MediaWebViewClient proxies `drive/v3/files/<id>?alt=media` with the Authorization header and passes Range through, so the page
+  never sees a token and Web Audio sound works). Tags: `DrivePlugin.readTags` (MediaMetadataRetriever over HTTP with the header;
+  embedded cover saved to `files/drive_art/<id>`, served at `/_ump_drive_art_/<id>`), 3 at a time, only for new or changed files
+  (kv `gdrive.index.v1` by modifiedTime + size); an unreadable file shows by file name (album = folder) and is retried next scan.
+  kv `settings.gdrive.v1` {signedIn, folders}. A failed scan keeps the songs; removing the last folder or signing out drops them
+  (playlists keep them as unavailable; Delete for good keeps them hidden, `SERVER_PROVIDERS`). Not castable yet (CastServer doesn't
+  proxy Drive). An API that's off says so in plain words.
 - **Demo stream removed (v1.2):** no demo songs on the phone or the server. On start-up, songs with ids `mock:*` left by
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
@@ -652,6 +668,8 @@ Follow `docs/release/play-store.md` (personal developer account, worldwide; free
 - YouTube Terms of Service link in Settings › YouTube; privacy policy and guides on a public page.
 - Spotify: the user decides between its own queue (safe), mixing at their own risk, or no Spotify in the public build.
 - Sign in with Google: Google's OAuth verification for `youtube.readonly`, or leave it out of the public build.
+- Google Drive (`drive.readonly`, a restricted scope): Google's verification plus a paid security assessment, or leave Drive out
+  of the public build.
 - If paid (guide Part 8): decide paid vs free with an unlock (Google Play Billing) before the first release, since a free
   app can't become paid; check Spotify's ban on commercial use and YouTube's on charging for its content first.
 
@@ -675,6 +693,8 @@ Order agreed with the user; tick a chunk off once it's tested and merged.
    - 13a [done] Jellyfin (see "Jellyfin").
    - 13b [done] Plex (see "Plex").
 14. Google Drive / OneDrive folders.
+   - 14a [built, testing] Google Drive (see "Google Drive").
+   - 14b OneDrive.
 Play Store care (phase 5): radio/mixes stay to own and server songs (no Spotify/YouTube mixing), Drive sign-in needs Google's
 verification, never offline downloads of Spotify/YouTube songs.
 
@@ -753,6 +773,9 @@ See `.env.example`. Summary:
   sign-in with only the token kept, paging, song fields, Range streaming, restart, sign-out, outage keeps songs, backups without the token.
 - `core/test/plex.test.ts`, `web/test/device-backend.test.ts` (Plex, against `web/test/fake-plex.ts`): code sign-in, tokens only in
   the keystore, address order, library switches, Range streaming, restart, unreachable server keeps songs, expired code, sign-out.
+- `core/test/drive.test.ts`, `web/test/device-backend.test.ts` (Google Drive, against `web/test/fake-drive.ts`): audio detection, tag
+  fallbacks, browsing and paging, nested and looping folders, rescans read only changed files, unreadable files retried, API off,
+  sign-out and removing the last folder drop the songs.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
 - `web/test/home-widget.test.ts`: what the home-screen widget shows (song, playing, like, progress, colour).

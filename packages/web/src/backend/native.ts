@@ -194,12 +194,21 @@ export const nativeTidal: TidalNative | null = Capacitor.isNativePlatform() ? Ti
 export interface GoogleNative {
   available(): Promise<{ available: boolean }>;
   /** A current access token; interactive=false never shows a screen (rejects with code NEEDS_SIGN_IN). */
-  authorize(o: { interactive: boolean }): Promise<{ token: string }>;
+  authorize(o: { interactive: boolean; scope?: 'youtube' | 'drive' }): Promise<{ token: string }>;
+}
+
+/** Google Drive songs on the phone (DrivePlugin.java); streaming is MediaWebViewClient's /_ump_drive_/. */
+export interface DriveNative {
+  readTags(o: { fileId: string }): Promise<import('@ump/core').DriveTags>;
+  keepCovers(o: { ids: string[] }): Promise<void>;
+  signOut(): Promise<void>;
 }
 
 const GooglePluginJs = registerPlugin<GoogleNative>('Google');
 /** Present only inside the Android app. */
 export const nativeGoogle: GoogleNative | null = Capacitor.isNativePlatform() ? GooglePluginJs : null;
+const DrivePluginJs = registerPlugin<DriveNative>('Drive');
+export const nativeDrive: DriveNative | null = Capacitor.isNativePlatform() ? DrivePluginJs : null;
 
 /** The phone's equalizer for Spotify and YouTube songs (AudioEffectsPlugin.java). */
 export interface AudioEffectsNative {

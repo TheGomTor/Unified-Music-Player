@@ -3,7 +3,7 @@ import type { Track } from '@ump/core';
 import { backend } from '../backend';
 import { Icon } from '../ui/icons';
 
-export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic', jellyfin: 'Jellyfin', plex: 'Plex', youtube: 'YouTube', spotify: 'Spotify', tidal: 'TIDAL', radio: 'Radio', podcast: 'Podcast' };
+export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic', jellyfin: 'Jellyfin', plex: 'Plex', gdrive: 'Google Drive', youtube: 'YouTube', spotify: 'Spotify', tidal: 'TIDAL', radio: 'Radio', podcast: 'Podcast' };
 
 export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'kind' | 'providerId'>; compact?: boolean }) {
   const label = PROVIDER_LABEL[track.providerId] ?? track.providerId;

@@ -40,6 +40,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
 
     static final String MEDIA_PREFIX = "/_ump_media_/";
     static final String ART_PREFIX = "/_ump_art_/";
+    static final String DRIVE_PREFIX = "/_ump_drive_/";
+    static final String DRIVE_ART_PREFIX = "/_ump_drive_art_/";
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
@@ -64,6 +66,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         if (path != null && bridge.getHost().equals(url.getHost())) {
             if (path.startsWith(MEDIA_PREFIX)) return serveAudio(path.substring(MEDIA_PREFIX.length()), request);
             if (path.startsWith(ART_PREFIX)) return serveArt(path.substring(ART_PREFIX.length()));
+            if (path.startsWith(DRIVE_ART_PREFIX)) return serveDriveArt(path.substring(DRIVE_ART_PREFIX.length()));
+            if (path.startsWith(DRIVE_PREFIX)) return serveDrive(path.substring(DRIVE_PREFIX.length()), request);
         }
         return super.shouldInterceptRequest(view, request);
     }
@@ -162,6 +166,53 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         } catch (IOException | RuntimeException e) {
             closeQuietly(afd);
             return status(500, "Internal Server Error");
+        }
+    }
+
+    /** A Google Drive song, fetched with the Drive token (never given to the page), passing Range through. */
+    private WebResourceResponse serveDrive(String fileId, WebResourceRequest request) {
+        if (!DriveAccess.FILE_ID.matcher(fileId).matches()) return status(404, "Not Found");
+        java.net.HttpURLConnection c;
+        try {
+            c = DriveAccess.open(bridge.getContext(), fileId, header(request, "Range"));
+        } catch (Exception e) {
+            return status(502, "Bad Gateway");
+        }
+        if (c == null) return status(403, "Forbidden");
+        try {
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) {
+                c.disconnect();
+                return status(code == 416 ? 416 : code == 404 ? 404 : code == 403 ? 403 : 502, code == 416 ? "Range Not Satisfiable" : "Drive Error");
+            }
+            Map<String, String> h = new HashMap<>();
+            h.put("Accept-Ranges", "bytes");
+            h.put("Cache-Control", "no-store");
+            String len = c.getHeaderField("Content-Length");
+            if (len != null) h.put("Content-Length", len);
+            String cr = c.getHeaderField("Content-Range");
+            if (cr != null) h.put("Content-Range", cr);
+            String mime = c.getContentType();
+            if (mime == null || !(mime.startsWith("audio/") || mime.startsWith("video/"))) mime = "audio/mpeg";
+            int semi = mime.indexOf(';');
+            if (semi > 0) mime = mime.substring(0, semi).trim();
+            return new WebResourceResponse(mime, null, code, code == 206 ? "Partial Content" : "OK", h, c.getInputStream());
+        } catch (IOException | RuntimeException e) {
+            c.disconnect();
+            return status(502, "Bad Gateway");
+        }
+    }
+
+    private WebResourceResponse serveDriveArt(String fileId) {
+        if (!DriveAccess.FILE_ID.matcher(fileId).matches()) return status(404, "Not Found");
+        java.io.File f = DriveAccess.artFile(bridge.getContext(), fileId);
+        if (!f.isFile()) return status(404, "Not Found");
+        try {
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "max-age=86400");
+            return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new java.io.FileInputStream(f));
+        } catch (IOException e) {
+            return status(404, "Not Found");
         }
     }
 
