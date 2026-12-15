@@ -10,6 +10,7 @@ import { Artwork, SourceBadge } from './common';
 import { LikeButton } from './Like';
 import { SongStats } from './Stars';
 import { LyricsPanel } from './Lyrics';
+import { Visualizer } from '../visual/Visualizer';
 import { QueueList } from './QueueList';
 import { EndlessSwitch } from './QueueTools';
 import { usePip } from '../ui/pip';
@@ -185,7 +186,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const openMenu = useTrackMenu();
   const dismiss = useBackLayer(open, onClose);
   const [dy, setDy] = useState(0);
-  const [panel, setPanel] = useState<'cover' | 'queue' | 'lyrics'>('cover');
+  const [panel, setPanel] = useState<'cover' | 'queue' | 'lyrics' | 'visual'>('cover');
   const showQueue = panel === 'queue';
   const [showSound, setShowSound] = useState(false);
   const closeSound = useBackLayer(showSound, () => setShowSound(false));
@@ -201,6 +202,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   useEffect(() => { if (open && !s.current) dismiss(); }, [open, s.current]); // queue cleared
   if (!open || !s.current) return null;
   const t = s.current;
+  const canVisual = player.engine.canVisualize(t);
   const upNext = playOrder(s.queue).length - s.queue.position - 1;
 
   return (
@@ -218,6 +220,8 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
       {staged && panel !== 'cover' && <YouTubeStage small track={t} />}
       {showQueue ? (
         <div className="np-queue"><div className="np-queue-head"><h2>Up next</h2><EndlessSwitch compact /></div><QueueList compact /></div>
+      ) : panel === 'visual' && canVisual ? (
+        <div className="np-visual"><Visualizer track={t} /></div>
       ) : panel === 'lyrics' ? (
         <div className="np-lyrics"><LyricsPanel track={t} /></div>
       ) : (
@@ -257,6 +261,9 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         </button>
         {!isRadioOrPodcast(t) && <button className={`pill${panel === 'lyrics' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'lyrics' ? 'cover' : 'lyrics'))} aria-pressed={panel === 'lyrics'}>
           <Icon name="mic" size={18} /> Lyrics
+        </button>}
+        {canVisual && <button className={`pill${panel === 'visual' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'visual' ? 'cover' : 'visual'))} aria-pressed={panel === 'visual'} aria-label="Visualizer">
+          <Icon name="wave" size={18} /><span className="np-foot-label"> Visualizer</span>
         </button>}
         <button className={`pill${showQueue ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'queue' ? 'cover' : 'queue'))} aria-pressed={showQueue}>
           <Icon name="queue" size={18} /> {`Up next${upNext > 0 ? ` · ${upNext}` : ''}`}

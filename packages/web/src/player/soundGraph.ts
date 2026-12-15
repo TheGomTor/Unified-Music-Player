@@ -22,6 +22,9 @@ export interface SoundProcessor {
   levelDb(el: AudioLike): number | null;
   /** Start the audio context if the browser suspended it (call on play). */
   resume(): void;
+  /** Visualizer: the element's frequency spectrum (0–255 per bin) or waveform (128 = silence). False if not routed. */
+  readSpectrum?(el: AudioLike, out: Uint8Array<ArrayBuffer>): boolean;
+  readWave?(el: AudioLike, out: Uint8Array<ArrayBuffer>): boolean;
 }
 
 type Ctx = AudioContext;
@@ -80,6 +83,7 @@ export class WebAudioSound implements SoundProcessor {
       const gain = ctx.createGain();
       const meter = ctx.createAnalyser();
       meter.fftSize = 2048;
+      meter.smoothingTimeConstant = 0.78;
       src.connect(gain);
       gain.connect(this.input!);
       src.connect(meter); // before volume/fades, so a quiet volume isn't mistaken for silence
@@ -130,6 +134,20 @@ export class WebAudioSound implements SoundProcessor {
     for (let i = 0; i < r.buf.length; i++) sum += r.buf[i] * r.buf[i];
     const rms = Math.sqrt(sum / r.buf.length);
     return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
+  }
+
+  readSpectrum(el: AudioLike, out: Uint8Array<ArrayBuffer>): boolean {
+    const r = this.routed.get(el);
+    if (!r) return false;
+    r.meter.getByteFrequencyData(out);
+    return true;
+  }
+
+  readWave(el: AudioLike, out: Uint8Array<ArrayBuffer>): boolean {
+    const r = this.routed.get(el);
+    if (!r) return false;
+    r.meter.getByteTimeDomainData(out);
+    return true;
   }
 
   resume() {

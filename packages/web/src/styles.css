@@ -851,3 +851,13 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--accent);
 .disco-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .disco-mark { flex: none; color: var(--muted); }
 .disco-row.have .disco-mark { color: var(--accent); font-weight: 600; }
+
+/* Visualizer (Now Playing) */
+.np-visual { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.visualizer { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.vis-stage { position: relative; flex: 1; min-height: 180px; }
+.vis-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.vis-ring-art { position: absolute; left: 50%; top: 50%; width: 52%; aspect-ratio: 1; max-height: 52%; transform: translate(-50%, -50%); border-radius: 50%; overflow: hidden; }
+.vis-ring-art .art { width: 100%; height: 100%; border-radius: 50%; }
+.vis-styles { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+@media (max-width: 420px) { .np-foot-label { display: none; } }

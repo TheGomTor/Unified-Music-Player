@@ -422,3 +422,25 @@ describe('Spotify inside Tunebridge: two-sided crossfade', () => {
     expect(ext.calls.at(-1)).toBe('stop');
   });
 });
+
+describe('visualizer', () => {
+  it('routes our own song only while it shows, without changing settings, and reads nothing from others', async () => {
+    const spec = new Uint8Array(8);
+    (proc as FakeProcessor & { readSpectrum?: unknown }).readSpectrum = (el: AudioLike, out: Uint8Array) => { if (!proc.routed.has(el)) return false; out.fill(200); return true; };
+    player.playTracks([tr('a', 'X'), tr('b-remote', 'Y')]);
+    await flush();
+    expect(proc.routed.size).toBe(0); // default sound: nothing needs Web Audio
+    expect(engine.canVisualize(tr('a', 'X'))).toBe(true);
+    expect(engine.canVisualize(tr('b-remote', 'Y'))).toBe(false); // another origin: its sound can't be read
+    expect(engine.readSpectrum(spec)).toBe(false);
+    const stop = engine.startVisualizing();
+    expect(proc.routed.size).toBe(1);
+    expect(engine.readSpectrum(spec)).toBe(true);
+    expect(spec[0]).toBe(200);
+    expect(playing()[0].volume).toBe(1);
+    stop(); stop();
+    player.next();
+    await flush();
+    expect(engine.readSpectrum(spec)).toBe(false);
+  });
+});

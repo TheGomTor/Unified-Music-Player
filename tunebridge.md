@@ -305,6 +305,15 @@ packages/
   The Now Playing Sound sheet shows only what can change the current song (`engine.soundSupport(track)`: effects need a
   same-origin own element, ReplayGain levelling only the element's volume, externals get speed if they have `setSpeed` and
   the sleep fade unless `controlsVolume === false` (Spotify)); Settings › Sound shows everything with a note.
+- **Visualizer** (`visual/Visualizer.tsx`, `visual/math.ts`: `barLevels` (log-spaced 40 Hz–16 kHz), `bassLevel`, `decay`): Now
+  Playing's **Visualizer** button (next to Lyrics; icon only on narrow phones) swaps the cover for a canvas with four styles:
+  Bars, Ring (around the round cover), Wave and Glow (bass pulse + particles), in the look's `--accent` colour; the style is kept
+  (`ump.visualizer.v1`, in backups). Only for songs our own `<audio>` plays from a same-origin address (`engine.canVisualize`):
+  phone, added-folder, Drive/OneDrive and server songs on the computer; the button is hidden for YouTube, Spotify, TIDAL, radio
+  and Subsonic/Jellyfin/Plex on the phone (other origins, whose sound Web Audio can't read). `engine.startVisualizing()` (returns
+  a stop function) routes the playing element through `WebAudioSound` like a sound setting would (`wantsGraph`), and
+  `readSpectrum`/`readWave` read the per-element analyser (before volume and fades). Drawing runs only while it's on screen and
+  stops on `visibilitychange`/`umphidden` (Tunebridge 2 keeps the page "visible"); routing stays once made, which sounds the same.
 - **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
@@ -704,7 +713,7 @@ packages/
 1b. [done] TIDAL songs through TIDAL's embed player with a Nostr key (Tunebridge 2 only, see "TIDAL embed").
 2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
 3. [done] Artist page extras (see "Artist info").
-4. Visualizer (own and server audio only).
+4. [built, testing] Visualizer (see "Visualizer").
 5. Similar music after a search (Deezer related artists).
 6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
@@ -872,6 +881,8 @@ See `.env.example`. Summary:
 - `core/test/artistInfo.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (artist info): exact-name
   matching, facts/members/genres, studio releases only, paging, Wikipedia direct or via Wikidata, disambiguation, 30-day cache,
   off/Wi-Fi only, older copy when offline.
+- `web/test/visualizer.test.ts` + `web/test/sound.test.ts` (visualizer): bar spacing, bass, decay, saved style; routing only while
+  it shows, nothing for other origins.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.
