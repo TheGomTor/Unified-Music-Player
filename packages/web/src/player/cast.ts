@@ -7,11 +7,11 @@ import { logWarn } from '../log/errorLog';
 /**
  * Casting (Google Cast: Chromecast, Google/Nest speakers, TVs with Chromecast built in). The queue stays in
  * Tunebridge; each song is sent to the device. Only songs the device can fetch can be cast: the phone's own songs
- * (served on the Wi-Fi by CastServer while casting) and Subsonic songs (straight from the server). Spotify and
+ * (served on the Wi-Fi by CastServer while casting) and Subsonic and Jellyfin songs (straight from the server). Spotify and
  * YouTube songs are skipped while casting (the controller's setCasting).
  */
 export function castable(t: Track | null | undefined): boolean {
-  return !!t && (t.providerId === 'local' || t.providerId === 'subsonic');
+  return !!t && (t.providerId === 'local' || t.providerId === 'subsonic' || t.providerId === 'jellyfin');
 }
 
 const MIME: Record<string, string> = {

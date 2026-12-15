@@ -3,6 +3,7 @@ import { DEMO_CATALOG, youtubeToTrack, type Track } from '@ump/core';
 import { DeviceBackend, nativeToRecord, type DeviceDeps, type NativeAudioTrack, type PermissionResult } from '../src/backend/device';
 import { MemoryKV } from '../src/backend/kv';
 import { startFakeSubsonic } from '../../server/test/fake-subsonic';
+import { startFakeJellyfin } from './fake-jellyfin';
 
 const row = (id: number, over: Partial<NativeAudioTrack> = {}): NativeAudioTrack => ({
   id: String(id), title: `Song ${id}`, artist: 'Phone Artist', album: 'Phone Album', albumId: '77', track: id,
@@ -384,6 +385,90 @@ describe('DeviceBackend + Subsonic', () => {
     expect(providers.find((p) => p.id === 'subsonic')!.available).toBe(false);
     expect(refresh.lastResults.subsonic.errors[0]).toMatch(/unreachable/);
     fake = await startFakeSubsonic(); // for afterEach
+  });
+});
+
+describe('DeviceBackend + Jellyfin', () => {
+  let fake: Awaited<ReturnType<typeof startFakeJellyfin>>;
+  beforeEach(async () => { fake = await startFakeJellyfin(); });
+  afterEach(() => fake.close());
+
+  it('checks the address and the sign-in before saving anything', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    expect(await b.settings.saveJellyfin!({ url: '', user: 'a', password: 'b' })).toMatchObject({ ok: false, message: /server address/ });
+    expect(await b.settings.saveJellyfin!({ url: 'ftp://x', user: 'a', password: 'b' })).toMatchObject({ ok: false });
+    expect(await b.settings.saveJellyfin!({ url: fake.url, user: fake.user, password: 'wrong' })).toMatchObject({ ok: false, message: /refused the sign-in/ });
+    expect(await b.settings.getJellyfin!()).toBeNull();
+    expect(state.secrets.size).toBe(0);
+  });
+
+  it('keeps only the token, syncs every song, streams with Range, survives a restart and signs out', async () => {
+    const { deps, state } = makeDeps();
+    const kv = deps.kv as MemoryKV;
+    const b = new DeviceBackend(deps);
+    const r = await b.settings.saveJellyfin!({ url: `${fake.url}/web/index.html`, user: fake.user, password: fake.password });
+    expect(r).toMatchObject({ ok: true, message: /Signed in to Home Jelly \(Jellyfin 10\.10\.3\) as Anna/ });
+    expect(fake.state.authHeaders[0]).toMatch(/^MediaBrowser Client="Tunebridge", Device="Android", DeviceId="tunebridge-[0-9a-f]+"/);
+    expect(state.secrets.get('jellyfin.token')).toBe(fake.token);
+    const stored = JSON.stringify([...kv.data]) + JSON.stringify([...state.secrets]);
+    expect(stored).not.toContain(fake.password);
+    expect(JSON.stringify([...kv.data])).not.toContain(fake.token);
+    expect(await b.settings.getJellyfin!()).toEqual({ url: fake.url, user: 'Anna', serverName: 'Home Jelly', signedIn: true });
+
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats.byProvider.jellyfin).toBe(7);
+    expect(providers.find((p) => p.id === 'jellyfin')).toMatchObject({ available: true, status: '7 songs on Home Jelly' });
+    const songs = (await b.tracks({ provider: 'jellyfin', limit: 50 })).tracks;
+    const s1 = songs.find((t) => t.sourceId === 's1')!;
+    expect(s1).toMatchObject({ title: 'Song 1', artist: 'Band; Guest', album: 'First Album', albumArtist: 'Band', trackNo: 1, durationSec: 180, format: 'flac', genre: 'Rock', year: 2001 });
+    expect(songs.find((t) => t.sourceId === 's3')!.replayGainDb).toBe(-6.5);
+    const url = new URL(b.streamUrl(s1));
+    expect(url.pathname).toBe('/Audio/s1/stream');
+    expect(url.searchParams.get('static')).toBe('true');
+    const res = await fetch(url, { headers: { range: 'bytes=0-3' } });
+    expect(res.status).toBe(206);
+    expect(await res.text()).toBe('ID3f');
+    expect(new URL(b.artworkUrl(songs.find((t) => t.sourceId === 's2')!)!).pathname).toBe('/Items/s2/Images/Primary');
+    expect(new URL(b.artworkUrl(s1)!).pathname).toBe('/Items/al1/Images/Primary');
+    expect(b.artworkUrl(songs.find((t) => t.sourceId === 's6')!)).toBeNull();
+    // Songs with several artists count under each.
+    expect((await b.artists({})).artists.map((a) => a.name)).toEqual(expect.arrayContaining(['Band', 'Guest']));
+
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.settings.getJellyfin!())?.signedIn).toBe(true);
+    expect(new URL(b2.streamUrl(s1)).searchParams.get('api_key')).toBe(fake.token);
+
+    const pl = await b.createPlaylist('J', [s1.id]);
+    await b.settings.removeJellyfin!();
+    expect(fake.state.logouts).toBe(1);
+    expect(state.secrets.has('jellyfin.token')).toBe(false);
+    expect((await b.providers()).stats.byProvider.jellyfin).toBeUndefined();
+    expect((await b.playlist(pl.id)).entries[0].track).toBeNull();
+  });
+
+  it('keeps the catalog when the server is down, and a restored backup without the sign-in asks to sign in again', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.settings.saveJellyfin!({ url: fake.url, user: fake.user, password: fake.password });
+    await b.refreshAll();
+    await fake.close();
+    await b.refreshAll();
+    const { stats, providers, refresh } = await b.providers();
+    expect(stats.byProvider.jellyfin).toBe(7);
+    expect(providers.find((p) => p.id === 'jellyfin')!.available).toBe(false);
+    expect(refresh.lastResults.jellyfin.errors[0]).toMatch(/unreachable/);
+    fake = await startFakeJellyfin(); // for afterEach
+
+    const backup = await b.exportBackup();
+    expect(JSON.stringify(backup)).not.toContain('tok-123');
+    const other = makeDeps();
+    const b3 = new DeviceBackend(other.deps);
+    await b3.importBackup(backup);
+    const b4 = new DeviceBackend(other.deps);
+    expect(await b4.settings.getJellyfin!()).toMatchObject({ serverName: 'Home Jelly', signedIn: false });
+    expect((await b4.providers()).providers.find((p) => p.id === 'jellyfin')).toMatchObject({ available: false, status: /sign in again/ });
   });
 });
 
