@@ -728,6 +728,7 @@ See `.env.example`. Summary:
   sleep timer; presets and settings normalisation.
 
 ## Conventions
+- `CHANGELOG.md` lists 1.x versions (first main build with a change). Add a section for each merge to main.
 - TypeScript everywhere, ESM, no build step for server/core (tsx/Vite/Vitest consume TS sources directly).
 - Never put credentials in `packages/web` or in API responses. `api.test.ts` asserts the Subsonic password never leaks.
 - Keep `core` free of I/O and DOM so it stays trivially testable.
