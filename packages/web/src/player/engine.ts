@@ -219,13 +219,49 @@ export class PlaybackEngine {
     if (needsProcessing(s) && !this.processor && this.opts.processor) this.processor = this.opts.processor();
     this.processor?.apply(s);
     // Route what's playing now when it can be processed (same-origin only).
-    if (needsProcessing(s) && this.processor) {
-      if (this.activeTrack && !this.externalActive && this.active.src && this.opts.sameOrigin(this.active.src)) this.processor.route(this.active);
-      if (this.standbyTrackId && this.standby.src && this.opts.sameOrigin(this.standby.src)) this.processor.route(this.standby);
-    }
+    this.routeCurrent();
     for (const a of [this.active, this.standby]) { this.applySpeed(a); this.updateVolume(a); }
     for (const p of this.externals) p.setSpeed?.(s.speed);
     this.opts.externalEffects?.setEq(s);
+  }
+
+  /** Whether the processing graph is needed: a sound setting, or the visualizer reading the sound. */
+  private wantsGraph(): boolean { return needsProcessing(this.sound) || this.visualizing > 0; }
+  private visualizing = 0;
+
+  /**
+   * The visualizer is showing: route our own same-origin songs through Web Audio so their sound can be read.
+   * Returns a function that ends it. Routing stays (a browser rule), which changes nothing you hear.
+   */
+  startVisualizing(): () => void {
+    this.visualizing++;
+    if (!this.processor && this.opts.processor) { this.processor = this.opts.processor(); this.processor?.apply(this.sound); }
+    this.routeCurrent();
+    let done = false;
+    return () => { if (!done) { done = true; this.visualizing--; } };
+  }
+
+  /** Whether the visualizer can show this song's sound: our own element with a same-origin address. */
+  canVisualize(track: Track | null | undefined): boolean {
+    return Boolean(track && this.opts.processor && !this.externalFor(track) && this.opts.sameOrigin(this.urlFor(track)));
+  }
+
+  /** The playing song's spectrum (0–255 per bin) or waveform; false when it can't be read now. */
+  readSpectrum(out: Uint8Array<ArrayBuffer>): boolean {
+    return !this.externalActive && !!this.processor?.readSpectrum?.(this.active, out);
+  }
+  readWave(out: Uint8Array<ArrayBuffer>): boolean {
+    return !this.externalActive && !!this.processor?.readWave?.(this.active, out);
+  }
+
+  private routeCurrent() {
+    if (!this.processor || !this.wantsGraph()) return;
+    if (this.activeTrack && !this.externalActive && this.active.src && this.opts.sameOrigin(this.active.src)) {
+      if (this.processor.route(this.active)) this.updateVolume(this.active);
+    }
+    if (this.standbyTrackId && this.standby.src && this.opts.sameOrigin(this.standby.src)) {
+      if (this.processor.route(this.standby)) this.updateVolume(this.standby);
+    }
   }
 
   /** Fade everything to `f` (0..1): the sleep timer's fade-out. */
@@ -274,7 +310,7 @@ export class PlaybackEngine {
       this.fades.delete(el);
       this[slot] = el = fresh;
     }
-    if (same && this.processor && needsProcessing(this.sound)) this.processor.route(el);
+    if (same && this.processor && this.wantsGraph()) this.processor.route(el);
     this.applySpeed(el);
     return el;
   }
