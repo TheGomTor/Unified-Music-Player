@@ -89,6 +89,23 @@ describe('TIDAL embed player', () => {
     expect(ended()).toBe(1);
   });
 
+  it('fails a song that never starts after 30 s, with the reason, so the queue moves on', async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = await setup();
+      vi.advanceTimersByTime(30000);
+      expect(silent.errors[0]).toMatch(/didn't connect/);
+      const stuck = await setup();
+      stuck.msg({ ump: 'tidal-embed', type: 'stage', step: 'no-play-button' });
+      vi.advanceTimersByTime(30000);
+      expect(stuck.errors[0]).toMatch(/no play button/);
+      const fine = await setup();
+      fine.msg({ ump: 'tidal-embed', type: 'media', event: 'playing', currentTime: 1, duration: 200, paused: false });
+      vi.advanceTimersByTime(30000);
+      expect(fine.errors).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('ignores messages from anywhere else', async () => {
     const { states, msg } = await setup();
     const before = states.length;

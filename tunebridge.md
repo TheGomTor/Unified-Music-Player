@@ -452,7 +452,7 @@ packages/
   (`NostrKey`, secret in the Keystore as `tidal.nostrKey`, @noble/curves schnorr, npub via @scure/base) and only ever signs TIDAL's
   sign-in event (kind 9467, `cleanLoginTemplate`). `TidalEmbedPlugin.install` puts `EMBED_FRAME_SCRIPT` into embed.tidal.com frames
   only (androidx.webkit `addDocumentStartJavaScript`, Tunebridge 2 builds only): it offers `window.nostr` (asks the page, which signs),
-  presses the embed's Login button by itself and holds the first play until sign-in settles, reports position/pause/end of the
+  presses the embed's Login button by itself and holds the first play until sign-in settles, then sends TIDAL's play message and, if nothing starts, presses the embed's play button (`.player tidal-play-trigger`) itself; it reports its steps (`stage`), and a song asked to play that hasn't started within 30 s fails with the reason (logged under "tidal") so the queue moves on; reports position/pause/end of the
   page's media element (`HTMLMediaElement.play` is wrapped to find it) and presses play/pause via the embed's own `commandName`
   messages. Messages: frame → page `{ump:'tidal-embed', type: ready|media|login|nostr}`, page → frame `tidal-embed-cmd` /
   `tidal-embed-reply`, both checked by origin and source. The embed shows where YouTube videos do (`useStagePlayer` in Player.tsx,
