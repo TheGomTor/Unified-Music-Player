@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Fold, setAllFolds, useAllFoldsOpen } from './Fold';
 import { ErrorLogCard } from './ErrorLogCard';
 import { AboutCard } from './AboutCard';
+import { LookCard } from './LookCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
@@ -40,6 +41,9 @@ export function SettingsView() {
       <PageHead back="#/" title="Settings" />
 
       <div className="settings-tools"><OpenAllButton /></div>
+
+      <h3 className="settings-group">Look</h3>
+      <LookCard />
 
       <h3 className="settings-group">Library</h3>
       <Fold id="sources" title="Sources" status={providers.length ? `${plural(providers.filter((p) => p.available).length, 'source')} available` : undefined}>

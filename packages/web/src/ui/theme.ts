@@ -92,6 +92,6 @@ export function useApplyTheme(color: ArtColor) {
     root.setProperty('--accent', `rgb(${color.r} ${color.g} ${color.b})`);
     root.setProperty('--accent-rgb', `${color.r} ${color.g} ${color.b}`);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', `rgb(${Math.round(color.r * 0.12 + 8)}, ${Math.round(color.g * 0.12 + 8)}, ${Math.round(color.b * 0.12 + 11)})`);
+    if (meta && document.documentElement.dataset.theme !== 'daylight') meta.setAttribute('content', `rgb(${Math.round(color.r * 0.12 + 8)}, ${Math.round(color.g * 0.12 + 8)}, ${Math.round(color.b * 0.12 + 11)})`);
   }, [color]);
 }
