@@ -50,6 +50,8 @@ jobs:
           UMP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           UMP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           UMP_VERSION_CODE: ${{ github.run_number }}
+          # The app's Microsoft registration for OneDrive sign-in (public, not a secret); empty = OneDrive sign-in off.
+          ONEDRIVE_CLIENT_ID: ${{ vars.ONEDRIVE_CLIENT_ID }}
         run: |
           # Every run builds both editions from the same code, with the same version code, so either installs
           # over the other (keeping the app's data) as long as it's from the same or a later run.

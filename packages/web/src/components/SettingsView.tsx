@@ -5,7 +5,7 @@ import { AboutCard } from './AboutCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
-import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSettings, type DriveStatus } from '../backend';
+import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSettings, type DriveStatus, type DriveSource } from '../backend';
 import { nativeCar, nativePlayback } from '../backend/native';
 import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
@@ -77,7 +77,8 @@ export function SettingsView() {
         </Fold>
       )}
 
-      {backend.drive && <DriveCard onChanged={() => startRefresh()} />}
+      {backend.drive && <DriveCard source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />}
+      {backend.onedrive && <DriveCard source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />}
       {backend.settings?.startPlexSignIn && <PlexCard onChanged={() => startRefresh()} />}
       {backend.settings?.saveJellyfin && <JellyfinForm onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />}
 
@@ -295,9 +296,25 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-function DriveCard({ onChanged }: { onChanged: () => void }) {
+interface CloudSpec {
+  id: string; title: string; noun: string; guide: GuideId; signInLabel: string; intro: string; unavailable: string;
+  roots: [{ id: 'root'; name: string }, { id: 'shared'; name: string }];
+}
+const GDRIVE_SPEC: CloudSpec = {
+  id: 'gdrive', title: 'Google Drive', noun: 'Drive', guide: 'drive', signInLabel: 'Sign in with Google',
+  intro: 'Play music from folders on your Google Drive. Pick the folders; their songs join your library and stream from Drive when played (needs internet). Tunebridge only reads your files, never changes them. Uses the same Google Cloud project as YouTube sign-in, with the Drive API turned on.',
+  unavailable: 'Google Drive works in the Android app on phones with Google Play services.',
+  roots: [{ id: 'root', name: 'My Drive' }, { id: 'shared', name: 'Shared with me' }],
+};
+const ONEDRIVE_SPEC: CloudSpec = {
+  id: 'onedrive', title: 'OneDrive', noun: 'OneDrive', guide: 'onedrive', signInLabel: 'Sign in with Microsoft',
+  intro: 'Play music from folders on your OneDrive (personal, work or school account). Pick the folders; their songs join your library and stream from OneDrive when played (needs internet). Tunebridge only reads your files, never changes them.',
+  unavailable: 'This build of Tunebridge has no Microsoft app registration yet, so OneDrive sign-in is off. The OneDrive guide shows the app owner how to add it.',
+  roots: [{ id: 'root', name: 'My files' }, { id: 'shared', name: 'Shared with me' }],
+};
+
+function DriveCard({ source: drive, spec, onChanged }: { source: DriveSource; spec: CloudSpec; onChanged: () => void }) {
   const { toast } = useAppData();
-  const drive = backend.drive!;
   const [st, setSt] = useState<DriveStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -310,19 +327,20 @@ function DriveCard({ onChanged }: { onChanged: () => void }) {
     try { await drive.signIn(); setPicking(true); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const signOut = async () => {
-    if (!window.confirm('Sign out of Google Drive? Its songs leave the library; playlists keep them as unavailable. Nothing on Drive changes.')) return;
-    await drive.signOut(); toast('Signed out of Google Drive');
+    if (!window.confirm(`Sign out of ${spec.title}? Its songs leave the library; playlists keep them as unavailable. Nothing on ${spec.noun} changes.`)) return;
+    await drive.signOut(); toast(`Signed out of ${spec.title}`);
   };
   const remove = async (id: string, name: string) => {
-    if (!window.confirm(`Stop using "${name}"? Its songs leave the library at the next sync. Nothing on Drive changes.`)) return;
+    if (!window.confirm(`Stop using "${name}"? Its songs leave the library at the next sync. Nothing on ${spec.noun} changes.`)) return;
     await drive.removeFolder(id); onChanged();
   };
   if (!st) return null;
   const status = !st.signedIn ? 'Not signed in' : st.folders.length ? `${st.folders.length} folder${st.folders.length === 1 ? '' : 's'} · ${st.songs} songs` : 'Signed in · no folders yet';
   return (
-    <Fold id="gdrive" title="Google Drive" status={status} defaultOpen={st.signedIn}>
-      <p className="muted small">Play music from folders on your Google Drive. Pick the folders; their songs join your library and stream from Drive when played (needs internet). Tunebridge only reads your files, never changes them. Uses the same Google Cloud project as YouTube sign-in, with the Drive API turned on.</p>
-      <GuideLink id="drive" />
+    <Fold id={spec.id} title={spec.title} status={status} defaultOpen={st.signedIn}>
+      <p className="muted small">{spec.intro}</p>
+      {st.signedIn && st.account && <p className="small">Signed in as <b>{st.account}</b></p>}
+      <GuideLink id={spec.guide} />
       {st.signedIn && (
         <div className="drive-folders">
           {st.folders.length === 0 && <p className="muted small">No folders yet. Add the folder that holds your music.</p>}
@@ -337,12 +355,12 @@ function DriveCard({ onChanged }: { onChanged: () => void }) {
       {st.error && <div className="notice error">{st.error}</div>}
       {err && <div className="notice error">{err}</div>}
       <div className="actions-row">
-        {!st.signedIn && <button type="button" className="pill accent" disabled={busy || !st.available} onClick={() => void signIn()}>{busy ? 'Signing in…' : 'Sign in with Google'}</button>}
+        {!st.signedIn && <button type="button" className="pill accent" disabled={busy || !st.available} onClick={() => void signIn()}>{busy ? 'Signing in…' : spec.signInLabel}</button>}
         {st.signedIn && <button type="button" className="pill accent" onClick={() => setPicking(true)}>Add a folder</button>}
         {st.signedIn && <button type="button" className="pill danger" onClick={() => void signOut()}>Sign out</button>}
       </div>
-      {!st.available && <p className="muted small">Google Drive works in the Android app on phones with Google Play services.</p>}
-      <DriveFolderPicker open={picking} onClose={() => setPicking(false)} onPick={async (f) => {
+      {!st.available && <p className="muted small">{spec.unavailable}</p>}
+      <DriveFolderPicker source={drive} spec={spec} open={picking} onClose={() => setPicking(false)} onPick={async (f) => {
         await drive.addFolder(f); setPicking(false); toast(`Added "${f.name}" — reading its songs…`); onChanged();
       }} />
     </Fold>
@@ -350,8 +368,9 @@ function DriveCard({ onChanged }: { onChanged: () => void }) {
 }
 
 /** Walks Drive folders (My Drive / Shared with me) to pick one. */
-function DriveFolderPicker({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (f: { id: string; name: string }) => void }) {
-  const [trail, setTrail] = useState<{ id: string; name: string }[]>([{ id: 'root', name: 'My Drive' }]);
+function DriveFolderPicker({ source, spec, open, onClose, onPick }: { source: DriveSource; spec: CloudSpec; open: boolean; onClose: () => void; onPick: (f: { id: string; name: string }) => void }) {
+  const [root, shared] = spec.roots;
+  const [trail, setTrail] = useState<{ id: string; name: string }[]>([root]);
   const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const here = trail[trail.length - 1];
@@ -359,20 +378,20 @@ function DriveFolderPicker({ open, onClose, onPick }: { open: boolean; onClose: 
     if (!open) return;
     let off = false;
     setList(null); setErr(null);
-    backend.drive!.browse(here.id).then((l) => { if (!off) setList(l); }, (e) => { if (!off) setErr((e as Error).message); });
+    source.browse(here.id).then((l) => { if (!off) setList(l); }, (e) => { if (!off) setErr((e as Error).message); });
     return () => { off = true; };
   }, [open, here.id]);
-  useEffect(() => { if (open) setTrail([{ id: 'root', name: 'My Drive' }]); }, [open]);
+  useEffect(() => { if (open) setTrail([root]); }, [open]);
   const top = here.id === 'root' || here.id === 'shared';
   return (
-    <Sheet open={open} onDismiss={onClose} label="Pick a Drive folder">
+    <Sheet open={open} onDismiss={onClose} label={`Pick a ${spec.noun} folder`}>
       <div className="drive-picker">
         <h3>Pick a folder</h3>
         <div className="drive-trail">
           {trail.length === 1 ? (
             <div className="chips">
-              <button type="button" className={`chip${here.id === 'root' ? ' on' : ''}`} onClick={() => setTrail([{ id: 'root', name: 'My Drive' }])}>My Drive</button>
-              <button type="button" className={`chip${here.id === 'shared' ? ' on' : ''}`} onClick={() => setTrail([{ id: 'shared', name: 'Shared with me' }])}>Shared with me</button>
+              <button type="button" className={`chip${here.id === 'root' ? ' on' : ''}`} onClick={() => setTrail([root])}>{root.name}</button>
+              <button type="button" className={`chip${here.id === 'shared' ? ' on' : ''}`} onClick={() => setTrail([shared])}>{shared.name}</button>
             </div>
           ) : (
             <button type="button" className="pill small" onClick={() => setTrail(trail.slice(0, -1))}>‹ {trail[trail.length - 2].name}</button>

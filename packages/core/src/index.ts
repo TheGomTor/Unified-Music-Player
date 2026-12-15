@@ -8,6 +8,7 @@ export * from './subsonic';
 export * from './jellyfin';
 export * from './plex';
 export * from './drive';
+export * from './onedrive';
 export * from './catalog';
 export * from './playlist-store';
 export * from './youtube';
