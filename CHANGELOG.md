@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.69 (build #275)
+- About Tunebridge: **Check for updates** and **Update** are clear coloured buttons now (they looked like plain text).
+
 ## 1.3.67 (build #273)
 - **In-app updates**: Settings › About Tunebridge › **Check for updates** / **Update to X**, and a daily check by itself (switch
   "Check once a day by itself"). Each edition updates only to its own newer builds from main, published to the public
