@@ -682,7 +682,7 @@ packages/
   older versions are deleted from the library, likes, playlists and Removed (`DeviceBackend.purgeDemo`, server `purgeDemo`).
   Previews in a browser can still use them with `?device&demo`; server tests with `MOCK_STREAMING=true` / `mockStreaming`.
 - **Picked import** (`backend/playlistImport.ts` `PlaylistImport`, used by Spotify and by YouTube's Sign in with Google):
-  nothing is imported automatically. Settings › Spotify / YouTube playlists › **Choose what to import** (`components/ImportPicker.tsx`)
+  nothing is imported automatically. Settings › Spotify / YouTube (Your playlists) › **Choose what to import** (`components/ImportPicker.tsx`)
   lists liked songs (id `liked`) and the user's playlists with tick boxes (none ticked). Liked songs become likes (only new
   ones, `importedLikes`, so un-likes stay); each picked playlist becomes an app playlist with `source: {service, remoteId}`
   (core `PlaylistSource`, stored by `PlaylistStore.setSource`, shown as a green Spotify / red YouTube mark on the cover,
@@ -697,7 +697,7 @@ packages/
   AppData reloads playlists whenever the library changes, so imports show without a restart.
 - **Sign in with Google for YouTube** (brought back from the `phase-3` branch; `GooglePlugin.java` with
   `play-services-auth` `AuthorizationClient`, scope `youtube.readonly`; consent shown through `WriteConsentActivity`,
-  which forwards the result data; `backend/youtubeAccount.ts`; Settings card "YouTube playlists"). Google Play services
+  which forwards the result data; `backend/youtubeAccount.ts`; the "Your playlists" part of Settings › YouTube, one card with the API key part "Search and playback"). Google Play services
   keeps the token; only signed-in/name is stored. It needs the one-time Google Cloud setup in the YouTube guide's Part 4
   (Android OAuth client with package + signing SHA-1 in the same project, the user's Gmail as a test user). Search still
   uses the API key. Used only for the picked import of YouTube playlists and liked music (videos in the Music category).
