@@ -379,6 +379,10 @@ export interface Backend {
     /** Signs in with the password (sent once) and keeps only Jellyfin's token. */
     saveJellyfin?(input: JellyfinSettingsInput): Promise<{ ok: boolean; message: string }>;
     removeJellyfin?(): Promise<void>;
+    /** Emby: the same sign-in as Jellyfin (its API is the same); only Emby's token is kept. */
+    getEmby?(): Promise<JellyfinSettings | null>;
+    saveEmby?(input: JellyfinSettingsInput): Promise<{ ok: boolean; message: string }>;
+    removeEmby?(): Promise<void>;
     getPlex?(): Promise<PlexSettings | null>;
     /** Step 1: a code to enter at plex.tv/link. */
     startPlexSignIn?(): Promise<{ code: string; expiresAt: string | null }>;
