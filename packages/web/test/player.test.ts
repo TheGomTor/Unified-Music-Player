@@ -812,3 +812,28 @@ describe('Radio & Podcasts in the player', () => {
     expect(radio.mock.calls.filter((c) => c[0].some((t) => t.providerId === 'radio'))).toEqual([]);
   });
 });
+
+describe('restoring the saved song waits for the library', () => {
+  it('hands the saved song to the player only once the backend is ready, and plays it if play was pressed meanwhile', async () => {
+    const storage = new Map<string, string>();
+    const store = { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => { storage.set(k, v); }, removeItem: (k: string) => { storage.delete(k); } };
+    const song = { id: 'local:1', providerId: 'local', sourceId: '1', kind: 'local' as const, title: 'Carry on', artist: 'Kansas', album: '', durationSec: 300, hasArtwork: false };
+    storage.set('ump.player.v1', JSON.stringify({ tracks: [song], position: 0, shuffle: false, repeat: 'off', volume: 1, muted: false }));
+    const loads: { id: string; autoplay: boolean }[] = [];
+    const engine = {
+      state: { status: 'idle' },
+      on: () => {}, setVolume: () => {}, setMuted: () => {}, preload: () => {}, play: () => { throw new Error('nothing loaded yet'); },
+      toggle: () => { throw new Error('nothing loaded yet'); },
+      load: (t: { id: string }, o: { autoplay: boolean }) => { loads.push({ id: t.id, autoplay: o.autoplay }); },
+      isExternal: () => false,
+    };
+    let release!: () => void;
+    const ready = new Promise<void>((r) => { release = r; });
+    const c = new PlayerController(engine as never, store, 1, ready);
+    expect(c.getSnapshot().current?.id).toBe('local:1');
+    expect(loads).toEqual([]);
+    c.play();
+    release(); await ready; await Promise.resolve();
+    expect(loads).toEqual([{ id: 'local:1', autoplay: true }]);
+  });
+});

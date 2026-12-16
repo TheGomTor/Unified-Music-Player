@@ -59,6 +59,8 @@ export class PlayerController {
    * doesn't start music by itself.
    */
   private quietErrors = false;
+  /** The saved song is waiting for the library to load before it's handed to the player (see the constructor). */
+  private restoring = false;
   private wantPlay = false;
   private notice: string | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,7 +103,11 @@ export class PlayerController {
   /** Reconnecting a station whose connection dropped: tries so far and the waiting timer. */
   private stationRetry: { id: string; tries: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
 
-  constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number) {
+  /**
+   * @param ready resolves once the backend's library is loaded. The saved song is only handed to the player then: before
+   * that the phone doesn't know the song yet, so its address isn't there and it would fail and be skipped at start-up.
+   */
+  constructor(readonly engine: PlaybackEngine, private storage: StorageLike | null = null, seed?: number, private ready?: Promise<unknown>) {
     this.queue = createQueue(seed);
     this.snapshot = this.build();
     engine.on('state', (st) => {
@@ -541,9 +547,11 @@ export class PlayerController {
     if (this.queue.ended) { this.queue = { ...this.queue, ended: false }; this.wantPlay = true; this.engine.play(); this.publish(); return; }
     this.wantPlay = this.engine.state.status !== 'playing' && this.engine.state.status !== 'loading';
     if (this.wantPlay) this.quietErrors = false;
+    // Still waiting for the library: the saved song starts playing once it's handed over (it reads wantPlay).
+    if (this.restoring) { this.publish(); return; }
     this.engine.toggle();
   }
-  play() { this.resumeOnWake = null; this.wantPlay = true; this.quietErrors = false; this.engine.play(); }
+  play() { this.resumeOnWake = null; this.wantPlay = true; this.quietErrors = false; if (!this.restoring) this.engine.play(); }
   pause() { this.resumeOnWake = null; this.wantPlay = false; this.stopStationRetry(); this.engine.pause(); }
   seek(sec: number) { this.engine.seek(sec); }
   /** Whether the current song can be jumped within (not TIDAL songs in TIDAL's embed). */
@@ -625,8 +633,17 @@ export class PlayerController {
       if (cur) {
         this.quietErrors = true;
         this.wantPlay = false;
-        this.engine.load(cur.track, { autoplay: false, startAt: this.resumeAt?.(cur.track) });
-        this.engine.preload(peekNext(this.queue)?.track ?? null);
+        const start = () => {
+          this.restoring = false;
+          // Something else was started meanwhile: that load already happened.
+          if (currentItem(this.queue)?.uid !== cur.uid) return;
+          this.engine.load(cur.track, { autoplay: this.wantPlay, startAt: this.resumeAt?.(cur.track) });
+          this.engine.preload(peekNext(this.queue)?.track ?? null);
+        };
+        if (this.ready) {
+          this.restoring = true;
+          this.ready.then(start, start);
+        } else start();
       }
       this.publish();
     } catch { /* corrupt state: start fresh */ }
