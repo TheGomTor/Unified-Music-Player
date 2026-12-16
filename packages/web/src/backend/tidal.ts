@@ -163,7 +163,8 @@ export class TidalService implements TidalSource {
   // ---------- search ----------
 
   private remember(songs: TidalSong[]): Track[] {
-    for (const s of songs) if (s.artworkUrl) this.art.set(s.track.id, s.artworkUrl);
+    // The cover also rides on the song itself, so a queue restored after a restart still shows it.
+    for (const s of songs) if (s.artworkUrl) { this.art.set(s.track.id, s.artworkUrl); s.track.artworkUrl ??= s.artworkUrl; }
     while (this.art.size > 2000) this.art.delete(this.art.keys().next().value!);
     return songs.map((s) => s.track);
   }

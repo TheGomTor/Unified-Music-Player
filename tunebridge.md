@@ -88,6 +88,8 @@ packages/
   1–3 show the first one, none falls back to the coloured name tile. Recomputed from the songs every time (the `art`
   field of `PlaylistSummary` on both backends; the playlist page computes it from its entries), so nothing is stored.
 - **Covers early:** `usePrefetchCovers` (PlayerContext) fetches the current and next song's big cover (`controller.upNext()`), and Now Playing's cover loads eagerly.
+  Spotify and TIDAL results also put their cover on the song (`Track.artworkUrl`, set in `remember()`), so a queue restored after
+  the app was closed still shows it (`artworkUrl` falls back to it; the services' cover maps only live for the session).
 - **Albums and artists** are grouped by `core/browse.ts` (album artist, falling back to artist; case- and
   accent-insensitive) on both backends, so the server and the phone agree. "Recently added" uses `added_at`, kept
   across syncs; its **Clear** (Home) asks: "Just clear the list" (only albums added after that moment show, localStorage
