@@ -1356,6 +1356,80 @@ describe('backup and M3U on the phone', () => {
     expect(await b2.importBackup(data)).toMatchObject({ playlists: 0, likedSongs: 0, smart: 0, stats: 0, savedTracks: 0, settings: 0 });
   });
 
+  it('restoring on another phone matches phone songs by title and artist, never by Android\'s number alone', async () => {
+    const a = makeDeps({ demo: false });
+    a.state.rows = [row(1, { title: 'Alpha' }), row(2, { title: 'Beta' }), row(3, { title: 'Gamma' })];
+    const b1 = new DeviceBackend(a.deps);
+    await b1.refreshAll();
+    const pl = await b1.createPlaylist('Mix');
+    await b1.setPlaylistEntries(pl.id, ['local:1', 'local:2', 'local:3']);
+    await b1.setTracksLiked(['local:2'], true);
+    await b1.setRating('local:2', 5);
+    await b1.removeTracks(['local:3']);
+    const data = JSON.parse(JSON.stringify(await b1.exportBackup()));
+    // Removed long ago on the old phone.
+    data.removed[0].removedAt = '2020-01-01T00:00:00.000Z';
+
+    // The other phone numbers its songs differently: 1 is Beta, 2 is Gamma, 3 is someone else's song; Alpha isn't there.
+    const b = makeDeps({ demo: false });
+    b.state.rows = [row(1, { title: 'Beta' }), row(2, { title: 'Gamma' }), row(3, { title: 'Delta' })];
+    const b2 = new DeviceBackend(b.deps);
+    await b2.refreshAll();
+    await b2.importBackup(data);
+    const mix = (await b2.playlists()).playlists.find((p) => p.name === 'Mix')!;
+    // Gamma was removed in the backup, so it's left out; Alpha isn't here and shows as unavailable.
+    expect((await b2.playlist(mix.id)).entries.map((e) => [e.track?.title ?? e.missing?.title, e.track?.id ?? null])).toEqual([['Alpha', null], ['Beta', 'local:1']]);
+    expect((await b2.likedSongs()).entries.map((e) => e.track?.id)).toEqual(['local:1']);
+    expect((await b2.trackStats(['local:1', 'local:2']))['local:1']?.rating).toBe(5);
+    // Gamma (local:2 here) is removed, not Delta (local:3); and with a fresh date, so Auto delete waits a week.
+    const removed = (await b2.removedTracks()).tracks;
+    expect(removed.map((t) => [t.id, t.title])).toEqual([['local:2', 'Gamma']]);
+    expect(Date.parse(removed[0].removedAt)).toBeGreaterThan(Date.parse('2025-01-01'));
+    expect((await b2.tracks({ limit: 100 })).tracks.map((t) => t.title).sort()).toEqual(['Beta', 'Delta']);
+  });
+
+  it('never deletes a phone file that no longer is the removed song', async () => {
+    const asked: string[][] = [];
+    const { deps, state } = makeDeps({ demo: false });
+    deps.mediaLibrary = { ...deps.mediaLibrary!, deleteFiles: async (ids) => { asked.push(ids); return ids; } };
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await b.removeTracks(['local:1', 'local:2']);
+    // Android now gives number 1 to another song (e.g. after a reset).
+    state.rows = [row(1, { title: 'Someone else' }), row(2, { title: 'Déjà Vu', artist: 'Café Strings' })];
+    await b.refreshAll();
+    expect(await b.deleteRemoved('all')).toEqual({ deleted: 1, kept: 0 });
+    expect(asked).toEqual([['2']]);
+    expect((await b.removedTracks()).tracks).toEqual([]);
+    expect((await b.tracks({ limit: 100 })).tracks.map((t) => t.title)).toEqual(['Someone else']);
+  });
+
+  it('keeps the phone songs when a scan suddenly finds none or far fewer, until the next scan agrees', async () => {
+    const { deps, state } = makeDeps({ demo: false });
+    state.rows = Array.from({ length: 60 }, (_, i) => row(i + 1));
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const count = async () => (await b.tracks({ limit: 1000 })).total;
+    expect(await count()).toBe(60);
+    state.rows = [];
+    await b.refreshAll();
+    expect(await count()).toBe(60); // kept
+    state.rows = Array.from({ length: 60 }, (_, i) => row(i + 1));
+    await b.refreshAll();
+    expect(await count()).toBe(60);
+    // A real clear-out: kept once, taken when the next scan finds the same.
+    state.rows = state.rows.slice(0, 20);
+    await b.refreshAll();
+    expect(await count()).toBe(60);
+    const again = new DeviceBackend(deps); // also across a restart
+    await again.refreshAll();
+    expect((await again.tracks({ limit: 1000 })).total).toBe(20);
+    // Removing a few songs normally is taken at once.
+    state.rows = state.rows.slice(0, 15);
+    await again.refreshAll();
+    expect((await again.tracks({ limit: 1000 })).total).toBe(15);
+  });
+
   it('writes and reads M3U playlists with phone file paths', async () => {
     const { deps, state } = makeDeps({ demo: false });
     state.rows = [row(1, { relativePath: 'Music/Phone Artist/' }), row(2, { title: 'Déjà Vu', artist: 'Café Strings', relativePath: 'Download/' })];

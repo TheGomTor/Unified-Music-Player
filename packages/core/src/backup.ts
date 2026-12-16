@@ -9,6 +9,7 @@ import type { PlaylistSource } from './playlist';
 import type { TrackStats } from './stats';
 import type { SmartPlaylist } from './smart';
 import { normalizeSound } from './sound';
+import { normalizeText } from './catalog';
 
 export const BACKUP_FORMAT = 'tunebridge-backup';
 export const BACKUP_VERSION = 1;
@@ -179,4 +180,45 @@ export function describeBackupResult(r: BackupResult): string {
     r.settings && p(r.settings, 'setting'),
   ].filter(Boolean);
   return parts.length ? parts.join(', ') : 'nothing new (everything in the backup is already here)';
+}
+
+/** A song's title and artist, compared case-, accent- and space-insensitively. */
+export function sameSongKey(title: string | null | undefined, artist: string | null | undefined): string {
+  const n = (x: string | null | undefined) => normalizeText((x ?? '').trim().replace(/\s+/g, ' '));
+  return `${n(title)}\u0000${n(artist)}`;
+}
+
+/** Id given to a phone song from a backup that isn't on this phone: it never matches a song, so it shows as unavailable. */
+export const MISSING_PHONE_PREFIX = 'local:missing-';
+
+interface SongHere { id: string; title: string; artist: string }
+
+/**
+ * Phone songs (`local:<n>`) are numbered by Android, and the numbers differ between phones (and after a reset), so a
+ * backup's phone song is the same song here only when its title and artist match. Returns the id to use here: the same id
+ * when it matches, else the phone song here with that title and artist, else null (not on this phone). Other sources'
+ * ids are the same everywhere and pass unchanged. A phone song with no title known from the backup gives null.
+ */
+export function phoneIdMapper(data: Pick<BackupData, 'removed' | 'likes' | 'playlists'>, here: { get(id: string): SongHere | null; phoneSongs(): Iterable<SongHere> }) {
+  const known = new Map<string, { title: string | null; artist: string | null }>();
+  for (const r of data.removed) known.set(r.id, { title: r.title, artist: r.artist });
+  for (const t of data.likes.tracks) if (!known.has(t.trackId)) known.set(t.trackId, { title: t.title, artist: t.artist });
+  for (const p of data.playlists) for (const e of p.entries) if (!known.has(e.trackId) && e.title) known.set(e.trackId, { title: e.title, artist: e.artist });
+  let byKey: Map<string, string> | null = null;
+  const find = (key: string) => {
+    if (!byKey) {
+      byKey = new Map();
+      for (const s of here.phoneSongs()) { const k = sameSongKey(s.title, s.artist); if (!byKey.has(k)) byKey.set(k, s.id); }
+    }
+    return byKey.get(key) ?? null;
+  };
+  return (id: string, snap?: { title?: string | null; artist?: string | null }): string | null => {
+    if (!id.startsWith('local:') || id.startsWith(MISSING_PHONE_PREFIX)) return id;
+    const s = snap?.title ? snap : known.get(id);
+    if (!s?.title) return null;
+    const key = sameSongKey(s.title, s.artist);
+    const same = here.get(id);
+    if (same && sameSongKey(same.title, same.artist) === key) return id;
+    return find(key);
+  };
 }

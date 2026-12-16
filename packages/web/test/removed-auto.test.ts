@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dueForDelete } from '../src/components/removedAutoDelete';
+import { dueForDelete, isFolderFile } from '../src/components/removedAutoDelete';
 import { CatalogStore } from '@ump/core';
 
 describe('auto delete of removed songs', () => {
@@ -13,6 +13,11 @@ describe('auto delete of removed songs', () => {
     ];
     expect(dueForDelete(tracks, now)).toEqual(['a', 'c']);
     expect(dueForDelete(tracks, now, 30)).toEqual(['c']);
+  });
+  it('knows songs from added folders, whose files Android deletes without asking', () => {
+    expect(isFolderFile({ id: 'local:d0123456789abcdef', providerId: 'local' })).toBe(true);
+    expect(isFolderFile({ id: 'local:1234', providerId: 'local' })).toBe(false);
+    expect(isFolderFile({ id: 'youtube:d0123456789abcdef', providerId: 'youtube' })).toBe(false);
   });
   it('catalog remove forgets songs', () => {
     const c = new CatalogStore();
