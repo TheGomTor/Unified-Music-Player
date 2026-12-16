@@ -3,6 +3,7 @@ import {
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack, isAudiusTrack, isMixcloudTrack,
 } from '@ump/core';
+import { phoneIdMapper, MISSING_PHONE_PREFIX, sameSongKey } from '@ump/core';
 import { STORAGE_GROUP_LABEL, TIDY_EVERY_MS, isClearableCache, planTidy, storageGroupOf, storedSize, type StorageGroup } from '@ump/core';
 import type { StorageSource, StorageUse, TidyResult } from './types';
 import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
@@ -24,7 +25,7 @@ import { OneDriveService } from './onedrive';
 import { FunkwhaleService } from './funkwhale';
 import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
-import { logError, logInfo } from '../log/errorLog';
+import { logError, logInfo, logWarn } from '../log/errorLog';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
 export interface NativeAudioTrack {
@@ -170,7 +171,7 @@ export interface DeviceDeps {
 
 const CATALOG_PREFIX = 'catalog.v2.';
 const TIDY_KEY = 'storage.tidiedAt.v1';
-const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
+const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', suspiciousScan: 'library.suspiciousScan.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
 const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'emby', 'plex', 'gdrive', 'onedrive', 'funkwhale']);
@@ -682,6 +683,7 @@ export class DeviceBackend implements Backend {
       throw new Error('permission to read music was denied');
     }
     const rows = mergeFolderRows(perm === 'granted' ? await lib.list() : [], folderRows);
+    await this.checkPhoneScan(rows.length);
     const res = this.catalog.replaceProvider('local', rows.map(nativeToRecord), this.isoNow());
     const fromFolders = rows.filter((r) => isAddedFolderSong(r.id)).length;
     this.status.local = {
@@ -691,6 +693,26 @@ export class DeviceBackend implements Backend {
         + (perm !== 'granted' ? ' · music access off: only added folders are read' : ''),
     };
     return res;
+  }
+
+  /**
+   * A scan that suddenly finds no phone songs, or under half of a library over 50, is kept back (Android not ready yet,
+   * storage not mounted, music access taken away): the previous list stays, so songs and their "added" dates don't
+   * vanish. If the next scan finds the same number again, it's real and is taken.
+   */
+  private async checkPhoneScan(found: number) {
+    const before = this.catalog.providerEntries('local').length;
+    const suspicious = before > 0 && (found === 0 || (before > 50 && found < before / 2));
+    const last = await this.deps.kv.get<number>(K.suspiciousScan);
+    if (!suspicious || last === found) {
+      if (last != null) await this.deps.kv.delete(K.suspiciousScan);
+      if (suspicious) logInfo('library', `Phone scan found ${found} of ${before} songs again: taking it`);
+      return;
+    }
+    await this.deps.kv.set(K.suspiciousScan, found);
+    logWarn('library', `Phone scan found only ${found} of ${before} songs: kept the previous list (taken if the next scan finds the same)`);
+    this.status.local = { available: true, message: `${before} songs on this phone · the last scan found only ${found}, so the list was kept; Rescan to check again` };
+    throw new Error(`scan found only ${found} of ${before} phone songs; kept the previous list`);
   }
 
   private async syncSubsonic() {
@@ -887,8 +909,17 @@ export class DeviceBackend implements Backend {
     // Saved streaming songs first, so playlists and likes find them. A song removed here stays removed.
     const saved = d.savedTracks.filter((t) => SAVED_PROVIDERS.has(t.providerId) && !this.catalog.getIncludingHidden(t.id));
     if (saved.length) { await this.saveTracks(saved, false); r.savedTracks = saved.length; }
-    // Removed: hidden here too (and taken out of playlists/likes, as removing does).
-    const newlyRemoved = d.removed.filter((x) => !this.removed.has(x.id));
+    // Phone songs are numbered by Android, differently on each phone: only take them when the title and artist match.
+    const here = (id: string) => { const e = this.catalog.getIncludingHidden(id); return e && e.providerId === 'local' ? e : null; };
+    const mapId = phoneIdMapper(d, { get: here, phoneSongs: () => this.catalog.providerEntries('local') });
+    const mapped = <T extends { trackId: string }>(x: T, snap: { title?: string | null; artist?: string | null }): T | null => {
+      const id = mapId(x.trackId, snap);
+      return id ? { ...x, trackId: id } : null;
+    };
+    // Removed: hidden here too (and taken out of playlists/likes, as removing does). A removed phone song that isn't on
+    // this phone is left out, and the date starts again from now, so Auto delete never acts on a restore at once.
+    const restoredRemoved = d.removed.flatMap((x) => { const id = mapId(x.id, x); return id ? [{ ...x, id, removedAt: this.isoNow() }] : []; });
+    const newlyRemoved = restoredRemoved.filter((x) => !this.removed.has(x.id));
     if (newlyRemoved.length) {
       const inLib = newlyRemoved.filter((x) => this.catalog.get(x.id)).map((x) => x.id);
       if (inLib.length) await this.removeTracks(inLib);
@@ -898,17 +929,19 @@ export class DeviceBackend implements Backend {
       r.removed = newlyRemoved.length;
     }
     const isRemoved = (id: string) => this.removed.has(id);
-    r.likedSongs = this.likesStore.restoreTracks(d.likes.tracks.filter((t) => !isRemoved(t.trackId)));
+    r.likedSongs = this.likesStore.restoreTracks(d.likes.tracks.flatMap((t) => { const m = mapped(t, t); return m && !isRemoved(m.trackId) ? [m] : []; }));
     r.likedAlbums = this.likesStore.restoreAlbums(d.likes.albums);
     if (r.likedSongs || r.likedAlbums) await this.persistLikes();
-    const stats = mergeStats((id) => this.statsStore.many([id])[id], d.stats);
+    const stats = mergeStats((id) => this.statsStore.many([id])[id], d.stats.flatMap(([id, st]) => { const m = mapId(id); return m ? [[m, st] as [string, typeof st]] : []; }));
     for (const [id, s] of stats) this.statsStore.put(id, s);
     if (stats.length) { await this.persistStats(); r.stats = stats.length; }
     const smart = smartToAdd(this.smartStore.list(), d.smart);
     for (const s of smart) { try { this.smartStore.create(s, s.id, s.createdAt || this.isoNow()); r.smart++; } catch { /* skip a broken one */ } }
     if (r.smart) await this.persistSmart();
     const current = this.playlistStore.toJSON().playlists.map((p) => ({ name: p.name, source: p.source, trackIds: p.entries.map((e) => e.trackId) }));
-    for (const p of playlistsToAdd(current, d.playlists)) {
+    // A phone song that isn't on this phone keeps its place, shown as unavailable.
+    const playlists = d.playlists.map((p) => ({ ...p, entries: p.entries.map((e) => mapped(e, e) ?? { ...e, trackId: MISSING_PHONE_PREFIX + e.trackId.slice('local:'.length) }) }));
+    for (const p of playlistsToAdd(current, playlists)) {
       const pl = this.playlistStore.create(p.name);
       this.playlistStore.restoreEntries(pl.id, p.entries.filter((e) => !isRemoved(e.trackId)));
       if (p.source) this.playlistStore.setSource(pl.id, p.source);
@@ -1231,15 +1264,33 @@ export class DeviceBackend implements Backend {
     const ids = (trackIds === 'all' ? [...this.removed.keys()] : [...new Set(trackIds)])
       .filter((id) => { const r = this.removed.get(id); return r && !r.deleted; });
     const gone = new Set(ids.filter((id) => this.removed.get(id)!.providerId !== 'local'));
-    const phone = ids.filter((id) => this.removed.get(id)!.providerId === 'local');
+    // Only delete a phone file that is still the song that was removed (Android's numbers can point at another song,
+    // e.g. after a reset or a backup from another phone). A mismatch means the entry is stale: it leaves Removed, so
+    // the song it now points at shows again, and its file is left alone.
+    const stale: string[] = [];
+    const phone = ids.filter((id) => {
+      const r = this.removed.get(id)!;
+      if (r.providerId !== 'local') return false;
+      const now = this.catalog.getIncludingHidden(id);
+      if (now && r.title && sameSongKey(now.title, now.artist) !== sameSongKey(r.title, r.artist)) { stale.push(id); return false; }
+      return true;
+    });
+    if (stale.length) {
+      for (const id of stale) this.removed.delete(id);
+      this.catalog.setHidden(this.removed.keys());
+      logWarn('library', `Not deleted: ${stale.length} removed phone song(s) now point at a different song; taken out of Removed`);
+    }
     const lib = this.deps.mediaLibrary;
     if (phone.length && lib?.deleteFiles) {
       const prefix = 'local:';
       const done = await lib.deleteFiles(phone.map((id) => id.slice(prefix.length)));
       for (const src of done) gone.add(prefix + src);
     }
-    const kept = ids.length - gone.size;
-    if (!gone.size) return { deleted: 0, kept };
+    const kept = ids.length - stale.length - gone.size;
+    if (!gone.size) {
+      if (stale.length) { await this.persistRemoved(); this.emit(); }
+      return { deleted: 0, kept };
+    }
     for (const id of gone) this.removed.set(id, { ...this.removed.get(id)!, deleted: true });
     // Server songs (Subsonic, Jellyfin) stay hidden: the sync would only bring them back.
     const fromCatalog = this.catalog.remove([...gone].filter((id) => !SERVER_PROVIDERS.has(this.removed.get(id)!.providerId)));

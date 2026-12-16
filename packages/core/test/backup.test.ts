@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeBackup, mergeStats, mergeUiSettings, parseBackup, playlistsToAdd, smartToAdd, describeBackupResult, EMPTY_RESULT, cleanSmartInput, type BackupData, type SmartPlaylist, type TrackStats } from '../src';
+import { makeBackup, phoneIdMapper, MISSING_PHONE_PREFIX, mergeStats, mergeUiSettings, parseBackup, playlistsToAdd, smartToAdd, describeBackupResult, EMPTY_RESULT, cleanSmartInput, type BackupData, type SmartPlaylist, type TrackStats } from '../src';
 
 const data: BackupData = {
   playlists: [{ name: 'Mix', entries: [{ trackId: 'local:1', title: 'A', artist: 'X' }] }],
@@ -60,5 +60,23 @@ describe('backup files', () => {
   it('describes what a restore added', () => {
     expect(describeBackupResult({ ...EMPTY_RESULT, playlists: 2, likedSongs: 1 })).toBe('2 playlists, 1 liked song');
     expect(describeBackupResult(EMPTY_RESULT)).toMatch(/nothing new/);
+  });
+});
+
+describe('phone songs in a backup from another phone', () => {
+  const data = {
+    removed: [{ id: 'local:9', providerId: 'local', kind: 'local' as const, title: 'Gone', artist: 'X', album: '', removedAt: '' }],
+    likes: { tracks: [{ trackId: 'local:1', title: 'Déjà  Vu', artist: 'Café', album: '', likedAt: '' }], albums: [] },
+    playlists: [{ name: 'p', entries: [{ trackId: 'local:2', title: 'Other', artist: 'Y' }] }],
+  };
+  const songs = [{ id: 'local:1', title: 'Someone else', artist: 'Z' }, { id: 'local:5', title: 'deja vu', artist: 'CAFE' }, { id: 'local:2', title: 'Other', artist: 'Y' }];
+  const map = phoneIdMapper(data, { get: (id) => songs.find((s) => s.id === id) ?? null, phoneSongs: () => songs });
+  it('keeps the id only when the title and artist match, else finds the song by them', () => {
+    expect(map('local:2')).toBe('local:2');
+    expect(map('local:1')).toBe('local:5'); // number 1 is another song here
+    expect(map('local:9')).toBeNull(); // not on this phone
+    expect(map('local:7')).toBeNull(); // nothing known about it
+    expect(map('youtube:abc')).toBe('youtube:abc');
+    expect(map(`${MISSING_PHONE_PREFIX}3`)).toBe(`${MISSING_PHONE_PREFIX}3`);
   });
 });

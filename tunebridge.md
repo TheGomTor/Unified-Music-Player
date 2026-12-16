@@ -173,13 +173,15 @@ packages/
   **Deleting for good** (Library › Removed: **Select** (Restore / Delete the ticked ones), **Delete all**, both confirm,
   no undo; `Backend.deleteRemoved(ids | 'all')` → `{deleted, kept}`): phone songs' files are deleted from the phone
   (`MediaLibraryPlugin.deleteFiles`: Android 11+ one `createDeleteRequest` consent for the batch via `WriteConsentActivity`,
-  older versions delete directly; refused ones stay in Removed and count as `kept`), saved Spotify/YouTube songs leave the
+  older versions delete directly; refused ones stay in Removed and count as `kept`; a phone file is only deleted while it's still the
+  removed song: if its number now points at a song with another title/artist, the stale entry leaves Removed and the file is left alone), saved Spotify/YouTube songs leave the
   catalog (`CatalogStore.remove`), Subsonic songs stay hidden. Play counts go. The Removed entry becomes a tombstone
   (phone `deleted: true` in `removed.v1`; server `removed_tracks.deleted`, schema v12): hidden forever, not listed, not
   restorable, not in backups; saving a streaming song again by hand brings it back. Server: `POST /api/library/removed/delete`
   (files on the computer aren't touched). **Auto delete** (`components/removedAutoDelete.ts`, Settings › Removed songs,
   `ump.removedAutoDelete.v1`, on by default, in backups): 6 s after start-up, songs removed more than 7 days ago are
-  deleted the same way (Android asks once about phone files; refused ones are asked about again next start).
+  deleted the same way (Android asks once about phone files; refused ones are asked about again next start). Files from added
+  folders, which Android deletes without asking, are asked about in Tunebridge first (`isFolderFile`, "Cancel" keeps them for next time).
 - **Editing song info (local songs only):** title/artist/album are written **into the music file** (so other apps see
   them), never kept as an app-side override. Server: `library/tags.ts` (node-taglib-sharp; MP3, FLAC, Ogg Vorbis/Opus,
   M4A, WAV, where WAV's INFO chunk is folded into ID3), then the file is re-read into `tracks`. Android: `TagEditor.java`
@@ -220,6 +222,10 @@ packages/
   names side by side); likes added; stats take the higher counts, the later last play and this device's rating unless it has
   none; smart playlists added unless the same id or name+rules exists; Removed songs from the backup are removed here too; a
   setting is only taken if this device doesn't have it (EQ presets combined by name). Restoring twice adds nothing.
+  **Phone songs** (`local:<n>`) are numbered by Android, differently on each phone and after a reset, so a restore takes one only
+  when its title and artist match (core `phoneIdMapper`, `sameSongKey`): the same id if that song has them, else the phone song
+  here with that title + artist, else it's not on this phone (playlists keep the place as unavailable with a `local:missing-` id,
+  likes/stats/Removed leave it out). Restored Removed entries get today's date, so Auto delete never acts on a restore at once.
   Settings › Backup: **Back up now** (share sheet: `DiagnosticsPlugin.shareText` with a `mimeType`, or the browser's
   share/download; `ui/shareFile.ts`), **Restore from a file** (`pickTextFile`, confirm, then offers a restart if settings changed).
   Server: `server/src/backup.ts` `BackupService`, `GET /api/backup`, `POST /api/backup/merge`.
@@ -413,7 +419,9 @@ packages/
   `Backend` interface only. DeviceBackend uses core's `CatalogStore` (parity-tested against the SQLite repo in
   `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer (only with `?device&demo` in a browser or `demo: true` in tests), persisting to IndexedDB. The library is saved one source at a time (kv `catalog.v2.<provider>` + the list `catalog.v2.providers`), and only
   the sources whose songs changed (`CatalogStore.takeChanged`; an upsert that changes nothing isn't a change); the single list
-  `catalog.v1` of older versions is moved over at the first start. Load and save times go in the error log as notes (level `info`,
+  `catalog.v1` of older versions is moved over at the first start. A phone scan that suddenly finds no songs, or under half of a
+  library over 50, is kept back (`checkPhoneScan`, kv `library.suspiciousScan.v1`, logged under "library"): the previous list and
+  its "added" dates stay, and the count is taken when the next scan (also after a restart) finds the same. Load and save times go in the error log as notes (level `info`,
   `logInfo`, area "library").
 - **Native code** (`android/app/src/main/java/io/github/thegomtor/unifiedplayer/`):
   `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
