@@ -865,3 +865,13 @@ describe('restoring the saved song waits for the library', () => {
     expect(loads).toEqual([{ id: 'local:1', autoplay: true }]);
   });
 });
+
+import { describeHlsError } from '../src/player/hlsStream';
+describe('HLS stream errors', () => {
+  it('say which part failed and what the phone answered', () => {
+    expect(describeHlsError({ type: 'networkError', details: 'fragLoadError', frag: { url: 'https://localhost/_ump_scseg_/7/3', sn: 3 }, response: { code: 502, text: 'Bad Gateway' } }))
+      .toBe('networkError: fragLoadError · part 3 · answered 502 Bad Gateway');
+    expect(describeHlsError({ type: 'networkError', details: 'fragLoadError', frag: { url: '/_ump_scseg_/7/0', sn: 'initSegment' }, response: { code: 0 } }))
+      .toBe('networkError: fragLoadError · start part 0 · no answer (connection failed)');
+  });
+});

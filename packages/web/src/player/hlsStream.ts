@@ -45,10 +45,24 @@ export function hlsAttacher(): NonNullable<EngineOptions['attachStream']> {
       const startAt = el.currentTime > 0 ? el.currentTime : -1;
       const h = new Hls({ startPosition: startAt, maxBufferLength: 30, enableWorker: true });
       hls = h;
-      h.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) fail(`${d.type}: ${d.details}`); });
+      h.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) fail(describeHlsError(d)); });
       h.attachMedia(el);
       h.loadSource(url);
     }, (e: Error) => fail(`couldn't load the HLS player (${e.message})`));
     return () => { gone = true; hls?.destroy(); hls = null; };
   };
+}
+
+/** A fatal hls.js error in words: what failed, which part of the list and what the phone answered. */
+export function describeHlsError(d: {
+  type: string; details: string; frag?: { url?: string; sn?: number | string } | null;
+  response?: { code?: number; text?: string } | null; reason?: string; error?: Error;
+}): string {
+  const bits = [`${d.type}: ${d.details}`];
+  const part = d.frag?.url?.split(/[?#]/)[0].split('/').pop();
+  if (d.frag) bits.push(d.frag.sn === 'initSegment' ? `start part ${part ?? ''}`.trim() : `part ${part ?? d.frag.sn}`);
+  if (d.response && d.response.code !== undefined) bits.push(d.response.code === 0 ? 'no answer (connection failed)' : `answered ${d.response.code}${d.response.text ? ' ' + d.response.text : ''}`);
+  if (d.reason) bits.push(d.reason);
+  else if (d.error?.message && !bits.some((b) => b.includes(d.error!.message))) bits.push(d.error.message);
+  return bits.join(' · ');
 }

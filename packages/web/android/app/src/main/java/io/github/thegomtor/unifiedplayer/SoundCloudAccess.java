@@ -320,6 +320,8 @@ final class SoundCloudAccess {
             }
             if (p == null || n < 0 || n >= p.urls.size()) throw new IOException("playing the stream: no part " + n);
             HttpURLConnection c = conn(p.urls.get(n));
+            // Passed on byte for byte: no transparent gzip, whose length wouldn't match the body.
+            c.setRequestProperty("Accept-Encoding", "identity");
             if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();
             if (attempt == 0 && (code == 401 || code == 403 || code == 404 || code == 410)) { c.disconnect(); continue; }
