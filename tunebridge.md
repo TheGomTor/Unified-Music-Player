@@ -869,7 +869,7 @@ Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs
 
 ## Planned: phase 3 (started: chunks in this order, each its own APK)
 1. [done] First-run setup assistant (see "First-run setup assistant").
-2. [done] Guided Spotify setup (see "Spotify": guided setup). 3. [done] Plain-language errors (see "Plain-language errors"). 4. [testing] Advanced group in Settings (see "Settings layout"). Both editions; no screenshots in the guides for now.
+2. [done] Guided Spotify setup (see "Spotify": guided setup). 3. [done] Plain-language errors (see "Plain-language errors"). 4. [done] Advanced group in Settings (see "Settings layout"). Both editions; no screenshots in the guides for now.
 
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
 Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a
