@@ -13,7 +13,10 @@ You do this once. It takes about 5 minutes.
 4. Tick **Add a README file** (a release needs at least one commit in the repository).
 5. Tap **Create repository**.
 
-**What you should see now:** an almost empty repository with only README.md.
+6. Open README.md, tap the pencil, and replace its text with the text of `docs/release/releases-readme.md` from this repo
+   (what Tunebridge is, which APK to pick, how to install and update). **Commit changes**.
+
+**What you should see now:** a repository with only README.md, explaining Tunebridge.
 
 ## Part 2: Make a token that can only write there
 
