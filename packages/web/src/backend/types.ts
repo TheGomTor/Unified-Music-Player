@@ -1,5 +1,5 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
-import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, ArtistInfoAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
+import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, ArtistInfoAnswer, SimilarAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
@@ -285,6 +285,8 @@ export interface Backend {
   };
   /** Artist page extras: bio + photo (English Wikipedia), facts and discography (MusicBrainz), kept for 30 days. */
   artistInfo(name: string): Promise<ArtistInfoAnswer>;
+  /** "Fans also like": related artists and some of their popular songs (Deezer), kept for 30 days; follows artistInfoSettings. */
+  similarMusic(name: string): Promise<SimilarAnswer>;
   /** Only on-device: artist info lookups on/off and Wi-Fi only (the server uses FETCH_ARTIST_INFO). */
   artistInfoSettings?: {
     get(): Promise<{ online: boolean; wifiOnly: boolean }>;

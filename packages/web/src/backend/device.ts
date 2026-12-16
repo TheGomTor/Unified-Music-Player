@@ -136,6 +136,7 @@ export interface DeviceDeps {
   musicBrainzUrl?: string;
   wikipediaUrl?: string;
   wikidataUrl?: string;
+  deezerUrl?: string;
   coverArtUrl?: string;
   artMinIntervalMs?: number;
 }
@@ -259,6 +260,7 @@ export class DeviceBackend implements Backend {
     this.artistInfoStore = new DeviceArtistInfo({
       kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), now: () => this.now(), connectionType: deps.connectionType,
       client: { musicBrainzUrl: deps.musicBrainzUrl, wikipediaUrl: deps.wikipediaUrl, wikidataUrl: deps.wikidataUrl, minIntervalMs: deps.artMinIntervalMs },
+      deezerUrl: deps.deezerUrl,
     });
     this.ready = this.load();
     this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, log: (m) => logError('scrobble', m) });
@@ -713,6 +715,7 @@ export class DeviceBackend implements Backend {
   async setLyricsOffset(track: Track, offset: number) { await this.ready; return this.lyricsStore.setOffset(track, offset); }
   async publishLyrics(track: Track, lyrics: Lyrics, opts?: { onProgress?: (tries: number) => void; signal?: AbortSignal }) { await this.ready; return this.lyricsStore.publish(track, lyrics, opts); }
   async artistInfo(name: string) { await this.ready; return this.artistInfoStore.get(name); }
+  async similarMusic(name: string) { await this.ready; return this.artistInfoStore.similar(name); }
   artistInfoSettings = {
     get: async () => { await this.ready; return { ...this.artistInfoStore.options }; },
     set: async (o: Partial<LyricsOptions>) => { await this.ready; await this.artistInfoStore.setOptions(o); return { ...this.artistInfoStore.options }; },

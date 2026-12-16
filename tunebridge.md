@@ -270,6 +270,14 @@ packages/
   `backend/deviceArtistInfo.ts`, kv `artistInfo.<key>`, settings `settings.artistInfo.v1` {online, wifiOnly} (in backups),
   Settings › Artist info. Server: `server/src/artistInfo.ts`, table `artist_info` (schema v14), `GET /api/artists/info?name=`,
   `FETCH_ARTIST_INFO=false` turns it off. Backend `artistInfo(name)`, `artistInfoSettings`.
+- **Similar music** (`core/similar.ts`: `DeezerClient`, `SimilarService`; generic cache `CachedArtistLookup` in `core/artistInfo.ts`,
+  which `ArtistInfoService` also uses): Deezer's free API, no key. The artist is found by exact name (`/search/artist`, "the" and
+  case/accents aside; else nothing shows), then `/artist/{id}/related` (12 artists, with photos) and the top 2 songs of the first 5
+  of them, mixed. `components/SimilarMusic.tsx`: "Fans also like" (round photos) + "Popular with their fans"; tapping searches
+  for the artist or "artist title" (`searchFor`). Shown on artist pages (under About) and on Search for a submitted query (never
+  while typing). Same 30-day cache, Settings › Artist info switch (online / Wi-Fi only) and `FETCH_ARTIST_INFO` as artist info.
+  Phone: kv `similar.<key>`; server: `artist_info` table with keys prefixed `similar:`, `GET /api/artists/similar?name=`.
+  Backend `similarMusic(name)`.
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -714,7 +722,7 @@ packages/
 2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
 3. [done] Artist page extras (see "Artist info").
 4. [done] Visualizer (see "Visualizer").
-5. Similar music after a search (Deezer related artists).
+5. [done] Similar music after a search (Deezer related artists; see "Similar music").
 6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app.
@@ -810,14 +818,14 @@ See `.env.example`. Summary:
 | `SUBSONIC_TRANSCODE`, `SUBSONIC_MAX_BITRATE`, `SUBSONIC_MAX_TRACKS` | unset | optional |
 | `FETCH_ARTWORK` | `true` | download covers for songs without art (MusicBrainz + Cover Art Archive) |
 | `FETCH_LYRICS` | `true` | look up lyrics on LRCLIB for songs without their own |
-| `FETCH_ARTIST_INFO` | `true` | artist pages: Wikipedia bio/photo, MusicBrainz facts and discography |
+| `FETCH_ARTIST_INFO` | `true` | artist pages: Wikipedia bio/photo, MusicBrainz facts and discography; Deezer similar artists |
 | `WEB_DIST` | `packages/web/dist` | empty string disables static UI serving |
 
 ## API
 `GET /api/tracks?q&source=all|local|streaming&provider&artist&album&limit&offset` ·
 `GET /api/tracks/:id` · `GET|HEAD /api/tracks/:id/stream` (Range) · `GET /api/tracks/:id/artwork` ·
 `GET /api/albums?q&artist&genre&yearFrom&yearTo&source&sort=name|recent&limit&offset` · `GET /api/artists?q&source&limit&offset` ·
-`GET /api/artists/info?name` (→ `{status, info}`) · `GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/folders?path` · `GET /api/folders/tracks?path` (→ `{tracks}`) ·
+`GET /api/artists/info?name` (→ `{status, info}`) · `GET /api/artists/similar?name` (→ `{status, info}`) · `GET /api/genres?q&source` · `GET /api/years?source` · `GET /api/folders?path` · `GET /api/folders/tracks?path` (→ `{tracks}`) ·
 `GET /api/duplicates` (→ `{groups}`) · `POST /api/duplicates/merge` (`{merges: [{keep, remove}]}` → `{removed, playlists}`) · `GET /api/folders/all` (→ `{folders, excluded}`) · `PUT /api/folders/excluded` (`{path, excluded}`) · `GET /api/browse/songs?artist&genre&yearFrom&yearTo&source` (→ `{tracks}`) ·
 `GET /api/providers` · `POST /api/providers/:id/refresh` · `POST /api/library/refresh[?wait=false]` · `GET /api/library/status` ·
 `GET|POST /api/playlists` · `GET|PATCH|DELETE /api/playlists/:id` · `PUT|POST /api/playlists/:id/entries` (`{trackIds}`) ·
@@ -881,6 +889,8 @@ See `.env.example`. Summary:
 - `core/test/artistInfo.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (artist info): exact-name
   matching, facts/members/genres, studio releases only, paging, Wikipedia direct or via Wikidata, disambiguation, 30-day cache,
   off/Wi-Fi only, older copy when offline.
+- `core/test/similar.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (similar music): exact-name
+  match, mixing top songs, Deezer errors, cache, off/Wi-Fi only.
 - `web/test/visualizer.test.ts` + `web/test/sound.test.ts` (visualizer): bar spacing, bass, decay, saved style; routing only while
   it shows, nothing for other origins.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
