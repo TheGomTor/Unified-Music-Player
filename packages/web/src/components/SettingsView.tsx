@@ -73,22 +73,22 @@ export function SettingsView() {
       {nativeCar && !HIDE_UNUSED_SOURCES && <CarCard />}
 
       <h3 className="settings-group">Streaming services</h3>
-      {backend.youtube && <YouTubeCard />}
-      {backend.spotify && <SpotifyCard />}
-      {backend.tidal && <TidalCard />}
-      {backend.soundcloud && <SoundCloudCard />}
-      {!HIDE_UNUSED_SOURCES && <>
-      {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
-        <Fold id="subsonic" title="Subsonic / Navidrome" status="Set on the server">
-          <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See tunebridge.md.</p>
-        </Fold>
-      )}
-
-      {backend.drive && <DriveCard source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />}
-      {backend.onedrive && <DriveCard source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />}
-      {backend.settings?.startPlexSignIn && <PlexCard onChanged={() => startRefresh()} />}
-      {backend.settings?.saveJellyfin && <JellyfinForm onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />}
-      </>}
+      {/* In alphabetical order. */}
+      {([
+        ['Google Drive', !HIDE_UNUSED_SOURCES && backend.drive && <DriveCard key="gdrive" source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />],
+        ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
+        ['OneDrive', !HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard key="onedrive" source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />],
+        ['Plex', !HIDE_UNUSED_SOURCES && backend.settings?.startPlexSignIn && <PlexCard key="plex" onChanged={() => startRefresh()} />],
+        ['SoundCloud', backend.soundcloud && <SoundCloudCard key="soundcloud" />],
+        ['Spotify', backend.spotify && <SpotifyCard key="spotify" />],
+        ['Subsonic', !HIDE_UNUSED_SOURCES && (backend.settings ? <SubsonicForm key="subsonic" onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
+          <Fold key="subsonic" id="subsonic" title="Subsonic / Navidrome" status="Set on the server">
+            <p className="muted">In the desktop version, streaming sources are configured on the server in <code>.env</code> (<code>SUBSONIC_URL</code>, <code>SUBSONIC_USER</code>, <code>SUBSONIC_PASSWORD</code>), so credentials never reach the browser. See tunebridge.md.</p>
+          </Fold>
+        ))],
+        ['TIDAL', backend.tidal && <TidalCard key="tidal" />],
+        ['YouTube', backend.youtube && <YouTubeCard key="youtube" />],
+      ] as [string, ReactNode][]).sort((a, b) => a[0].localeCompare(b[0])).map(([, card]) => card || null)}
 
       <h3 className="settings-group">Scrobbling &amp; stats</h3>
       {backend.scrobble && <ScrobbleCard />}

@@ -729,7 +729,7 @@ packages/
   services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
   as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
   set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
-  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). **Open all / Close all** at the top. Closed
+  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). The Streaming services cards are in alphabetical order. **Open all / Close all** at the top. Closed
   bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
   the service's card before scrolling to it (`setFoldOpen`).
 - **About Tunebridge** (`components/AboutCard.tsx`, last card in Settings › Backup & help, closed by default): the app's version and
