@@ -25,6 +25,7 @@ export type Route =
   | { kind: 'youtube' }
   | { kind: 'spotify' }
   | { kind: 'tidal' }
+  | { kind: 'soundcloud'; playlist?: number; user?: number }
   | { kind: 'guide'; id: GuideId };
 
 const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'folders', 'songs', 'removed'];
@@ -57,6 +58,10 @@ export function parseHash(hash: string): Route {
     case 'youtube': return { kind: 'youtube' };
     case 'spotify': return { kind: 'spotify' };
     case 'tidal': return { kind: 'tidal' };
+    case 'soundcloud':
+      if (parts[1] === 'playlist' && /^\d+$/.test(parts[2] ?? '')) return { kind: 'soundcloud', playlist: Number(parts[2]) };
+      if (parts[1] === 'user' && /^\d+$/.test(parts[2] ?? '')) return { kind: 'soundcloud', user: Number(parts[2]) };
+      return { kind: 'soundcloud' };
     case 'guide': if (isGuideId(parts[1] ?? '')) return { kind: 'guide', id: parts[1] as GuideId }; break;
   }
   return { kind: 'home' };
@@ -84,6 +89,9 @@ export const href = {
   youtube: () => '#/youtube',
   spotify: () => '#/spotify',
   tidal: () => '#/tidal',
+  soundcloud: () => '#/soundcloud',
+  soundcloudPlaylist: (id: number) => `#/soundcloud/playlist/${id}`,
+  soundcloudUser: (id: number) => `#/soundcloud/user/${id}`,
   guide: (id: GuideId) => `#/guide/${id}`,
 };
 

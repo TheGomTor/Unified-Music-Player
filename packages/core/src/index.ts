@@ -35,3 +35,4 @@ export * from './stations';
 export * from './artistInfo';
 export * from './similar';
 export * from './podcast';
+export * from './soundcloud';

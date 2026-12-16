@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest';
+import { SoundCloudClient, cleanSoundCloudLink, clientIdIn, findSoundCloudClientId, pickTranscoding, soundCloudArt, soundCloudPlayable, soundCloudToTrack, type SoundCloudRawTrack } from '../src/soundcloud';
+
+const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+const ID1 = 'a'.repeat(32), ID2 = 'B'.repeat(32);
+const mp3 = (protocol: string, snipped = false) => ({ url: `https://sc.test/media/${protocol}`, snipped, format: { protocol, mime_type: 'audio/mpeg' } });
+const track = (id: number, over: Partial<SoundCloudRawTrack> = {}): SoundCloudRawTrack => ({
+  id, kind: 'track', title: `Song ${id}`, duration: 200000, full_duration: 200000, artwork_url: `https://i1.sndcdn.com/artworks-${id}-large.jpg`,
+  policy: 'ALLOW', user: { id: 9, username: 'Night Coast' }, created_at: '2021-05-01T00:00:00Z', media: { transcodings: [mp3('progressive')] }, ...over,
+});
+
+function fakeSite() {
+  const calls: string[] = [];
+  let valid = ID2;
+  const fn = (async (input: string) => {
+    calls.push(input);
+    const u = new URL(input);
+    if (u.host === 'site.test' && u.pathname === '/') return new Response('<html><script crossorigin src="https://a-v2.sndcdn.com/assets/0-a.js"></script><script crossorigin src="https://a-v2.sndcdn.com/assets/49-b.js"></script></html>');
+    if (u.pathname === '/assets/49-b.js') return new Response(`x={client_id:"${valid}",env:"production"}`);
+    if (u.pathname === '/assets/0-a.js') return new Response('nothing here');
+    if (u.searchParams.get('client_id') !== valid) return json({}, 401);
+    if (u.pathname === '/search/tracks') return json({ collection: [track(1), track(2, { policy: 'SNIP' }), track(3, { media: { transcodings: [mp3('hls', true)] } }), track(4, { media: { transcodings: [mp3('hls')] } })], next_href: 'x' });
+    if (u.pathname === '/playlists/7') return json({ id: 7, title: 'Tide EP', is_album: true, user: { username: 'Night Coast' }, track_count: 3, tracks: [track(1), { id: 5 }, { id: 6 }] });
+    if (u.pathname === '/tracks') return json(u.searchParams.get('ids')!.split(',').map(Number).reverse().map((id) => track(id)));
+    if (u.pathname === '/resolve') return json({ kind: 'user', id: 9, username: 'Night Coast', followers_count: 12 });
+    if (u.pathname === '/users/9/track_likes') {
+      return u.searchParams.get('offset') ? json({ collection: [{ track: track(11) }], next_href: null })
+        : json({ collection: [{ track: track(10) }, { playlist: {} }], next_href: 'https://api.test/users/9/track_likes?limit=200&offset=abc' });
+    }
+    return json({ collection: [] });
+  }) as unknown as typeof fetch;
+  return { fn, calls, rotate: (id: string) => { valid = id; } };
+}
+
+describe('soundcloud', () => {
+  it('finds the client ID in the site scripts', async () => {
+    expect(clientIdIn(`a?client_id=${ID1}&b`)).toBe(ID1);
+    const s = fakeSite();
+    expect(await findSoundCloudClientId(s.fn, 'https://site.test/')).toBe(ID2);
+  });
+
+  it('keeps only full songs, and finds a new client ID when the old one is refused', async () => {
+    const s = fakeSite();
+    const seen: string[] = [];
+    const c = new SoundCloudClient({ fetch: s.fn, baseUrl: 'https://api.test', siteUrl: 'https://site.test/', clientId: ID1, onClientId: (id) => seen.push(id) });
+    const page = await c.searchTracks('night');
+    expect(page.items.map((t) => t.id)).toEqual(['soundcloud:1', 'soundcloud:4']);
+    expect(page.next).toBe(20);
+    expect(seen).toEqual([ID2]);
+    expect(c.clientId).toBe(ID2);
+  });
+
+  it('reads playlists with bare song ids, in order, as an album', async () => {
+    const s = fakeSite();
+    const c = new SoundCloudClient({ fetch: s.fn, baseUrl: 'https://api.test', siteUrl: 'https://site.test/', clientId: ID2 });
+    const { playlist, tracks } = await c.playlist(7);
+    expect(playlist).toMatchObject({ title: 'Tide EP', isAlbum: true, trackCount: 3 });
+    expect(tracks.map((t) => [t.sourceId, t.album, t.trackNo])).toEqual([['1', 'Tide EP', 1], ['5', 'Tide EP', 2], ['6', 'Tide EP', 3]]);
+  });
+
+  it('resolves profile links and pages through likes', async () => {
+    const s = fakeSite();
+    const c = new SoundCloudClient({ fetch: s.fn, baseUrl: 'https://api.test', siteUrl: 'https://site.test/', clientId: ID2 });
+    expect(cleanSoundCloudLink('m.soundcloud.com/night-coast/')).toBe('https://soundcloud.com/night-coast');
+    expect(cleanSoundCloudLink('https://example.com/x')).toBeNull();
+    const user = await c.resolveProfile('soundcloud.com/night-coast');
+    expect(user).toMatchObject({ id: 9, name: 'Night Coast', followers: 12 });
+    expect((await c.userLikes(9)).map((t) => t.sourceId)).toEqual(['10', '11']);
+  });
+
+  it('converts songs and picks the playable MP3', () => {
+    const t = soundCloudToTrack(track(1, { publisher_metadata: { artist: 'Real Artist', album_title: 'Real Album' }, genre: 'House' }));
+    expect(t).toMatchObject({ id: 'soundcloud:1', artist: 'Real Artist', album: 'Real Album', year: 2021, durationSec: 200, genre: 'House', artworkUrl: 'https://i1.sndcdn.com/artworks-1-t500x500.jpg' });
+    expect(soundCloudArt(null)).toBeNull();
+    expect(pickTranscoding(track(1, { media: { transcodings: [mp3('hls'), mp3('progressive')] } }))?.format?.protocol).toBe('progressive');
+    expect(soundCloudPlayable(track(1, { duration: 30000, full_duration: 200000 }))).toBe(false);
+    expect(soundCloudPlayable(track(1, { media: { transcodings: [{ url: 'x', format: { protocol: 'hls', mime_type: 'audio/ogg; codecs="opus"' } }] } }))).toBe(false);
+  });
+});

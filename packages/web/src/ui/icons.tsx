@@ -8,6 +8,7 @@ const paths = {
   library: <><path d="M4.5 4v16M9.5 4v16" /><path d="m14 4.6 4.8 15" /></>,
   tidal: <path d="M4 9.5 7 6.5l3 3-3 3zM10 9.5l3-3 3 3-3 3zM16 9.5l3-3 3 3-3 3zM10 15.5l3-3 3 3-3 3z" />,
   spotify: <><circle cx="12" cy="12" r="9.5" /><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.5-.7 5.2-.4 7.3.8M8.6 15.4c1.9-.5 3.8-.3 5.5.6" /></>,
+  soundcloud: <><path d="M10 17.5V8.6a5.5 5.5 0 0 1 8.4 3.2 3 3 0 1 1 .6 5.7z" /><path d="M7.5 17.5v-7M5 17.5v-5M2.5 17.5v-3" /></>,
   youtube: <><rect x="2.5" y="5" width="19" height="14" rx="4" /><path d="m10 9 5 3-5 3z" fill="currentColor" /></>,
   streaming: <><circle cx="12" cy="12" r="2" /><path d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" /></>,
   help: <><circle cx="12" cy="12" r="9.5" /><path d="M9.4 9.3a2.7 2.7 0 0 1 5.2 1c0 1.8-2.6 2.3-2.6 4" /><circle cx="12" cy="17.6" r="1" fill="currentColor" stroke="none" /></>,

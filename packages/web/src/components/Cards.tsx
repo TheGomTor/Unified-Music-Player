@@ -69,7 +69,7 @@ export function playlistHue(name: string) {
  * one cover when there are fewer albums), else a coloured tile from the name.
  */
 /** "Spotify" / "YouTube" for a playlist imported from there. */
-export const SOURCE_NAME = { spotify: 'Spotify', youtube: 'YouTube' } as const;
+export const SOURCE_NAME = { spotify: 'Spotify', youtube: 'YouTube', soundcloud: 'SoundCloud' } as const;
 
 /** Small mark on an imported playlist's cover. */
 function SourceMark({ source, smart }: { source?: PlaylistSource; smart?: boolean }) {

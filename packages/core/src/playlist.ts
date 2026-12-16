@@ -12,7 +12,7 @@ export interface PlaylistEntry {
 }
 
 /** Where an imported playlist came from (phone app), so it can be marked and updated on request. */
-export interface PlaylistSource { service: 'spotify' | 'youtube'; remoteId: string }
+export interface PlaylistSource { service: 'spotify' | 'youtube' | 'soundcloud'; remoteId: string }
 
 export interface PlaylistSummary {
   id: number;

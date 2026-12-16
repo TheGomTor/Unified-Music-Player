@@ -498,6 +498,28 @@ packages/
   the volume. Settings › TIDAL › **Full songs in TIDAL's player (test)**: the key with Copy and steps, then a test that plays a song
   (a saved TIDAL song, else a search, else a TIDAL example) and passes past 32 s (a ≤35 s duration means a preview), logged; then the
   switch `ump.tidalEmbed.v1` (`ump.tidalEmbedTested.v1`). With it off TIDAL songs use the SDK player (previews).
+- **SoundCloud (Tunebridge 2 only)** (`core/src/soundcloud.ts` `SoundCloudClient`, `findSoundCloudClientId`, `soundCloudPlayable`,
+  `soundCloudToTrack`, `cleanSoundCloudLink`; `backend/soundcloud.ts` `SoundCloudService` = `backend.soundcloud`;
+  `soundcloud/SoundCloudView.tsx`; `SoundCloudAccess.java`, `SoundCloudPlugin.java`; flag `SOUNDCLOUD_ENABLED` = personal edition):
+  SoundCloud's public api-v2 with the client ID soundcloud.com's own web player uses (read from the site's scripts, kept in kv
+  `soundcloud.clientId.v1`, found again and the request retried once when refused with 401/403). Not an approved API key: against
+  SoundCloud's terms, can break when the site changes; the owner's phone only. No sign-in, nothing to set up (light always green
+  while switched on). Only songs anyone can hear in full: Go+ (`policy` SNIP), previews (duration < full duration), blocked songs
+  and songs without a full MP3 are left out everywhere. `#/soundcloud` (Songs / Playlists / Artists search, Load more),
+  `#/soundcloud/playlist/<id>` (albums get track numbers and an album heart; "N songs left out" note), `#/soundcloud/user/<id>`
+  (uploads + playlists); a SoundCloud section in unified Search (5 songs + playlists, "See all" via `showSoundCloud`). Songs
+  (`soundcloud:<id>`, cover on `Track.artworkUrl` → catalog `artworkRef`) are saved like YouTube songs (like, playlist, queue
+  save). **Playback in our own player**: `streamUrl` = `/_ump_sc_/<id>`, which `MediaWebViewClient` (personal builds only)
+  answers through `SoundCloudAccess`: looks up the song (`/tracks/<id>`), picks the full MP3 transcoding (progressive first,
+  then HLS), asks it for the short-lived address (with `track_authorization`; kept 8 min, fetched again on 401/403/404/410)
+  and passes it through with Range; MP3 over HLS is joined segment by segment with a length estimated at 128 kbit/s
+  (a Range start picks the segment by time, the stream is cut/zero-padded to exactly the declared length), so seeking lands
+  close. The page hands the client ID over (`SoundCloudPlugin.setClientId`, prefs `soundcloud`), and Java can find it itself.
+  Same origin, so EQ, crossfade, levelling and the visualizer work; not castable. **Profile import**: Settings › SoundCloud ›
+  profile link (`resolveProfile`, kv `settings.soundcloud.v1` {profile, import state}) → **Choose what to import** (public
+  liked songs via `/users/<id>/track_likes`, playlists): the shared `PlaylistImport` with `source.service = 'soundcloud'`
+  (orange mark, "Update from SoundCloud" on the playlist page). The on/off switch (`ump.streamingOn.v1` `soundcloud`) hides
+  everything like the other services.
 - **TIDAL is paused** (`web/src/backend/features.ts` `TIDAL_ENABLED = false`, until phase 4): TIDAL only serves 30-second
   previews to our developer app (basic THIRD_PARTY access tier, even with a paid plan). While paused: `DeviceBackend` gets
   `tidal: false` (no `backend.tidal`, so no Streaming row, Settings card or Search section), `isStreamingOn('tidal')` is false so
@@ -723,7 +745,7 @@ packages/
 3. [done] Artist page extras (see "Artist info").
 4. [done] Visualizer (see "Visualizer").
 5. [done] Similar music after a search (Deezer related artists; see "Similar music").
-6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
+6. [built, testing] SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped (see "SoundCloud").
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app.
 
@@ -891,6 +913,9 @@ See `.env.example`. Summary:
   off/Wi-Fi only, older copy when offline.
 - `core/test/similar.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (similar music): exact-name
   match, mixing top songs, Deezer errors, cache, off/Wi-Fi only.
+- `core/test/soundcloud.test.ts`, `web/test/device-backend.test.ts` (SoundCloud): client ID found in the site's scripts and again
+  when refused, Go+/previews/opus-only left out, playlists with bare song ids in order, profile links and likes paging, saved
+  songs keep their cover, stream address, picked profile import, off in 1.x.
 - `web/test/visualizer.test.ts` + `web/test/sound.test.ts` (visualizer): bar spacing, bass, decay, saved style; routing only while
   it shows, nothing for other origins.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.

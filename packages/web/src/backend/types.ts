@@ -1,5 +1,6 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
 import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, ArtistInfoAnswer, SimilarAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
+import type { SoundCloudPage, SoundCloudPlaylist, SoundCloudUser } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
@@ -40,6 +41,23 @@ export interface PlaylistImporter {
   importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped?: { name: string; reason: string }[] }>;
   /** Fetches an imported playlist again (app playlist id + the service's playlist id from its `source`). */
   updatePlaylist(appId: number, remoteId: string): Promise<void>;
+}
+
+/** SoundCloud (Tunebridge 2 only): search, playlists, artists and a picked import of a public profile; no sign-in. */
+export interface SoundCloudStatus { profile: { id: number; name: string; url: string } | null; import: ImportProgress }
+export interface SoundCloudSource extends PlaylistImporter {
+  status(): Promise<SoundCloudStatus>;
+  /** A public profile link (soundcloud.com/name): its likes and playlists can then be picked for import. */
+  setProfile(link: string): Promise<{ ok: boolean; message: string }>;
+  removeProfile(): Promise<void>;
+  searchTracks(q: string, offset?: number): Promise<SoundCloudPage<Track>>;
+  searchPlaylists(q: string, offset?: number): Promise<SoundCloudPage<SoundCloudPlaylist>>;
+  searchUsers(q: string, offset?: number): Promise<SoundCloudPage<SoundCloudUser>>;
+  playlist(id: number): Promise<{ playlist: SoundCloudPlaylist; tracks: Track[] }>;
+  user(id: number): Promise<SoundCloudUser>;
+  userTracks(id: number, offset?: number): Promise<SoundCloudPage<Track>>;
+  userPlaylists(id: number): Promise<SoundCloudPlaylist[]>;
+  subscribe(cb: () => void): () => void;
 }
 
 /** Sign in with Google for YouTube: picked import of the user's YouTube playlists and liked music (Android app only). */
@@ -358,6 +376,8 @@ export interface Backend {
   tidal?: TidalSource;
   /** Sign in with Google for YouTube (Android app only). */
   youtubeAccount?: YouTubeAccountSource;
+  /** Only on-device, Tunebridge 2: SoundCloud. */
+  soundcloud?: SoundCloudSource;
 }
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */
