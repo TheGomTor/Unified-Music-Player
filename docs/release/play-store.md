@@ -25,8 +25,9 @@ These would very likely get the app rejected, or break it for people who install
    - Music still plays in the background through the media notification, which Play allows.
 
 2. **Build an App Bundle (.aab), not only an APK.**
-   Play only accepts App Bundles for new apps. The GitHub build needs a second step, `bundleRelease`,
-   that produces `Tunebridge-<version>.aab` next to the APK.
+   Play only accepts App Bundles for new apps. Done: every GitHub build also runs `bundleRelease` and uploads
+   `Tunebridge-<version>.aab` (artifacts `Tunebridge-aab` for 1.x and `Tunebridge-2-aab` for Tunebridge 2, which must
+   never go on Play).
 
 3. **Decide how the app is signed** (this matters more than it looks).
    Play re-signs every app with a key it keeps ("Play App Signing"). Two choices:
@@ -253,7 +254,7 @@ Everything above still applies. A paid app adds the steps below, and a few decis
 ## Checklist
 
 - [ ] App: no direct battery-optimisation prompt (Part 1.1)
-- [ ] App: GitHub build makes an .aab (Part 1.2)
+- [x] App: GitHub build makes an .aab (Part 1.2)
 - [ ] Play App Signing with your existing key (Part 1.3)
 - [ ] App: no equalizer on YouTube songs (Part 1.4)
 - [ ] Spotify decision made, and the app changed to match (Part 2)
