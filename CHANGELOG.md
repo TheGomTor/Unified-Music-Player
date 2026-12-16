@@ -5,6 +5,12 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.49 (build #255)
+- **Storage** (Settings › Backup & help › Storage): what Tunebridge keeps on the phone, by group, with the total; **Clear caches**
+  (lyrics and artist info found online; your lyrics fixes stay) and **Tidy up now**.
+- A weekly tidy-up drops lyrics, artist info and downloaded covers of songs no longer anywhere in Tunebridge.
+- Battery: with the screen off or another app in front, the player no longer redraws its screen several times a second.
+
 ## 1.3.46 (build #252)
 - **Funkwhale** (Settings › Streaming services › Funkwhale): sign in on your server's own page in the browser (no password in
   the app); your songs, followed libraries and favourites join the library, stream in original quality and can be cast.

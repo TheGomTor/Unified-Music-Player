@@ -832,7 +832,7 @@ packages/
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
 Then more services (both editions, one chunk each): [done] Audius, [done] Mixcloud, [done] Emby, [done] Funkwhale.
-Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), [done] YouTube quality test (the mini player gets 240p video, no audible difference, so nothing changed; the check stayed on branch `yt-quality`), [testing] storage + battery.
+Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), [done] YouTube quality test (the mini player gets 240p video, no audible difference, so nothing changed; the check stayed on branch `yt-quality`), [done] storage + battery (see "Storage" and "Quiet progress while out of sight").
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
 
