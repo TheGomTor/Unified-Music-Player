@@ -834,7 +834,7 @@ packages/
   services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
   as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
   set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
-  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). The Streaming services cards and the Streaming menu sheet are in alphabetical order (Radio & Podcasts last in the sheet). **Open all / Close all** at the top. Closed
+  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). The Streaming services cards and the Streaming menu sheet are in alphabetical order (Radio & Podcasts last in the sheet). **Open all / Close all** at the top. **Advanced** (`FoldGroup` in Fold.tsx, id `advanced`, closed until opened, remembered like a card, counts for Open all) sits last before About and holds Album art, Lyrics, Artist info, Background playback (phone), Storage and Error log; keys and IDs stay in their service cards. `openSettingsCard` opens the group first when the card asked for is inside it. Closed
   bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
   the service's card before scrolling to it (`setFoldOpen`).
 - **About Tunebridge** (`components/AboutCard.tsx`, last card in Settings › Backup & help, closed by default): the app's version and
@@ -869,7 +869,7 @@ Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs
 
 ## Planned: phase 3 (started: chunks in this order, each its own APK)
 1. [done] First-run setup assistant (see "First-run setup assistant").
-2. [done] Guided Spotify setup (see "Spotify": guided setup). 3. [done] Plain-language errors (see "Plain-language errors"). 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
+2. [done] Guided Spotify setup (see "Spotify": guided setup). 3. [done] Plain-language errors (see "Plain-language errors"). 4. [testing] Advanced group in Settings (see "Settings layout"). Both editions; no screenshots in the guides for now.
 
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
 Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a

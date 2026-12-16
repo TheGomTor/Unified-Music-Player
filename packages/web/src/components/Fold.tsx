@@ -53,6 +53,31 @@ export function useAllFoldsOpen(): boolean {
 /** For tests. */
 export function resetFolds() { saved = null; defaults.clear(); emit(); }
 
+/**
+ * A group of cards that folds as a whole (Settings › Advanced), closed until opened. It remembers its state
+ * like a card and counts for Open all / Close all. Cards inside stay mounted while it's closed.
+ */
+export function FoldGroup({ id, title, note, defaultOpen = false, children }: { id: string; title: string; note?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+  useSyncExternalStore(subscribe, getVersion);
+  useEffect(() => {
+    if (defaults.get(id) !== defaultOpen) { defaults.set(id, defaultOpen); emit(); }
+  }, [id, defaultOpen]);
+  useEffect(() => () => { if (defaults.delete(id)) emit(); }, [id]);
+  const open = isFoldOpen(id, defaultOpen);
+  return (
+    <section className={`fold-group${open ? ' open' : ''}`} id={id} data-fold-group={id}>
+      <button type="button" className="fold-group-head" aria-expanded={open} onClick={() => setFoldOpen(id, !open)}>
+        <span className="fold-title">
+          <h3 className="settings-group">{title}</h3>
+          {note && !open ? <span className="fold-status">{note}</span> : null}
+        </span>
+        <Icon name="chevronDown" size={20} className="fold-chev" />
+      </button>
+      <div className="fold-group-body" hidden={!open}>{children}</div>
+    </section>
+  );
+}
+
 interface FoldProps {
   id: string;
   title: ReactNode;

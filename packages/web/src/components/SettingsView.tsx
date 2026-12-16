@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Fold, setAllFolds, useAllFoldsOpen } from './Fold';
+import { Fold, FoldGroup, setAllFolds, useAllFoldsOpen } from './Fold';
 import { ErrorLogCard } from './ErrorLogCard';
 import { AboutCard } from './AboutCard';
 import { StorageCard } from './StorageCard';
@@ -63,16 +63,12 @@ export function SettingsView() {
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </Fold>
       <MusicFoldersCard />
-      <ArtCard />
-      <LyricsCard />
-      <ArtistInfoCard />
       <RemovedSongsCard />
 
       <h3 className="settings-group">Playback &amp; sound</h3>
       <Fold id="sound" title="Sound">
         <SoundPanel showSleep={false} />
       </Fold>
-      {nativePlayback && <BackgroundCard />}
       {backend.youtube && <ScreenCard />}
       {nativeCar && !HIDE_UNUSED_SOURCES && <CarCard />}
 
@@ -108,8 +104,16 @@ export function SettingsView() {
 
       <h3 className="settings-group">Backup &amp; help</h3>
       <BackupCard />
-      <StorageCard />
-      <ErrorLogCard />
+
+      <FoldGroup id="advanced" title="Advanced" note={`Album art, lyrics, artist info${nativePlayback ? ', background playback' : ''}, storage, error log`}>
+        <ArtCard />
+        <LyricsCard />
+        <ArtistInfoCard />
+        {nativePlayback && <BackgroundCard />}
+        <StorageCard />
+        <ErrorLogCard />
+      </FoldGroup>
+
       <AboutCard />
     </div>
   );
