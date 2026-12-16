@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.65 (build #271)
+- Every build also makes a signed App Bundle (.aab) for Google Play, for both editions (only the 1.x one is meant for Play).
+
 ## 1.3.63 (build #269)
 - Android's own cloud backup leaves out sign-in files that only work on this phone, per-phone lists, crash notes and caches.
 - After a phone scan, Removed entries whose song number now belongs to another song are dropped (that song shows again; nothing deleted).
