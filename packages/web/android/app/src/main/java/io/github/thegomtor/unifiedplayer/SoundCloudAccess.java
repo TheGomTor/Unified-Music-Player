@@ -162,6 +162,18 @@ final class SoundCloudAccess {
         return new IOException(what + ": " + m);
     }
 
+    /** The formats a song comes in (protocol, type, preset; no addresses), for the error log. */
+    private static String formats(JSONArray list) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject t = list.optJSONObject(i);
+            if (t == null) continue;
+            if (b.length() > 0) b.append(", ");
+            b.append(f0(t)).append(" ").append(t.optString("preset")).append(t.optBoolean("snipped") ? " (preview)" : "");
+        }
+        return b.length() == 0 ? "nothing" : b.toString();
+    }
+
     private static String f0(JSONObject t) {
         JSONObject f = t.optJSONObject("format");
         return f == null ? "?" : f.optString("protocol") + " " + f.optString("mime_type");
@@ -176,7 +188,8 @@ final class SoundCloudAccess {
             JSONObject f = t.optJSONObject("format");
             String mime = f == null ? "" : f.optString("mime_type");
             String proto = f == null ? "" : f.optString("protocol");
-            boolean mp3 = mime.contains("mpeg") || mime.contains("mp3") || t.optString("preset").contains("mp3");
+            // MP3 is "audio/mpeg"; "audio/mpegurl" is an HLS playlist type (adaptive AAC), not MP3.
+            boolean mp3 = mime.matches("(?i)audio/mpeg\\s*(;.*)?") || t.optString("preset").matches("(?i)(.*_)?mp3(_.*)?");
             if (!mp3) continue;
             if ("progressive".equals(proto)) return t;
             if ("hls".equals(proto) && hls == null) hls = t;
@@ -194,11 +207,11 @@ final class SoundCloudAccess {
         if ("SNIP".equals(track.optString("policy")) || "BLOCK".equals(track.optString("policy"))) throw new IOException("Go+ or blocked song");
         JSONObject media = track.optJSONObject("media");
         JSONObject t = pick(media == null ? null : media.optJSONArray("transcodings"));
-        if (t == null) throw new IOException("No full MP3 stream");
+        if (t == null) throw new IOException("No full MP3 stream; SoundCloud offers: " + formats(media == null ? null : media.optJSONArray("transcodings")));
         String auth = track.optString("track_authorization");
         String q = t.optString("url") + (auth.isEmpty() ? "" : (t.optString("url").contains("?") ? "&" : "?") + "track_authorization=" + URLEncoder.encode(auth, "UTF-8"));
         String url;
-        try { url = api(ctx, q).optString("url"); } catch (Exception e) { throw step("asking for the stream address (" + f0(t) + ")", e); }
+        try { url = api(ctx, q).optString("url"); } catch (Exception e) { throw step("asking for the stream address (" + f0(t) + "; offered: " + formats(media.optJSONArray("transcodings")) + ")", e); }
         if (url.isEmpty()) throw new IOException("No stream address");
         JSONObject f = t.optJSONObject("format");
         Resolved r = new Resolved(url, f != null && "hls".equals(f.optString("protocol")));

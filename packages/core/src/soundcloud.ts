@@ -70,7 +70,8 @@ export function soundCloudArt(url: string | null | undefined, size = 't500x500')
 /** The transcoding Tunebridge plays: a full (not snipped) MP3, progressive first, then MP3 over HLS. */
 export function pickTranscoding(t: SoundCloudRawTrack): SoundCloudTranscoding | null {
   const list = (t.media?.transcodings ?? []).filter((x) => x.url && !x.snipped);
-  const mp3 = (x: SoundCloudTranscoding) => /mpeg|mp3/i.test(x.format?.mime_type ?? '') || /mp3/i.test(x.preset ?? '');
+  // MP3 is "audio/mpeg"; "audio/mpegurl" is an HLS playlist type (SoundCloud's adaptive AAC streams), not MP3.
+  const mp3 = (x: SoundCloudTranscoding) => /^audio\/mpeg\s*(;|$)/i.test(x.format?.mime_type ?? '') || /(^|_)mp3(_|$)/i.test(x.preset ?? '');
   return list.find((x) => x.format?.protocol === 'progressive' && mp3(x))
     ?? list.find((x) => x.format?.protocol === 'hls' && mp3(x))
     ?? null;

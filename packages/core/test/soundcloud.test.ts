@@ -109,5 +109,10 @@ describe('soundcloud', () => {
     expect(pickTranscoding(track(1, { media: { transcodings: [mp3('hls'), mp3('progressive')] } }))?.format?.protocol).toBe('progressive');
     expect(soundCloudPlayable(track(1, { duration: 30000, full_duration: 200000 }))).toBe(false);
     expect(soundCloudPlayable(track(1, { media: { transcodings: [{ url: 'x', format: { protocol: 'hls', mime_type: 'audio/ogg; codecs="opus"' } }] } }))).toBe(false);
+    // "audio/mpegurl" is an HLS playlist type (adaptive AAC), not MP3.
+    const abr = { url: 'https://sc.test/media/abr', format: { protocol: 'hls', mime_type: 'audio/mpegurl' }, preset: 'abr_sq' };
+    expect(soundCloudPlayable(track(1, { media: { transcodings: [abr] } }))).toBe(false);
+    expect(pickTranscoding(track(1, { media: { transcodings: [abr, mp3('hls')] } }))?.url).toBe('https://sc.test/media/hls');
+    expect(pickTranscoding(track(1, { media: { transcodings: [{ url: 'y', format: { protocol: 'hls', mime_type: 'audio/mpeg; codecs=mp3' } }] } }))?.url).toBe('y');
   });
 });
