@@ -925,3 +925,5 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--accent);
 html[data-theme="daylight"] .field-problem { color: #c62828; }
 html[data-theme="daylight"] .field-ok { color: #2e7d32; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.steps-list { margin: 6px 0 8px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+h3 .badge { margin-left: 6px; vertical-align: middle; height: 20px; font-size: 11px; }

@@ -425,6 +425,8 @@ export interface BatchTagResult { updated: Track[]; failed: { track: Track; erro
 export interface ScrobbleStatus {
   lastfm: { user: string | null; configured: boolean; waiting: boolean };
   listenbrainz: { user: string | null };
+  /** Libre.fm: Last.fm's API on a free, open site; no key of the user's own. */
+  librefm: { user: string | null; waiting: boolean };
   includeSpotify: boolean;
   /** Plays waiting to be sent. */
   queued: number;
@@ -443,6 +445,11 @@ export interface ScrobbleSource {
   signOutLastfm(): Promise<void>;
   saveListenBrainz(token: string): Promise<{ ok: boolean; message: string }>;
   signOutListenBrainz(): Promise<void>;
+  /** Returns the Libre.fm page where the user allows Tunebridge. */
+  startLibrefm(): Promise<{ ok: boolean; message: string; url?: string }>;
+  finishLibrefm(quiet?: boolean): Promise<{ ok: boolean; message: string }>;
+  cancelLibrefm(): Promise<void>;
+  signOutLibrefm(): Promise<void>;
   setIncludeSpotify(on: boolean): Promise<void>;
   flush(): Promise<void>;
 }

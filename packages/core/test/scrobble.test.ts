@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LastfmClient, ListenBrainzClient, ScrobbleError, flushScrobbles, lastfmSignature, makeScrobble, md5, LASTFM_MAX_AGE_SEC, type Scrobble } from '../src';
+import { LastfmClient, ListenBrainzClient, ScrobbleError, flushScrobbles, lastfmSignature, makeScrobble, md5, LASTFM_MAX_AGE_SEC, librefmClient, LIBREFM_API, LIBREFM_AUTH_URL, LIBREFM_APP_KEY, type Scrobble } from '../src';
 
 const play = (n: number, ts = 1_000_000 + n, pending: Scrobble['pending'] = ['lastfm', 'listenbrainz']): Scrobble =>
   ({ id: `p${n}`, artist: 'A', track: `T${n}`, album: null, albumArtist: null, durationSec: 200, timestamp: ts, pending });
@@ -71,5 +71,32 @@ describe('scrobbling', () => {
     expect(body.listen_type).toBe('import');
     expect(body.payload[0]).toMatchObject({ listened_at: 1_000_001, track_metadata: { artist_name: 'A', track_name: 'T1', additional_info: { duration_ms: 200_000 } } });
     await expect(new ListenBrainzClient({ token: 'x', base: 'http://lb' }, fake({}, 401)).validate()).rejects.toMatchObject({ kind: 'auth' });
+  });
+});
+
+describe('Libre.fm', () => {
+  it("uses Last.fm's API on libre.fm with Tunebridge's own key, and its own name in errors", async () => {
+    const calls: string[] = [];
+    const f = (async (url: string) => {
+      calls.push(url);
+      return new Response(JSON.stringify({ error: 10, message: 'Invalid API key' }));
+    }) as unknown as typeof fetch;
+    const c = librefmClient(f);
+    expect(c.authUrl('T')).toBe(`${LIBREFM_AUTH_URL}?api_key=${LIBREFM_APP_KEY}&token=T`);
+    await expect(c.getToken()).rejects.toThrow(/^Libre\.fm: Invalid API key/);
+    expect(calls[0].startsWith(LIBREFM_API)).toBe(true);
+  });
+
+  it('is sent in batches and keeps plays older than 14 days (only Last.fm refuses those)', async () => {
+    const now = 1_800_000_000;
+    const old = makeScrobble({ title: 'Old', artist: 'A' }, (now - 20 * 86_400) * 1000, ['librefm', 'lastfm'])!;
+    const sentLibre: string[] = [], sentLastfm: string[] = [];
+    const r = await flushScrobbles([old], {
+      librefm: async (p) => { sentLibre.push(...p.map((s) => s.track)); },
+      lastfm: async (p) => { sentLastfm.push(...p.map((s) => s.track)); },
+    }, now);
+    expect(sentLibre).toEqual(['Old']);
+    expect(sentLastfm).toEqual([]);
+    expect(r.queue).toEqual([]);
   });
 });

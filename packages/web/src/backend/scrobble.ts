@@ -1,5 +1,5 @@
 import {
-  LastfmClient, ListenBrainzClient, ScrobbleError, cleanScrobbleQueue, flushScrobbles, makeScrobble,
+  LastfmClient, ListenBrainzClient, ScrobbleError, cleanScrobbleQueue, flushScrobbles, makeScrobble, librefmClient,
   type Scrobble, type ScrobbleSenders, type ScrobbleService,
 } from '@ump/core';
 import type { KeyValueStore } from './kv';
@@ -12,13 +12,16 @@ export const LASTFM_SECRET_SECRET = 'lastfm.secret';
 export const LASTFM_SESSION_SECRET = 'lastfm.session';
 export const LASTFM_TOKEN_SECRET = 'lastfm.pendingToken';
 export const LISTENBRAINZ_TOKEN_SECRET = 'listenbrainz.token';
+export const LIBREFM_SESSION_SECRET = 'librefm.session';
+export const LIBREFM_TOKEN_SECRET = 'librefm.pendingToken';
 const SETTINGS = 'settings.scrobble.v1';
 const QUEUE = 'scrobble.queue.v1';
 /** Retry what's queued this often while the app runs. */
 const RETRY_MS = 10 * 60_000;
+const SERVICE_NAME: Record<ScrobbleService, string> = { lastfm: 'Last.fm', listenbrainz: 'ListenBrainz', librefm: 'Libre.fm' };
 
-interface Settings { lastfmUser: string | null; listenbrainzUser: string | null; includeSpotify: boolean; lastError: string | null; lastSent: string | null }
-const DEFAULTS: Settings = { lastfmUser: null, listenbrainzUser: null, includeSpotify: true, lastError: null, lastSent: null };
+interface Settings { lastfmUser: string | null; listenbrainzUser: string | null; librefmUser: string | null; includeSpotify: boolean; lastError: string | null; lastSent: string | null }
+const DEFAULTS: Settings = { lastfmUser: null, listenbrainzUser: null, librefmUser: null, includeSpotify: true, lastError: null, lastSent: null };
 
 export interface ScrobbleDeps {
   kv: KeyValueStore;
@@ -27,6 +30,7 @@ export interface ScrobbleDeps {
   now?: () => number;
   lastfmBase?: string;
   listenbrainzBase?: string;
+  librefmBase?: string;
   log?: (message: string) => void;
 }
 
@@ -43,22 +47,25 @@ export class ScrobbleManager implements ScrobbleSource {
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastfmConfigured = false;
   private waiting = false;
+  private waitingLibre = false;
 
   constructor(private deps: ScrobbleDeps) {
     this.loaded = this.load();
   }
 
   private async load() {
-    const [s, q, key, token] = await Promise.all([
+    const [s, q, key, token, libreToken] = await Promise.all([
       this.deps.kv.get<Partial<Settings>>(SETTINGS),
       this.deps.kv.get<unknown>(QUEUE),
       this.deps.secrets.get(LASTFM_KEY_SECRET).catch(() => null),
       this.deps.secrets.get(LASTFM_TOKEN_SECRET).catch(() => null),
+      this.deps.secrets.get(LIBREFM_TOKEN_SECRET).catch(() => null),
     ]);
     this.settings = { ...DEFAULTS, ...(s ?? {}) };
     this.queue = cleanScrobbleQueue(q);
     this.lastfmConfigured = !!key;
     this.waiting = !!token && !this.settings.lastfmUser;
+    this.waitingLibre = !!libreToken && !this.settings.librefmUser;
   }
 
   /** Starts retrying in the background (the app calls this once). */
@@ -80,6 +87,7 @@ export class ScrobbleManager implements ScrobbleSource {
     return {
       lastfm: { user: this.settings.lastfmUser, configured: this.lastfmConfigured, waiting: this.waiting },
       listenbrainz: { user: this.settings.listenbrainzUser },
+      librefm: { user: this.settings.librefmUser, waiting: this.waitingLibre },
       includeSpotify: this.settings.includeSpotify,
       queued: this.queue.length,
       lastError: this.settings.lastError,
@@ -88,7 +96,11 @@ export class ScrobbleManager implements ScrobbleSource {
   }
 
   private active(): ScrobbleService[] {
-    return [...(this.settings.lastfmUser ? ['lastfm' as const] : []), ...(this.settings.listenbrainzUser ? ['listenbrainz' as const] : [])];
+    return [
+      ...(this.settings.lastfmUser ? ['lastfm' as const] : []),
+      ...(this.settings.listenbrainzUser ? ['listenbrainz' as const] : []),
+      ...(this.settings.librefmUser ? ['librefm' as const] : []),
+    ];
   }
 
   /** A counted play: queued for every signed-in service, then sent. */
@@ -116,6 +128,10 @@ export class ScrobbleManager implements ScrobbleSource {
       const token = await this.deps.secrets.get(LISTENBRAINZ_TOKEN_SECRET).catch(() => null);
       if (token) { const c = this.listenbrainz(token); out.listenbrainz = (p) => c.submit(p); }
     }
+    if (this.settings.librefmUser) {
+      const sk = await this.deps.secrets.get(LIBREFM_SESSION_SECRET).catch(() => null);
+      if (sk) { const c = this.librefm(); out.librefm = (p) => c.scrobble(sk, p); }
+    }
     return out;
   }
 
@@ -135,8 +151,9 @@ export class ScrobbleManager implements ScrobbleSource {
       this.settings.lastError = r.error;
       for (const svc of r.signedOut) {
         if (svc === 'lastfm') { this.settings.lastfmUser = null; await this.deps.secrets.remove(LASTFM_SESSION_SECRET); }
+        else if (svc === 'librefm') { this.settings.librefmUser = null; await this.deps.secrets.remove(LIBREFM_SESSION_SECRET); }
         else { this.settings.listenbrainzUser = null; await this.deps.secrets.remove(LISTENBRAINZ_TOKEN_SECRET); }
-        this.deps.log?.(`${svc === 'lastfm' ? 'Last.fm' : 'ListenBrainz'} sign-in stopped working, signed out: ${r.error}`);
+        this.deps.log?.(`${SERVICE_NAME[svc]} sign-in stopped working, signed out: ${r.error}`);
       }
       if (r.error && !r.signedOut.length) this.deps.log?.(`Couldn't send plays: ${r.error}`);
       await this.saveQueue();
@@ -148,6 +165,7 @@ export class ScrobbleManager implements ScrobbleSource {
 
   private lastfm(apiKey: string, secret: string) { return new LastfmClient({ apiKey, secret, base: this.deps.lastfmBase }, this.deps.fetch); }
   private listenbrainz(token: string) { return new ListenBrainzClient({ token, base: this.deps.listenbrainzBase }, this.deps.fetch); }
+  private librefm() { return librefmClient(this.deps.fetch, this.deps.librefmBase); }
 
   /** Step 1: checks the key and secret by asking Last.fm for a token, then gives the page where the user allows it. */
   async startLastfm(apiKey: string, secret: string): Promise<{ ok: boolean; message: string; url?: string }> {
@@ -216,6 +234,64 @@ export class ScrobbleManager implements ScrobbleSource {
     this.lastfmConfigured = false;
     this.waiting = false;
     this.dropPending('lastfm');
+    await Promise.all([this.saveSettings(), this.saveQueue()]);
+    this.changed();
+  }
+
+  /** Libre.fm step 1: asks for a token (no key of the user's own needed) and gives the page where they allow it. */
+  async startLibrefm(): Promise<{ ok: boolean; message: string; url?: string }> {
+    await this.loaded;
+    const c = this.librefm();
+    let token: string;
+    try { token = await c.getToken(); } catch (e) {
+      return { ok: false, message: `Couldn't start signing in to Libre.fm: ${(e as Error).message}` };
+    }
+    await this.deps.secrets.set(LIBREFM_TOKEN_SECRET, token);
+    this.waitingLibre = true;
+    this.changed();
+    return { ok: true, message: 'Allow Tunebridge on the Libre.fm page, then come back here.', url: c.authUrl(token) };
+  }
+
+  /** Libre.fm step 2, after the user allowed it in the browser. quiet: checking on return to the app. */
+  async finishLibrefm(quiet = false): Promise<{ ok: boolean; message: string }> {
+    await this.loaded;
+    const token = await this.deps.secrets.get(LIBREFM_TOKEN_SECRET).catch(() => null);
+    if (!token) { this.waitingLibre = false; this.changed(); return { ok: false, message: 'Start again with “Sign in with Libre.fm”.' }; }
+    try {
+      const s = await this.librefm().getSession(token);
+      await this.deps.secrets.set(LIBREFM_SESSION_SECRET, s.key);
+      await this.deps.secrets.remove(LIBREFM_TOKEN_SECRET);
+      this.settings.librefmUser = s.name || 'Libre.fm';
+      this.settings.lastError = null;
+      this.waitingLibre = false;
+      await this.saveSettings();
+      this.changed();
+      return { ok: true, message: `Signed in to Libre.fm as ${this.settings.librefmUser}` };
+    } catch (e) {
+      const code = (e as ScrobbleError).code;
+      if (code === 14) return { ok: false, message: quiet ? '' : 'Libre.fm says Tunebridge isn\'t allowed yet. Allow it on the Libre.fm page first.' };
+      if (code === 15 || code === 4) {
+        await this.deps.secrets.remove(LIBREFM_TOKEN_SECRET);
+        this.waitingLibre = false;
+        this.changed();
+        return { ok: false, message: 'That sign-in expired. Tap “Sign in with Libre.fm” again.' };
+      }
+      return { ok: false, message: quiet ? '' : (e as Error).message };
+    }
+  }
+
+  async cancelLibrefm() {
+    await this.deps.secrets.remove(LIBREFM_TOKEN_SECRET);
+    this.waitingLibre = false;
+    this.changed();
+  }
+
+  async signOutLibrefm() {
+    await this.loaded;
+    for (const k of [LIBREFM_SESSION_SECRET, LIBREFM_TOKEN_SECRET]) await this.deps.secrets.remove(k);
+    this.settings.librefmUser = null;
+    this.waitingLibre = false;
+    this.dropPending('librefm');
     await Promise.all([this.saveSettings(), this.saveQueue()]);
     this.changed();
   }
