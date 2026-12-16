@@ -79,7 +79,7 @@ export function SettingsView() {
         ['Audius', backend.audius && <AudiusCard key="audius" />],
         ['Mixcloud', backend.mixcloud && <MixcloudCard key="mixcloud" />],
         ['Google Drive', !HIDE_UNUSED_SOURCES && backend.drive && <DriveCard key="gdrive" source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />],
-        ['Funkwhale', backend.funkwhale && <FunkwhaleCard key="funkwhale" onSignedIn={() => { toast('Funkwhale connected — syncing library…'); startRefresh(); }} />],
+        ['Funkwhale', !HIDE_UNUSED_SOURCES && backend.funkwhale && <FunkwhaleCard key="funkwhale" onSignedIn={() => { toast('Funkwhale connected — syncing library…'); startRefresh(); }} />],
         ['Emby', !HIDE_UNUSED_SOURCES && backend.settings?.saveEmby && <JellyfinForm key="emby" kind="emby" onSaved={() => { toast('Emby connected — syncing library…'); startRefresh(); }} />],
         ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" kind="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
         ['OneDrive', !HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard key="onedrive" source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />],
