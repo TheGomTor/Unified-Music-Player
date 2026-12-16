@@ -124,7 +124,7 @@ export interface DeviceDeps {
   /** Tunebridge 2 only: SoundCloud (features.ts SOUNDCLOUD_ENABLED). Default off. */
   soundcloud?: boolean;
   /** The SoundCloud plugin (hands the client ID to the stream proxy). */
-  soundCloudNative?: { setClientId(o: { id: string }): Promise<unknown> } | null;
+  soundCloudNative?: { setClientId(o: { id: string }): Promise<unknown>; lastError?(o: { id: string }): Promise<{ reason?: string | null }> } | null;
   /** Tests: fake SoundCloud API / site, and the address songs play from. */
   soundCloudBaseUrl?: string;
   soundCloudSiteUrl?: string;

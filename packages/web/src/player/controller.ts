@@ -376,11 +376,16 @@ export class PlayerController {
     if (this.queue.ended) { this.engine.finish(); this.publish(); }
   }
 
+  /** Asked after a song fails: a source's own reason (e.g. the phone's SoundCloud proxy), logged under its area. */
+  explainError?: (trackId: string) => Promise<{ area: string; reason: string } | null> | null;
+
   private onError(_trackId: string, message: string) {
     const cur = this.snapshot.current;
     if (!this.quietErrors && this.retryStation(message)) return;
     const title = cur?.title ?? 'track';
     logError('playback', `${title}${cur ? ` – ${cur.artist} (${cur.providerId})` : ''}: ${message}${this.quietErrors ? ' (skipped quietly at start-up)' : ''}`, _trackId);
+    const why = this.explainError?.(_trackId);
+    if (why) void why.then((w) => { if (w) logError(w.area, `${title}: ${w.reason}`, _trackId); }, () => {});
     this.consecutiveErrors++;
     const canSkip = this.consecutiveErrors < Math.max(1, this.queue.order.length) && hasNext(this.queue);
     if (this.quietErrors) {

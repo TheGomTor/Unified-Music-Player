@@ -47,6 +47,8 @@ export interface PlaylistImporter {
 export interface SoundCloudStatus { profile: { id: number; name: string; url: string } | null; import: ImportProgress }
 export interface SoundCloudSource extends PlaylistImporter {
   status(): Promise<SoundCloudStatus>;
+  /** Why the phone's player couldn't play this song (`soundcloud:<id>`), if it knows; asked once after a failure. */
+  playbackError?(trackId: string): Promise<string | null>;
   /** A public profile link (soundcloud.com/name): its likes and playlists can then be picked for import. */
   setProfile(link: string): Promise<{ ok: boolean; message: string }>;
   removeProfile(): Promise<void>;

@@ -163,6 +163,19 @@ describe('PlayerController', () => {
     expect(player.getSnapshot().notice).toMatch(/Skipped "S2"/);
   });
 
+  it('asks the source of a failed song why, and logs the answer', async () => {
+    const { getLog } = await import('../src/log/errorLog');
+    const asked: string[] = [];
+    player.explainError = (id) => { asked.push(id); return Promise.resolve(id === 'mock:S2' ? { area: 'soundcloud', reason: 'asking for the stream address: SoundCloud answered 403' } : null); };
+    FakeAudio.failing.add('/s/mock:S2');
+    player.playTracks(mixed());
+    await flush();
+    active()!.end();
+    await flush();
+    expect(asked).toContain('mock:S2');
+    expect(getLog().some((e) => e.area === 'soundcloud' && /S2: asking for the stream address: SoundCloud answered 403/.test(e.message))).toBe(true);
+  });
+
   it('stops skipping when every track fails', async () => {
     for (const t of mixed()) FakeAudio.failing.add(url(t));
     player.playTracks(mixed());

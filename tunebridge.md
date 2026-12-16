@@ -518,7 +518,7 @@ packages/
   and passes it through with Range; MP3 over HLS is joined segment by segment with a length estimated at 128 kbit/s
   (a Range start picks the segment by time, the stream is cut/zero-padded to exactly the declared length), so seeking lands
   close. The page hands the client ID over (`SoundCloudPlugin.setClientId`, prefs `soundcloud`), and Java can find it itself.
-  Same origin, so EQ, crossfade, levelling and the visualizer work; not castable. **Profile import**: Settings › SoundCloud ›
+  Same origin, so EQ, crossfade, levelling and the visualizer work; not castable. When the proxy can't play a song it keeps the reason with the step (looking up the song / asking for the stream address / reading the stream list / playing the stream; no addresses or client ID), and the player asks for it after the failure (`controller.explainError` → `SoundCloudService.playbackError` → `SoundCloudPlugin.lastError`) and logs it under "soundcloud". **Profile import**: Settings › SoundCloud ›
   profile link (`resolveProfile`, kv `settings.soundcloud.v1` {profile, import state}) → **Choose what to import** (public
   liked songs via `/users/<id>/track_likes`, playlists): the shared `PlaylistImport` with `source.service = 'soundcloud'`
   (orange mark, "Update from SoundCloud" on the playlist page). The on/off switch (`ump.streamingOn.v1` `soundcloud`) hides

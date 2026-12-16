@@ -16,7 +16,7 @@ export interface SoundCloudDeps {
   baseUrl?: string;
   siteUrl?: string;
   /** Hands each newly found client ID to the phone's stream proxy (SoundCloudPlugin). */
-  native?: { setClientId(o: { id: string }): Promise<unknown> } | null;
+  native?: { setClientId(o: { id: string }): Promise<unknown>; lastError?(o: { id: string }): Promise<{ reason?: string | null }> } | null;
   now?: () => number;
 }
 
@@ -68,6 +68,12 @@ export class SoundCloudService implements SoundCloudSource {
 
   subscribe(cb: () => void) { this.listeners.add(cb); return () => { this.listeners.delete(cb); }; }
   private changed() { for (const cb of this.listeners) cb(); }
+
+  async playbackError(trackId: string): Promise<string | null> {
+    const id = trackId.startsWith('soundcloud:') ? trackId.slice('soundcloud:'.length) : '';
+    if (!id || !this.deps.native?.lastError) return null;
+    try { return (await this.deps.native.lastError({ id })).reason ?? null; } catch { return null; }
+  }
 
   async status(): Promise<SoundCloudStatus> {
     await this.loaded;

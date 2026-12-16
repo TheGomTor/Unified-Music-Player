@@ -205,8 +205,10 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         try {
             o = SoundCloudAccess.open(bridge.getContext(), id, header(request, "Range"));
         } catch (Exception e) {
+            SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("opening the song", e).getMessage());
             return status(502, "Bad Gateway");
         }
+        if (o == null) { SoundCloudAccess.failed(id, "the stream was refused twice"); return status(403, "Forbidden"); }
         if (o instanceof SoundCloudAccess.Hls) {
             SoundCloudAccess.Hls h = (SoundCloudAccess.Hls) o;
             Map<String, String> hd = new HashMap<>();
@@ -217,7 +219,12 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (partial) hd.put("Content-Range", "bytes " + h.start + "-" + (h.length - 1) + "/" + h.length);
             return new WebResourceResponse("audio/mpeg", null, partial ? 206 : 200, partial ? "Partial Content" : "OK", hd, h.stream);
         }
-        return proxied((java.net.HttpURLConnection) o);
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) o;
+        try {
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) SoundCloudAccess.failed(id, "playing the stream: SoundCloud answered " + code);
+        } catch (IOException ignored) { /* proxied says so */ }
+        return proxied(c);
     }
 
     /** Passes a cloud file's answer (200/206 with its length and range) on to the WebView. */

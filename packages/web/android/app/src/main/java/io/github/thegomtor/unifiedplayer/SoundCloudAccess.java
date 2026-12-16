@@ -145,6 +145,28 @@ final class SoundCloudAccess {
         throw new IOException("SoundCloud refused the client ID");
     }
 
+    /** Why a song last failed, for the error log (SoundCloudPlugin.lastError); never holds addresses or the client ID. */
+    private static final Map<String, String> lastError = new java.util.LinkedHashMap<String, String>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 20; }
+    };
+
+    static void failed(String id, String reason) { synchronized (lastError) { lastError.put(id, reason); } }
+
+    static String lastError(String id) { synchronized (lastError) { return lastError.remove(id); } }
+
+    /** An error with the step it happened at, and without any address in it. */
+    static IOException step(String what, Exception e) {
+        String m = e instanceof HttpError ? "SoundCloud answered " + ((HttpError) e).code
+            : e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        m = m.replaceAll("https?://\\S+", "<address>").replaceAll("[A-Za-z0-9]{32}", "<id>");
+        return new IOException(what + ": " + m);
+    }
+
+    private static String f0(JSONObject t) {
+        JSONObject f = t.optJSONObject("format");
+        return f == null ? "?" : f.optString("protocol") + " " + f.optString("mime_type");
+    }
+
     /** The full MP3 transcoding: progressive first, then HLS; never a snipped (preview) one. */
     private static JSONObject pick(JSONArray list) {
         JSONObject hls = null;
@@ -167,14 +189,16 @@ final class SoundCloudAccess {
             Resolved r = cache.get(id);
             if (!fresh && r != null && System.currentTimeMillis() - r.at < KEEP_MS) return r;
         }
-        JSONObject track = api(ctx, "/tracks/" + id);
+        JSONObject track;
+        try { track = api(ctx, "/tracks/" + id); } catch (Exception e) { throw step("looking up the song", e); }
         if ("SNIP".equals(track.optString("policy")) || "BLOCK".equals(track.optString("policy"))) throw new IOException("Go+ or blocked song");
         JSONObject media = track.optJSONObject("media");
         JSONObject t = pick(media == null ? null : media.optJSONArray("transcodings"));
         if (t == null) throw new IOException("No full MP3 stream");
         String auth = track.optString("track_authorization");
         String q = t.optString("url") + (auth.isEmpty() ? "" : (t.optString("url").contains("?") ? "&" : "?") + "track_authorization=" + URLEncoder.encode(auth, "UTF-8"));
-        String url = api(ctx, q).optString("url");
+        String url;
+        try { url = api(ctx, q).optString("url"); } catch (Exception e) { throw step("asking for the stream address (" + f0(t) + ")", e); }
         if (url.isEmpty()) throw new IOException("No stream address");
         JSONObject f = t.optJSONObject("format");
         Resolved r = new Resolved(url, f != null && "hls".equals(f.optString("protocol")));
@@ -186,7 +210,12 @@ final class SoundCloudAccess {
     static Object open(Context ctx, String id, String range) throws Exception {
         for (int attempt = 0; attempt < 2; attempt++) {
             Resolved r = resolve(ctx, id, attempt > 0);
-            if (r.hls) return Hls.open(r.url, range);
+            if (r.hls) {
+                try { return Hls.open(r.url, range); } catch (HttpError e) {
+                    if (attempt == 0 && (e.code == 401 || e.code == 403 || e.code == 404 || e.code == 410)) continue;
+                    throw step("reading the stream list", e);
+                } catch (IOException e) { throw step("reading the stream list", e); }
+            }
             HttpURLConnection c = conn(r.url);
             if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();
