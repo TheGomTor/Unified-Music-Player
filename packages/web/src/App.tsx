@@ -10,6 +10,7 @@ import { PlayerProvider, usePlayer, usePlayerState } from './player/PlayerContex
 import { TrackMenuProvider } from './ui/TrackMenu';
 import { useApplyTheme, useArtColor } from './ui/theme';
 import { useHomeWidget } from './player/homeWidget';
+import { useAutoUpdateCheck } from './update/updates';
 import { useCar } from './player/car';
 import { Icon, type IconName } from './ui/icons';
 import { href, useRoute, type Route } from './ui/router';
@@ -162,7 +163,8 @@ function useKeyboardShortcuts(openPlayer: () => void) {
 
 function Shell() {
   const route = useRoute();
-  const { toasts, dismissToast, serverError } = useAppData();
+  const { toasts, dismissToast, serverError, toast } = useAppData();
+  useAutoUpdateCheck(toast);
   const player = usePlayer();
   const { current, notice } = usePlayerState();
   const [npOpen, setNpOpen] = useState(false);

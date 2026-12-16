@@ -5,6 +5,12 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.67 (build #273)
+- **In-app updates**: Settings › About Tunebridge › **Check for updates** / **Update to X**, and a daily check by itself (switch
+  "Check once a day by itself"). Each edition updates only to its own newer builds from main, published to the public
+  Tunebridge-releases repo; Android's installer always asks, and only an APK of this app signed with the same key is offered.
+- README rewritten for the phone app and both editions; a README for the releases repo.
+
 ## 1.3.65 (build #271)
 - Every build also makes a signed App Bundle (.aab) for Google Play, for both editions (only the 1.x one is meant for Play).
 

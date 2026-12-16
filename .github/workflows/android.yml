@@ -105,3 +105,23 @@ jobs:
           path: ${{ runner.temp }}/aab2/*.aab
           if-no-files-found: error
           retention-days: 30
+
+      # In-app updates: every build of main (merges only; never test branches or pull requests) is published as a release
+      # in the public releases repo, which the app checks. RELEASES_TOKEN is a token that can only write to that repo.
+      - name: Publish release for in-app updates
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RELEASES_TOKEN secret not set: no release published, so phones won't see this build as an update."
+            exit 0
+          fi
+          run=${{ github.run_number }}
+          v1=$(basename "$RUNNER_TEMP"/apk/*.apk .apk | sed 's/^Tunebridge-//')
+          v2=$(basename "$RUNNER_TEMP"/apk2/*.apk .apk | sed 's/^Tunebridge-//')
+          # Release notes: the newest CHANGELOG section (1.x wording; it applies to both editions).
+          awk '/^## /{n++} n==1' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          gh release create "build-$run" "$RUNNER_TEMP"/apk/*.apk "$RUNNER_TEMP"/apk2/*.apk \
+            --repo TheGomTor/Tunebridge-releases --title "Tunebridge $v1 / $v2 (build $run)" \
+            --notes-file "$RUNNER_TEMP/notes.md"

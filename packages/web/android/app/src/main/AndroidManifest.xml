@@ -132,4 +132,6 @@
     <!-- The equalizer for Spotify/YouTube (Android audio effects on their audio). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- In-app updates from the public releases repo (Settings › About); Android still asks before installing. Not for a Play build. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

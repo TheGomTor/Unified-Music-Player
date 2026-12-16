@@ -257,6 +257,18 @@ const DiagnosticsJs = registerPlugin<DiagnosticsNative>('Diagnostics');
 /** Present only inside the Android app. */
 export const nativeDiagnostics: DiagnosticsNative | null = Capacitor.isNativePlatform() ? DiagnosticsJs : null;
 
+/** In-app updates from the public releases repo (UpdatePlugin.java). */
+export interface UpdatesNative {
+  canInstall(): Promise<{ allowed: boolean }>;
+  openInstallSettings(): Promise<void>;
+  /** Downloads the APK and opens Android's installer; refuses anything but a newer Tunebridge signed with the same key. */
+  install(o: { url: string; build: number }): Promise<void>;
+  addListener(e: 'progress', cb: (p: { received: number; total: number }) => void): Promise<PluginListenerHandle>;
+}
+const UpdatesJs = registerPlugin<UpdatesNative>('Updates');
+/** Present only inside the Android app. */
+export const nativeUpdates: UpdatesNative | null = Capacitor.isNativePlatform() ? UpdatesJs : null;
+
 export type CastSessionState = 'none' | 'connecting' | 'connected';
 export interface CastNative {
   status(): Promise<{ available: boolean; state: CastSessionState; device: string | null }>;
