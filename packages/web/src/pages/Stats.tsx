@@ -7,6 +7,7 @@ import { Artwork } from '../components/common';
 import { href } from '../ui/router';
 import { PageHead, plural } from './shared';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 const PERIOD_KEY = 'ump.statsPeriod.v1';
 
@@ -45,7 +46,7 @@ export function StatsPage() {
           <button key={p} role="tab" aria-selected={period === p} className={`chip${period === p ? ' on' : ''}`} onClick={() => setPeriod(p)}>{STATS_PERIOD_LABEL[p]}</button>
         ))}
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {s && s.years.length > 0 && (
         <div className="recap-links">
           {s.years.map((y) => (

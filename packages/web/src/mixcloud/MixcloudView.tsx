@@ -7,6 +7,7 @@ import { TrackList } from '../components/TrackList';
 import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 type Kind = 'mixes' | 'djs';
 interface Results<T> { query: string; items: T[]; next: number | null }
@@ -95,7 +96,7 @@ function SearchPage() {
           <button key={k} role="tab" aria-selected={kind === k} className={`chip${kind === k ? ' on' : ''}`} onClick={() => switchKind(k)}>{labels[k]}</button>
         ))}
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {current.items.length === 0 && !busy && (
         <div className="empty">
           {current.query ? `Nothing on Mixcloud for “${current.query}”.` : 'Search Mixcloud for DJ mixes and radio shows, then play them, add them to playlists, or tap ♥ to keep them.'}<br />
@@ -145,7 +146,7 @@ function UserPage({ username }: { username: string }) {
           <span className="muted small">{user ? [user.place, user.followers ? `${user.followers.toLocaleString()} followers` : '', plural(user.mixCount, 'upload')].filter(Boolean).join(' · ') : ' '}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {list.length > 0 && <PlayRow tracks={list} title={user?.name ?? 'Mixcloud'} subtitle="Uploads" />}
       {mixes && (
         <section>

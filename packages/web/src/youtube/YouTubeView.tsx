@@ -10,6 +10,7 @@ import { useBackLayer } from '../ui/layers';
 import { openInYouTubeMusic, youtubeMusicAlbumUrl } from './handoff';
 import { logError } from '../log/errorLog';
 import { useAppData } from '../AppData';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 type Kind = 'songs' | 'albums';
 interface Results<T> { query: string; items: T[]; next: string | null }
@@ -103,7 +104,7 @@ export function YouTubeView() {
           </button>
         ))}
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
 
       {current.items.length === 0 && !busy && hasKey && (
         <div className="empty">
@@ -168,7 +169,7 @@ function AlbumView({ album, onBack }: { album: YouTubeAlbum; onBack: () => void 
           <span className="muted small">{tracks ? [plural(list.length, 'song'), total ? formatLong(total) : null].filter(Boolean).join(' · ') : 'Loading…'}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       <PlayRow tracks={list} title={album.title} subtitle={album.artist} extra={<AlbumLikeButton album={album.title} artist={album.artist} tracks={list} />} />
       <div className="row-gap">
         <button className="pill small" onClick={() => { void openInYouTubeMusic(youtubeMusicAlbumUrl(album.playlistId)); }}>

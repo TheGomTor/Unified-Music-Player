@@ -8,6 +8,7 @@ import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
 import { PageHead, plural } from './shared';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 const KEEP_ALL = '';
 
@@ -61,7 +62,7 @@ export function DuplicatesPage() {
   return (
     <div className="page duplicates">
       <PageHead back={href.library('songs')} title="Duplicates" />
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {!groups && !error && <div className="muted pad">Looking for duplicates…</div>}
       {groups && !groups.length && <div className="empty">No duplicates found. Every song is in your library once.</div>}
       {groups && groups.length > 0 && <>

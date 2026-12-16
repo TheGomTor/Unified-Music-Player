@@ -2,6 +2,7 @@ import {
   isSpotifyTrack, isYouTubeTrack, listenOutcome, playThreshold, type ListenOutcome, type ListenInfo,
   createQueue, queueReducer, currentItem, peekNext, hasNext, hasPrevious,
   type QueueAction, type QueueState, type RepeatMode, type Track, isRadioTrack, type OnAir,
+  plainError, plainSongError,
 } from '@ump/core';
 import { PlaybackEngine, type EngineState } from './engine';
 import { logError, logWarn } from '../log/errorLog';
@@ -418,11 +419,13 @@ export class PlayerController {
       return;
     }
     // Skip broken tracks, but don't spin forever if every source is down.
+    // In plain words, by where the song comes from; the exact message is in the error log above.
+    const plain = cur ? plainSongError(message, cur.providerId) : plainError(message).text;
     if (canSkip) {
-      this.flash(`Skipped "${title}": ${message}`);
+      this.flash(`Skipped "${title}". ${plain}`);
       this.apply({ type: 'next' });
     } else {
-      this.flash(`Can't play "${title}": ${message}`);
+      this.flash(`Can't play "${title}". ${plain}`);
       this.publish();
     }
   }

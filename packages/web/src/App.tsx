@@ -35,6 +35,7 @@ import { AudiusView } from './audius/AudiusView';
 import { MixcloudView } from './mixcloud/MixcloudView';
 import { GuidePage } from './pages/Guide';
 import { overallLight, StreamingSheet, useStreamingStatus } from './components/StreamingMenu';
+import { ErrorNotice } from './components/ErrorNotice';
 
 type Tab = { key: string; label: string; icon: IconName; to: string; match: (r: Route) => boolean };
 
@@ -181,7 +182,7 @@ function Shell() {
       <div className="statusbar-scrim" aria-hidden />
       <Sidebar route={route} />
       <main className="main" ref={main}>
-        {serverError && <div className="notice error">{serverError}</div>}
+        {serverError && <ErrorNotice message={serverError} />}
         <Page route={route} />
       </main>
       <div className="bottom-dock">

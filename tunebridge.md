@@ -380,6 +380,17 @@ packages/
   params and e-mail addresses before anything is stored. Share = a .txt file through Android's share sheet
   (`DiagnosticsPlugin.shareText`, FileProvider cache path) or the browser's share/download; Copy; Clear. The file starts with
   the app version, Android version and phone model (`DiagnosticsPlugin.info`). Log new failure paths with `logError`/`logWarn`.
+- **Plain-language errors** (phase 3; core `plainError.ts`: `plainError`, `statusOf`, `plainSongError`, `songSourceOf`): every error
+  shown on screen goes through one translator, and the exact message still goes in the error log. Service messages with an HTTP
+  status ("X answered HTTP 401", "X error 503", "refused (403)") or a network failure ("Failed to fetch", timeouts) become what
+  happened and what to do. The service is recognised by name: 401 (or 403 from an own server) means sign in again, other 403 means refused, 404/410 not found, 429 too
+  many requests, 5xx having problems (own servers: "check it's switched on"), unreadable answers, can't reach. Plain messages are
+  left as they are. Fixes: `{kind: 'settings', card}` opens that Settings card (`ui/settingsCard.ts` `openSettingsCard`, also
+  when Settings is already open; the Streaming sheet uses it too) and `{kind: 'retry'}` shows only where the screen passes
+  `onRetry`. UI: `components/ErrorNotice.tsx` replaces every `notice error` (and ok/error result notices); `toast()` in AppData
+  translates the part after "Couldn't …:" and adds a Sign in again action. The player's skip notice says why by source
+  (`plainSongError`: phone file moved/deleted/format, own server unreachable, streaming service wouldn't play it, station not
+  broadcasting); a service's own explanation (e.g. TIDAL previews) is kept.
 - **Crash screen (Android):** `App.java` catches uncaught exceptions and opens `CrashActivity` (process `:crash`) with the
   stack trace, Android version and phone model, plus Copy/Share/Restart.
 - **Failure handling:** a track that fails to play is skipped with a notice, and skipping stops once every
@@ -858,7 +869,7 @@ Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs
 
 ## Planned: phase 3 (started: chunks in this order, each its own APK)
 1. [done] First-run setup assistant (see "First-run setup assistant").
-2. [done] Guided Spotify setup (see "Spotify": guided setup). 3. Plain-language errors. 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
+2. [done] Guided Spotify setup (see "Spotify": guided setup). 3. [done] Plain-language errors (see "Plain-language errors"). 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
 
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
 Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a
@@ -1041,6 +1052,8 @@ See `.env.example`. Summary:
   it shows, nothing for other origins.
 - `core/test/storage.test.ts`, `web/test/device-backend.test.ts` (storage), `web/test/player.test.ts` (quiet progress): grouping,
   sizes, caches vs fixes, the tidy-up plan, unused covers and lookups dropped, weekly gating, progress at most every 5 s while hidden.
+- `core/test/plainError.test.ts`: status wordings, sign-in/outage/not-found/limit/network sentences and fixes, plain messages kept,
+  song failures by source, a service's own reason kept.
 - `web/test/setup-assistant.test.ts`: the assistant shows only on a new install; existing data marks an existing user.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.

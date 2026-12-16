@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { LikesStore, type LikesState, type PlaylistSummary, type SmartSummary, type ProviderInfo, type Track } from '@ump/core';
+import { LikesStore, type LikesState, type PlaylistSummary, type SmartSummary, type ProviderInfo, type Track, plainError } from '@ump/core';
 import { backend, type LibraryStats, type RefreshStatus } from './backend';
 import { logError } from './log/errorLog';
 import { onStatsChange } from './components/useStats';
 import { AUTO_DELETE_DAYS, runAutoDelete } from './components/removedAutoDelete';
+import { runFix } from './components/ErrorNotice';
 
 interface AppData {
   playlists: PlaylistSummary[];
@@ -63,8 +64,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const lastTotal = useRef<number | null>(null);
 
   const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
-  const toast = useCallback((msg: string, action?: ToastAction) => {
-    if (/^(Couldn't|Can't|Something went wrong)/.test(msg)) logError('app', msg);
+  const toast = useCallback((raw: string, action?: ToastAction) => {
+    if (/^(Couldn't|Can't|Something went wrong)/.test(raw)) logError('app', raw);
+    // Technical parts in plain words ("Couldn't save: Jellyfin answered HTTP 401" → "Couldn't save. Your Jellyfin
+    // sign-in has ended…"), with a Sign in again button when there's no other action. The exact text is logged above.
+    const cut = /^((?:Couldn't|Can't|Something went wrong)[^:]*):\s*(.+)$/s.exec(raw);
+    const p = plainError(cut ? cut[2] : raw);
+    const msg = p.changed ? (cut ? `${cut[1]}. ${p.text}` : p.text) : raw;
+    if (!action && p.fix?.kind === 'settings') { const fix = p.fix; action = { label: fix.label, run: () => runFix(fix) }; }
     const id = ++toastId.current;
     setToasts((t) => [...t.slice(-3), { id, msg, action }]);
     setTimeout(() => dismissToast(id), action ? 7000 : 3500);

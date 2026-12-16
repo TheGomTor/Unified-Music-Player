@@ -7,6 +7,7 @@ import { href } from '../ui/router';
 import { Sheet } from '../ui/Sheet';
 import { useBackLayer } from '../ui/layers';
 import { useStreamingConfigured, useStreamingOn } from './useStreaming';
+import { openSettingsCard, useScrollToPendingService } from '../ui/settingsCard';
 
 /** off = switched off in Settings (red); setup = on but not set up yet (yellow); ready = set up and on (green). */
 export type StreamingLight = 'off' | 'setup' | 'ready';
@@ -43,36 +44,17 @@ export function useStreamingStatus(): StreamingEntry[] {
 
 const STATUS: Record<StreamingLight, string> = { ready: 'On', setup: 'On · not set up yet', off: 'Off' };
 
-/** Settings scrolls to this service's card once it opens (set by the streaming list). */
-let pendingSettingsService: StreamingService | null = null;
 /** Open Settings at this service's card. */
-export function openServiceSettings(s: StreamingService) { pendingSettingsService = s; location.hash = href.settings(); }
-export function useScrollToPendingService() {
-  useEffect(() => {
-    const s = pendingSettingsService;
-    pendingSettingsService = null;
-    if (!s) return;
-    setFoldOpen(`service-${s}`, true);
-    // The card may still be loading its status: try for a moment.
-    let tries = 0;
-    const go = () => {
-      const el = document.getElementById(`service-${s}`);
-      if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      else if (++tries < 20) setTimeout(go, 100);
-    };
-    requestAnimationFrame(go);
-  }, []);
-}
+export function openServiceSettings(s: StreamingService) { openSettingsCard(`service-${s}`); }
+export { useScrollToPendingService, openSettingsCard };
 
 /** The streaming services with their lights. Green opens the service; red and yellow open its card in Settings. */
 export function StreamingSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const list = useStreamingStatus();
   const dismiss = useBackLayer(open, onClose);
   const go = (e: StreamingEntry) => {
-    const to = e.light === 'ready' ? e.to : href.settings();
-    if (e.light !== 'ready') pendingSettingsService = e.service;
-    // Leave the sheet's history entry first, then go where the row points.
-    dismiss(() => { location.hash = to; });
+    // Leave the sheet's history entry first, then go where the row points (also when Settings is already open).
+    dismiss(() => { if (e.light === 'ready') location.hash = e.to; else openSettingsCard(`service-${e.service}`); });
   };
   return (
     <Sheet open={open} onDismiss={() => dismiss()} label="Streaming services">

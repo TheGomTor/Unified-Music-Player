@@ -10,6 +10,7 @@ import { Artwork } from '../components/common';
 import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
 import { PageHead, plural, useLoad } from './shared';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 /** One folder: its sub-folders, then the songs directly in it; Play / Shuffle take the whole folder. */
 function FolderView({ path, embedded }: { path: string; embedded?: boolean }) {
@@ -25,7 +26,7 @@ function FolderView({ path, embedded }: { path: string; embedded?: boolean }) {
       player.playTracks(all, shuffle ? Math.floor(Math.random() * all.length) : 0);
     } catch (e) { toast(`Couldn't play the folder: ${(e as Error).message}`); }
   };
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <ErrorNotice message={error} />;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.totalTracks) return <div className="empty">{embedded ? 'No music files found. Folders list the songs on this device.' : 'This folder has no songs.'}</div>;
   const tracks = data.tracks;

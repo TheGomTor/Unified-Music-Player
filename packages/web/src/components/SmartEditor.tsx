@@ -3,6 +3,7 @@ import { SMART_OPS, cleanSmartInput, type SmartField, type SmartOp, type SmartPl
 import { backend } from '../backend';
 import { Sheet } from '../ui/Sheet';
 import { Icon } from '../ui/icons';
+import { ErrorNotice } from './ErrorNotice';
 
 const FIELDS: { field: SmartField; label: string }[] = [
   { field: 'plays', label: 'Times played' },
@@ -131,7 +132,7 @@ export function SmartEditor({ open, onClose, onSaved, initial }: {
             </select>
           </label>
         </div>
-        {error && <div className="notice error">{error}</div>}
+        {error && <ErrorNotice message={error} />}
         <div className="row-gap smart-actions">
           <button className="pill" disabled={busy} onClick={onClose}>Cancel</button>
           <button className="pill accent" disabled={busy} onClick={() => void save()}><Icon name="check" size={16} /> Save</button>

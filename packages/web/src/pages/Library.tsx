@@ -19,6 +19,7 @@ import { FoldersTab } from './Folders';
 import { SelectBar, useSelection } from '../components/Select';
 import { useRemoveFromLibrary } from '../components/RemoveSongs';
 import { BatchEditSheet } from '../components/BatchEdit';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', genres: 'Genres', years: 'Years', folders: 'Folders', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
@@ -155,7 +156,7 @@ function Albums({ q, source }: { q: string; source: SourceFilter }) {
   useEffect(() => setLimit(PAGE), [q, source]);
   const { data, error } = useLoad((signal) => backend.albums({ q, source, limit }, signal), [q, source, limit, libraryVersion]);
   const sel = useSelection(data?.albums.map((a) => a.key) ?? []);
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <ErrorNotice message={error} />;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.total) return <div className="empty">{q ? `No albums match “${q}”.` : 'No albums yet.'}</div>;
   return (
@@ -175,7 +176,7 @@ function Artists({ q, source }: { q: string; source: SourceFilter }) {
   const [busy, setBusy] = useState(false);
   const { data, error } = useLoad((signal) => backend.artists({ q, source, limit }, signal), [q, source, limit, libraryVersion]);
   const sel = useSelection(data?.artists.map((a) => a.key) ?? []);
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <ErrorNotice message={error} />;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.total) return <div className="empty">{q ? `No artists match “${q}”.` : 'No artists yet.'}</div>;
   return (
@@ -214,7 +215,7 @@ function Songs({ q, source }: { q: string; source: SourceFilter }) {
   const { data, error, loading } = useLoad((signal) => backend.tracks({ q, source, sort, limit: 200 }, signal), [q, source, sort, libraryVersion]);
   const sel = useSelection([...(data?.tracks ?? []), ...extra].map((t) => t.id));
   const [editing, setEditing] = useState(false);
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <ErrorNotice message={error} />;
   if (!data) return <div className="muted pad">Loading…</div>;
   const tracks = [...data.tracks, ...extra];
   const picked = sel.selected ? tracks.filter((t) => sel.selected!.has(t.id)) : [];
