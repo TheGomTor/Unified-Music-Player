@@ -749,9 +749,8 @@ packages/
 7. Apple Music through Apple's official MusicKit (**Tunebridge 2 only**, after SoundCloud is tested): search, library and playlists,
    full songs for subscribers if MusicKit's player works in the WebView (tested first, like Spotify's in-app test). Needs an Apple
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
-8. Deezer (**Tunebridge 2 only**): free search + public playlist/profile import (Deezer no longer registers new apps, so no
-   sign-in), full songs only if Deezer's embed player plays them while signed in (tested first, like the TIDAL embed), else
-   30-second previews. The user has Deezer Premium.
+8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
+   30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
