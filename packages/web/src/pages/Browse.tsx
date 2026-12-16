@@ -7,6 +7,7 @@ import { TrackList } from '../components/TrackList';
 import { Artwork } from '../components/common';
 import { href } from '../ui/router';
 import { PageHead, PlayRow, plural, useLoad } from './shared';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 /** Up to four covers as a 2×2 mosaic (fewer: the first one), like generated playlist art. */
 function Covers({ name, covers, size }: { name: string; covers: Track[]; size: number | 'fill' }) {
@@ -17,7 +18,7 @@ function Covers({ name, covers, size }: { name: string; covers: Track[]; size: n
 export function GenresTab({ q, source }: { q: string; source: SourceFilter }) {
   const { libraryVersion } = useAppData();
   const { data, error } = useLoad((signal) => backend.genres({ q, source }, signal), [q, source, libraryVersion]);
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <ErrorNotice message={error} />;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.genres.length) return <div className="empty">{q ? `No genres match “${q}”.` : 'No songs have a genre yet.'}</div>;
   return (
@@ -34,7 +35,7 @@ export function GenresTab({ q, source }: { q: string; source: SourceFilter }) {
 export function YearsTab({ source }: { source: SourceFilter }) {
   const { libraryVersion } = useAppData();
   const { data, error } = useLoad((signal) => backend.years({ source }, signal), [source, libraryVersion]);
-  if (error) return <div className="notice error">{error}</div>;
+  if (error) return <ErrorNotice message={error} />;
   if (!data) return <div className="muted pad">Loading…</div>;
   if (!data.decades.length) return <div className="empty">No songs have a year yet.</div>;
   return (
@@ -79,7 +80,7 @@ function BrowseDetail({ eyebrow, title, albumsQuery, songsQuery, back }: {
           <span className="muted small">{albums.data && songs.data ? `${plural(albums.data.total, 'album')} · ${plural(tracks.length, 'song')}` : ' '}</span>
         </div>
       </div>
-      {(albums.error || songs.error) && <div className="notice error">{albums.error || songs.error}</div>}
+      {(albums.error || songs.error) && <ErrorNotice message={albums.error || songs.error} />}
       <PlayRow tracks={tracks} title={title} subtitle="All songs" />
       {albums.data && albums.data.albums.length > 0 && (
         <Shelf title="Albums">{albums.data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}</Shelf>

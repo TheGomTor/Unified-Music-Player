@@ -13,6 +13,7 @@ import { href } from '../ui/router';
 import { Shelf } from './Cards';
 import { TrackList } from './TrackList';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from './ErrorNotice';
 
 const SONGS = 5;
 
@@ -171,7 +172,7 @@ function SpotifySection({ query, hits, busy }: { query: string; hits: SpotifyHit
     <section className="stream-results" aria-label="Spotify results">
       <Head title="Spotify" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
       {busy && <p className="muted small">Searching Spotify…</p>}
-      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits?.error && <ErrorNotice message={hits.error} />}
       {hits && !hits.error && !hits.songs.length && !hits.albums.length && <p className="muted small">No Spotify results for “{query}”.</p>}
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.albums.length > 0 && (
@@ -200,7 +201,7 @@ function SoundCloudSection({ query, hits, busy }: { query: string; hits: SoundCl
     <section className="stream-results" aria-label="SoundCloud results">
       <Head title="SoundCloud" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
       {busy && <p className="muted small">Searching SoundCloud…</p>}
-      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits?.error && <ErrorNotice message={hits.error} />}
       {hits && !hits.error && !hits.songs.length && !hits.playlists.length && <p className="muted small">No SoundCloud results for “{query}”.</p>}
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.playlists.length > 0 && (
@@ -221,7 +222,7 @@ function AudiusSection({ query, hits, busy }: { query: string; hits: AudiusHits 
     <section className="stream-results" aria-label="Audius results">
       <Head title="Audius" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
       {busy && <p className="muted small">Searching Audius…</p>}
-      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits?.error && <ErrorNotice message={hits.error} />}
       {hits && !hits.error && !hits.songs.length && !hits.playlists.length && <p className="muted small">No Audius results for “{query}”.</p>}
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.playlists.length > 0 && (
@@ -242,7 +243,7 @@ function MixcloudSection({ query, hits, busy }: { query: string; hits: MixcloudH
     <section className="stream-results" aria-label="Mixcloud results">
       <Head title="Mixcloud" onAll={hits && hits.mixes.length > SONGS ? () => open() : undefined} />
       {busy && <p className="muted small">Searching Mixcloud…</p>}
-      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits?.error && <ErrorNotice message={hits.error} />}
       {hits && !hits.error && !hits.mixes.length && !hits.djs.length && <p className="muted small">No Mixcloud results for “{query}”.</p>}
       {mixes.length > 0 && <TrackList showLike items={mixes.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.mixes, i)} />}
       {hits && hits.djs.length > 0 && (
@@ -263,7 +264,7 @@ function TidalSection({ query, hits, busy }: { query: string; hits: TidalHits | 
     <section className="stream-results" aria-label="TIDAL results">
       <Head title="TIDAL" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
       {busy && <p className="muted small">Searching TIDAL…</p>}
-      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits?.error && <ErrorNotice message={hits.error} />}
       {hits && !hits.error && !hits.songs.length && !hits.albums.length && <p className="muted small">No TIDAL results for “{query}”.</p>}
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.albums.length > 0 && (
@@ -299,7 +300,7 @@ function YouTubeSection({ query, hits, busy }: { query: string; hits: YouTubeHit
     <section className="stream-results" aria-label="YouTube results">
       <Head title="YouTube" onAll={hits && tracks.length > SONGS ? () => open() : undefined} />
       {busy && <p className="muted small">Searching YouTube…</p>}
-      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits?.error && <ErrorNotice message={hits.error} />}
       {hits && !hits.error && !tracks.length && !hits.albums.length && <p className="muted small">No YouTube results for “{query}”.</p>}
       {shown.length > 0 && <TrackList showLike items={shown.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)} />}
       {hits && hits.albums.length > 0 && (

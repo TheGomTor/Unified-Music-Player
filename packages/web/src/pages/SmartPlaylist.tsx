@@ -10,6 +10,7 @@ import { shareM3U } from '../components/M3u';
 import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural } from './shared';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 const EMPTY_HINT: Record<string, string> = {
   mostPlayed: 'Songs show up here once you\'ve played them.',
@@ -30,7 +31,7 @@ export function SmartPlaylistPage({ id }: { id: string }) {
   useEffect(() => { void load(); }, [load, playlistVersion, libraryVersion]);
 
   const back = href.library('playlists');
-  if (error) return <div className="page"><PageHead back={back} /><div className="notice error">{error}</div></div>;
+  if (error) return <div className="page"><PageHead back={back} /><ErrorNotice message={error} /></div>;
   if (!d) return <div className="page"><PageHead back={back} /><div className="muted pad">Loading…</div></div>;
 
   const { playlist: def, summary, tracks } = d;

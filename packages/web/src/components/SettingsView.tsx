@@ -34,6 +34,7 @@ import type { GuideId } from '../guides/guides';
 import { logError } from '../log/errorLog';
 import { YT_BACKGROUND, HIDE_UNUSED_SOURCES } from '../backend/features';
 import { AUTO_DELETE_DAYS, autoDeleteOn, setAutoDelete } from './removedAutoDelete';
+import { ErrorNotice } from './ErrorNotice';
 
 export function SettingsView() {
   const { providers, startRefresh, refresh, toast } = useAppData();
@@ -318,7 +319,7 @@ function SubsonicForm({ onSaved }: { onSaved: () => void }) {
           <option value="opus">Opus — saves mobile data</option>
         </select>
       </label>
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
       <div className="actions-row">
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing connection…' : current ? 'Save & test' : 'Connect'}</button>
         {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Disconnect</button>}
@@ -383,8 +384,8 @@ function DriveCard({ source: drive, spec, onChanged }: { source: DriveSource; sp
           ))}
         </div>
       )}
-      {st.error && <div className="notice error">{st.error}</div>}
-      {err && <div className="notice error">{err}</div>}
+      {st.error && <ErrorNotice message={st.error} />}
+      {err && <ErrorNotice message={err} />}
       <div className="actions-row">
         {!st.signedIn && <button type="button" className="pill accent" disabled={busy || !st.available} onClick={() => void signIn()}>{busy ? 'Signing in…' : spec.signInLabel}</button>}
         {st.signedIn && <button type="button" className="pill accent" onClick={() => setPicking(true)}>Add a folder</button>}
@@ -429,7 +430,7 @@ function DriveFolderPicker({ source, spec, open, onClose, onPick }: { source: Dr
           )}
           {!top && <b className="drive-here">{here.name}</b>}
         </div>
-        {err && <div className="notice error">{err}</div>}
+        {err && <ErrorNotice message={err} />}
         {!list && !err && <p className="muted">Loading…</p>}
         {list && list.length === 0 && <p className="muted small">No folders in here.</p>}
         <div className="drive-list">
@@ -516,7 +517,7 @@ function PlexCard({ onChanged }: { onChanged: () => void }) {
           ))}
         </div>
       )}
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
       <div className="actions-row">
         {!code && (!current?.signedIn) && <button className="pill accent" type="button" onClick={start} disabled={busy}>{busy ? 'Getting a code…' : 'Sign in with Plex'}</button>}
         {code && <button className="pill" type="button" onClick={() => setCode(null)}>Cancel</button>}
@@ -570,8 +571,8 @@ function FunkwhaleCard({ onSignedIn }: { onSignedIn: () => void }) {
       <p className="muted small">Play the music on a Funkwhale server: your own uploads, the libraries you follow and your favourites. You sign in on your server's own page in the browser, so your password never goes through Tunebridge; only the sign-in your server gives back is kept, in Android's encrypted keystore.</p>
       <label>Server address<input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://open.audio" value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
       {st?.pending && <div className="notice">Waiting for you to sign in in the browser…</div>}
-      {st?.error && <div className="notice error">{st.error}</div>}
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {st?.error && <ErrorNotice message={st.error} />}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
       <div className="actions-row">
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Opening…' : st?.signedIn ? 'Sign in again' : 'Sign in with Funkwhale'}</button>
         {st?.url && <button className="pill danger" type="button" onClick={signOut} disabled={busy}>Sign out</button>}
@@ -626,7 +627,7 @@ function JellyfinForm({ kind, onSaved }: { kind: 'jellyfin' | 'emby'; onSaved: (
       <label>Server address<input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={example} value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
       <label>User name<input autoCapitalize="off" autoCorrect="off" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} required /></label>
       <label>Password<input type="password" autoComplete="current-password" placeholder={current?.signedIn ? 'Only needed to sign in again' : 'Leave empty if your user has none'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
       <div className="actions-row">
         <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Signing in…' : current?.signedIn ? 'Sign in again' : 'Sign in'}</button>
         {current && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Sign out</button>}
@@ -669,7 +670,7 @@ function YouTubeCard() {
         <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
         <GuideLink id="youtube" />
         <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
-        {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+        {result && <ErrorNotice message={result.message} ok={result.ok} />}
         <div className="actions-row">
           <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
           {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
@@ -723,8 +724,8 @@ function YouTubePlaylistsSection() {
       </div>
       {!st.available && <p className="muted small">Sign in with Google works in the Android app on phones with Google Play services.</p>}
       {st.signedIn && <ImportSection source={ya} service="YouTube" sync={st.sync} />}
-      {st.sync.error && <div className="notice error">{st.sync.error}</div>}
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {st.sync.error && <ErrorNotice message={st.sync.error} />}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
     </div>
   );
 }
@@ -821,7 +822,7 @@ function SoundCloudCard() {
           <div className="actions-row"><button className="pill accent" type="submit" disabled={busy || !link.trim()}>{busy ? 'Checking…' : 'Use this profile'}</button></div>
         </form>
       )}
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
     </ServiceFold>
   );
 }
@@ -870,8 +871,8 @@ function SpotifyCard() {
       )}
       {st?.signedIn && <SpotifyInAppSection sp={sp} />}
       {st?.signedIn && sync && <ImportSection source={sp} service="Spotify" sync={sync} />}
-      {sync?.error && <div className="notice error">{sync.error}</div>}
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {sync?.error && <ErrorNotice message={sync.error} />}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
     </ServiceFold>
   );
 }
@@ -925,8 +926,8 @@ function TidalCard() {
           <div className="actions-row"><button className="pill" disabled={sync.running} onClick={() => void td.syncLibrary()}><Icon name="refresh" size={16} /> {sync.at ? 'Update from TIDAL' : 'Import my favourites'}</button></div>
         </>
       )}
-      {sync?.error && <div className="notice error">{sync.error}</div>}
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      {sync?.error && <ErrorNotice message={sync.error} />}
+      {result && <ErrorNotice message={result.message} ok={result.ok} />}
       {YT_BACKGROUND && <TidalEmbedSection />}
     </ServiceFold>
   );

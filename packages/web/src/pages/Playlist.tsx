@@ -12,6 +12,7 @@ import { SelectBar, useSelection } from '../components/Select';
 import { shareM3U } from '../components/M3u';
 import { go, href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural } from './shared';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 export function PlaylistPage({ id }: { id: number }) {
   const player = usePlayer();
@@ -26,7 +27,7 @@ export function PlaylistPage({ id }: { id: number }) {
   const load = useCallback(() => backend.playlist(id).then((p) => { setPl(p); setError(null); }).catch((e) => setError(e.message)), [id]);
   useEffect(() => { load(); }, [load, playlistVersion, libraryVersion]);
 
-  if (error) return <div className="page"><PageHead back={href.library('playlists')} /><div className="notice error">{error}</div></div>;
+  if (error) return <div className="page"><PageHead back={href.library('playlists')} /><ErrorNotice message={error} /></div>;
   if (!pl) return <div className="page"><PageHead back={href.library('playlists')} /><div className="muted pad">Loading…</div></div>;
 
   const playable = pl.entries.map((e) => e.track).filter((t): t is Track => t !== null);

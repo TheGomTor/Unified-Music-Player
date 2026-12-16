@@ -10,6 +10,7 @@ import { AlbumLikeButton } from '../components/Like';
 import { Icon } from '../ui/icons';
 import { useBackLayer } from '../ui/layers';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 type Kind = 'songs' | 'albums';
 interface Results<T> { query: string; items: T[]; next: number | null }
@@ -106,7 +107,7 @@ export function SpotifyView() {
           </button>
         ))}
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {current.items.length === 0 && !busy && ready && (
         <div className="empty">
           Search Spotify, then play songs, add them to playlists or tap <Icon name="heart" size={16} /> to keep them.<br />
@@ -160,7 +161,7 @@ function AlbumView({ album, onBack }: { album: SpotifyAlbum; onBack: () => void 
           <span className="muted small">{tracks ? [album.year, plural(list.length, 'song'), total ? formatLong(total) : null].filter(Boolean).join(' · ') : 'Loading…'}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       <PlayRow tracks={list} title={album.title} subtitle={album.artist} extra={<AlbumLikeButton album={album.title} artist={artist} tracks={list} />} />
       {tracks && <TrackList showLike variant="album" items={list.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(list, i)} empty="This album has no songs that can be played." />}
     </div>

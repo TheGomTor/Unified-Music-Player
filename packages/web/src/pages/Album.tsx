@@ -10,6 +10,7 @@ import { href } from '../ui/router';
 import { Icon } from '../ui/icons';
 import { BatchEditSheet, canEditInFile } from '../components/BatchEdit';
 import { PageHead, PlayRow, formatLong, plural, useLoad } from './shared';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 export function AlbumPage({ artist, album }: { artist: string; album: string }) {
   const player = usePlayer();
@@ -48,7 +49,7 @@ export function AlbumPage({ artist, album }: { artist: string; album: string }) 
           <span className="muted small">{[year, plural(tracks.length, 'song'), total ? formatLong(total) : null].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       <PlayRow tracks={tracks} title={album} subtitle={artist} extra={<>
         <AlbumLikeButton album={album} artist={artist} />
         {editable && <button className="pill" onClick={() => setEditing(true)}><Icon name="edit" size={16} /> Edit info</button>}

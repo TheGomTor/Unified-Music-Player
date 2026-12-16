@@ -7,6 +7,7 @@ import { GuideLink } from './SettingsView';
 import { href } from '../ui/router';
 import { plural } from '../pages/shared';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from './ErrorNotice';
 
 function useScrobbleStatus() {
   const sc = backend.scrobble;
@@ -117,7 +118,7 @@ export function ScrobbleCard() {
           <div className="actions-row"><button className="pill accent" type="submit" disabled={busy === 'lb'}>{busy === 'lb' ? 'Checking…' : 'Save token'}</button></div>
         </form>
       )}
-      {msg.lb && !msg.lb.ok && <div className="notice error">{msg.lb.message}</div>}
+      {msg.lb && !msg.lb.ok && <ErrorNotice message={msg.lb.message} />}
 
       <h3>Libre.fm <span className="badge">Free</span></h3>
       {st.librefm.user ? (
@@ -143,7 +144,7 @@ export function ScrobbleCard() {
           <div className="actions-row"><button className="pill accent" onClick={startLibre} disabled={busy === 'libre'}>{busy === 'libre' ? 'Opening…' : 'Sign in with Libre.fm'}</button></div>
         </>
       )}
-      {msg.libre && !msg.libre.ok && msg.libre.message && <div className="notice error">{msg.libre.message}</div>}
+      {msg.libre && !msg.libre.ok && msg.libre.message && <ErrorNotice message={msg.libre.message} />}
 
       <h3>Last.fm <span className="badge">Needs Last.fm Pro</span></h3>
       {st.lastfm.user ? (
@@ -167,7 +168,7 @@ export function ScrobbleCard() {
           <div className="actions-row"><button className="pill accent" type="submit" disabled={busy === 'lastfm'}>{busy === 'lastfm' ? 'Checking…' : 'Sign in with Last.fm'}</button></div>
         </form>
       )}
-      {msg.lastfm && !msg.lastfm.ok && msg.lastfm.message && <div className="notice error">{msg.lastfm.message}</div>}
+      {msg.lastfm && !msg.lastfm.ok && msg.lastfm.message && <ErrorNotice message={msg.lastfm.message} />}
 
       {anyone && <>
         <label className="toggle"><input type="checkbox" checked={st.includeSpotify} onChange={(e) => void sc.setIncludeSpotify(e.target.checked)} /> Scrobble Spotify songs</label>
@@ -176,7 +177,7 @@ export function ScrobbleCard() {
           {st.queued ? `${plural(st.queued, 'play')} waiting to be sent.` : 'All plays sent.'}
           {st.lastSent && ` Last sent ${new Date(st.lastSent).toLocaleString()}.`}
         </p>
-        {st.lastError && st.queued > 0 && <div className="notice error">{st.lastError}</div>}
+        {st.lastError && st.queued > 0 && <ErrorNotice message={st.lastError} />}
         {st.queued > 0 && <div className="actions-row"><button className="pill" disabled={busy === 'send'} onClick={async () => { setBusy('send'); try { await sc.flush(); } finally { setBusy(''); } }}>{busy === 'send' ? 'Sending…' : 'Send now'}</button></div>}
       </>}
       <div className="actions-row"><a className="pill" href={href.stats()}>Your listening stats</a></div>

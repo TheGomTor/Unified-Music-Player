@@ -8,6 +8,7 @@ import { AlbumLikeButton } from '../components/Like';
 import { Icon } from '../ui/icons';
 import { go, href } from '../ui/router';
 import { logError } from '../log/errorLog';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 type Kind = 'songs' | 'playlists' | 'artists';
 interface Results<T> { query: string; items: T[]; next: number | null }
@@ -102,7 +103,7 @@ function SearchPage() {
           <button key={k} role="tab" aria-selected={kind === k} className={`chip${kind === k ? ' on' : ''}`} onClick={() => switchKind(k)}>{labels[k]}</button>
         ))}
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {current.items.length === 0 && !busy && (
         <div className="empty">
           {current.query ? `Nothing on Audius for “${current.query}” that can be played in full.` : 'Search Audius, then play songs, mix them into your playlists, or tap ♥ to keep them.'}<br />
@@ -161,7 +162,7 @@ function PlaylistPage({ id }: { id: string }) {
           <span className="muted small">{p ? [p.artist, plural(list.length, 'song'), total ? formatLong(total) : null].filter(Boolean).join(' · ') : ' '}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {p && <PlayRow tracks={list} title={p.title} subtitle={p.artist} extra={p.isAlbum ? <AlbumLikeButton album={p.title} artist={p.artist} tracks={list} /> : undefined} />}
       {left > 0 && <p className="muted small">{plural(left, 'song')} left out: for sale, for supporters only or not available.</p>}
       {data && <TrackList showLike variant={p?.isAlbum ? 'album' : undefined} items={list.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(list, i)} empty="None of these songs can be played in full here." />}
@@ -203,7 +204,7 @@ function UserPage({ id }: { id: string }) {
           <span className="muted small">{user ? [user.followers ? `${user.followers.toLocaleString()} followers` : '', plural(user.trackCount, 'upload')].filter(Boolean).join(' · ') : ' '}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {list.length > 0 && <PlayRow tracks={list} title={user?.name ?? 'Audius'} subtitle="Uploads" />}
       {lists.length > 0 && (
         <section className="shelf">

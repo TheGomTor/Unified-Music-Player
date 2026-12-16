@@ -9,6 +9,7 @@ import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
 import { SelectBar, useSelection } from '../components/Select';
 import { PageHead, PlayRow, formatLong, plural, useLoad } from './shared';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 function LikedTile({ size = 56 }: { size?: number }) {
   return <span className="pl-tile liked" style={{ width: size, height: size }}><Icon name="heartFill" size={Math.round(size * 0.45)} /></span>;
@@ -87,7 +88,7 @@ export function LikedSongsPage() {
           <span className="muted small">{[plural(entries.length, 'song'), total ? formatLong(total) : null].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {sel.selected
         ? <SelectBar sel={sel} noun="songs" action="Unlike" icon="heart" busy={busy} onAction={() => void unlikeSelected()} />
         : <PlayRow tracks={playable} title="Liked songs" subtitle={plural(playable.length, 'song')} extra={entries.length > 0 && <>

@@ -5,6 +5,7 @@ import { Sheet } from '../ui/Sheet';
 import { useBackLayer } from '../ui/layers';
 import { Icon } from '../ui/icons';
 import { plural } from '../pages/shared';
+import { ErrorNotice } from './ErrorNotice';
 
 /**
  * Lists the user's liked songs and playlists on Spotify/YouTube with tick boxes; only the ticked ones are imported.
@@ -52,7 +53,7 @@ export function ImportPicker({ open, onClose, source, service }: { open: boolean
       <h2 className="sheet-title">Import from {service}</h2>
       <p className="muted small import-hint">Tick what to add. Playlists go to Library › Playlists, liked songs to your Liked songs. Nothing is added automatically: to get later changes, import a playlist again or tap Update on its page.</p>
       {!choices && !error && <p className="muted small import-hint">Loading your {service} library…</p>}
-      {error && <div className="notice error">{error}</div>}
+      {error && <ErrorNotice message={error} />}
       {choices && (
         <>
           <label className="import-row import-all"><input type="checkbox" checked={all} onChange={() => setPicked(all ? new Set() : new Set(choices.map((c) => c.id)))} /> <span className="grow">Select all</span></label>
