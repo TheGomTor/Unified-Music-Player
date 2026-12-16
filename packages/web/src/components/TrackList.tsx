@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { formatDuration, type Track } from '@ump/core';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { useAppData } from '../AppData';
@@ -7,6 +7,10 @@ import { useRowGestures, SWIPE_THRESHOLD } from '../ui/gestures';
 import { Icon } from '../ui/icons';
 import { Artwork, SourceIcon } from './common';
 import { LikeButton } from './Like';
+import { useWindowedRows } from '../ui/virtual';
+import { logInfo } from '../log/errorLog';
+
+let lastListNote = 0;
 
 export interface TrackRowItem {
   key: string;
@@ -34,10 +38,22 @@ export interface TrackListProps {
 
 /** Song list: tap plays, ⋯ / long-press / right-click opens the menu, swipe right queues, swipe left plays next. */
 export function TrackList({ items, onPlay, variant = 'default', activeKey, menuExtra, empty, showLike, selected, onToggleSelect }: TrackListProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Long lists draw only the rows near the screen (blank space stands in for the rest), so they open and scroll fast.
+  const w = useWindowedRows(ref, items.length, 64);
+  // A note in the error log for big lists (at most once a minute): how long the first draw took.
+  const born = useRef(performance.now());
+  useLayoutEffect(() => {
+    const n = items.length;
+    if (n < 500 || Date.now() - lastListNote < 60_000) return;
+    lastListNote = Date.now();
+    logInfo('lists', `Drew a list of ${n} songs in ${Math.round(performance.now() - born.current)} ms`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (items.length === 0) return <div className="empty">{empty ?? 'Nothing here yet.'}</div>;
   return (
-    <div className="track-list" role="list">
-      {items.map((it, i) => <TrackRow key={it.key} item={it} index={i} onPlay={onPlay} variant={variant} activeKey={activeKey} menuExtra={menuExtra} showLike={showLike} selected={selected} onToggleSelect={onToggleSelect} />)}
+    <div className="track-list" role="list" ref={ref} style={w.on ? { paddingTop: w.padTop, paddingBottom: w.padBottom } : undefined}>
+      {items.slice(w.start, w.end).map((it, j) => <TrackRow key={it.key} item={it} index={w.start + j} onPlay={onPlay} variant={variant} activeKey={activeKey} menuExtra={menuExtra} showLike={showLike} selected={selected} onToggleSelect={onToggleSelect} />)}
     </div>
   );
 }
@@ -62,7 +78,7 @@ function TrackRow({ item, index, onPlay, variant, activeKey, menuExtra, showLike
   });
 
   return (
-    <div className={`trow-wrap${selecting ? ' selecting' : ''}${dx > 0 ? ' reveal-right' : dx < 0 ? ' reveal-left' : ''}${Math.abs(dx) >= SWIPE_THRESHOLD ? ' armed' : ''}`} role="listitem">
+    <div className={`trow-wrap${selecting ? ' selecting' : ''}${dx > 0 ? ' reveal-right' : dx < 0 ? ' reveal-left' : ''}${Math.abs(dx) >= SWIPE_THRESHOLD ? ' armed' : ''}`} role="listitem" data-vrow="">
       <div className="trow-reveal left"><Icon name="queue" /> Add to queue</div>
       <div className="trow-reveal right">Play next <Icon name="playNext" /></div>
       <div

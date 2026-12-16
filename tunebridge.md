@@ -322,6 +322,12 @@ packages/
   a stop function) routes the playing element through `WebAudioSound` like a sound setting would (`wantsGraph`), and
   `readSpectrum`/`readWave` read the per-element analyser (before volume and fades). Drawing runs only while it's on screen and
   stops on `visibilitychange`/`umphidden` (Tunebridge 2 keeps the page "visible"); routing stays once made, which sounds the same.
+- **Long lists** (`ui/virtual.ts` `useWindowedRows`, `visibleRange`; used by `components/TrackList.tsx`, so every song list):
+  from 80 rows on, only the rows near the screen are drawn (12 above and below), with padding standing in for the rest, so big
+  lists open and scroll fast and only those rows re-render on each player tick. It follows whatever scrolls around the list
+  (`.main`, a sheet, or the page) and measures a drawn row's height (`data-vrow`), so looks with other row sizes work. Behaviour
+  is unchanged (swipes, menu, Select). Lists of 500+ songs note their first draw time in the error log (area "lists", at most
+  once a minute).
 - **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
@@ -757,7 +763,7 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
-Then performance: [done] saving the library (only what changed, see "No server on the phone"), long lists (virtualized), YouTube quality test, storage + battery.
+Then performance: [done] saving the library (only what changed, see "No server on the phone"), [testing] long lists (see "Long lists"), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
 
