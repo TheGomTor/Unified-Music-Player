@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.15 (build #221)
+- Fixed: the song you closed the app on, if stored on the phone, failed and was skipped at start-up. It now waits until the library has loaded.
+
 ## 1.3.10 (build #216)
 - Internal: groundwork for SoundCloud, which is only in Tunebridge 2 (search, playlists, artists, profile import, free full songs in Tunebridge's own player). Nothing changes in 1.x.
 
