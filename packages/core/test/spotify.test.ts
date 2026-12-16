@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SpotifyClient, SpotifyError, spotifyToTrack, spotifyAuthorizeUrl, spotifyTokenRequest, pickImage, isSpotifyTrack, spotifyTrackUri, missingSpotifyScopes, SPOTIFY_SCOPES, SPOTIFY_REAUTH_MESSAGE } from '../src/spotify';
+import { SpotifyClient, SpotifyError, spotifyToTrack, spotifyAuthorizeUrl, spotifyTokenRequest, pickImage, isSpotifyTrack, spotifyTrackUri, missingSpotifyScopes, SPOTIFY_SCOPES, SPOTIFY_REAUTH_MESSAGE, checkSpotifyClientId, isSpotifyNotAdded, SPOTIFY_NOT_ADDED_MESSAGE } from '../src/spotify';
 
 const album = { id: 'al1', name: 'Album', artists: [{ name: 'Band' }], images: [{ url: 'big', width: 640 }, { url: 'mid', width: 300 }, { url: 'small', width: 64 }], release_date: '2001-05-02', total_tracks: 2 };
 const sp = (id: string, extra: object = {}) => ({ id, name: `Song ${id}`, artists: [{ name: 'Band' }, { name: 'Guest' }], album, duration_ms: 201_400, track_number: 3, disc_number: 1, ...extra });
@@ -106,5 +106,33 @@ describe('spotify', () => {
     expect(body).toContain('grant_type=authorization_code');
     const bad = (async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 })) as unknown as typeof fetch;
     await expect(spotifyTokenRequest({}, 0, bad)).rejects.toThrow(/expired/);
+  });
+});
+
+describe('checkSpotifyClientId', () => {
+  const id = '0123456789abcdef0123456789abcdef';
+  it('accepts a clean ID and tidies spaces, line breaks and case', () => {
+    expect(checkSpotifyClientId(id)).toEqual({ clean: id, ok: true, problem: null });
+    expect(checkSpotifyClientId(` ${id.slice(0, 10)} \n${id.slice(10).toUpperCase()}​ `)).toMatchObject({ clean: id, ok: true });
+  });
+  it('picks the ID out of a longer paste', () => {
+    expect(checkSpotifyClientId(`Client ID ${id}`)).toMatchObject({ clean: id, ok: true });
+  });
+  it('says plainly what is wrong', () => {
+    expect(checkSpotifyClientId('')).toEqual({ clean: '', ok: false, problem: null });
+    expect(checkSpotifyClientId(id.slice(0, 20)).problem).toMatch(/Too short: 20 of 32/);
+    expect(checkSpotifyClientId(id + 'ab').problem).toMatch(/Too long: 34/);
+    expect(checkSpotifyClientId('unifiedplayer://spotify-callback').problem).toMatch(/redirect address/);
+    expect(checkSpotifyClientId('ghijklmnopqrstuvwxyzghijklmnopqr').problem).toMatch(/0–9 and the letters a–f/);
+  });
+});
+
+describe('Spotify accounts not in User Management', () => {
+  it('turns the refusal into steps', async () => {
+    expect(isSpotifyNotAdded('User not registered in the Developer Dashboard')).toBe(true);
+    expect(isSpotifyNotAdded('Insufficient client scope')).toBe(false);
+    const fetchFn = async () => new Response(JSON.stringify({ error: { status: 403, message: 'User not registered in the Developer Dashboard' } }), { status: 403 });
+    const c = client(fetchFn as typeof fetch);
+    await expect(c.me()).rejects.toThrow(SPOTIFY_NOT_ADDED_MESSAGE);
   });
 });
