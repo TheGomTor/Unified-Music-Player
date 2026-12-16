@@ -53,8 +53,8 @@ final class SoundCloudAccess {
 
     /** A song's stream list as handed to the page: the real addresses of its parts, by number. */
     private static final class Parts {
-        final List<String> urls; final long at;
-        Parts(List<String> urls) { this.urls = urls; this.at = System.currentTimeMillis(); }
+        final List<String> urls; final List<String> ranges; final long at;
+        Parts(List<String> urls, List<String> ranges) { this.urls = urls; this.ranges = ranges; this.at = System.currentTimeMillis(); }
     }
     private static final Map<String, Parts> parts = new java.util.LinkedHashMap<String, Parts>() {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Parts> e) { return size() > 12; }
@@ -161,7 +161,23 @@ final class SoundCloudAccess {
 
     static void failed(String id, String reason) { synchronized (lastError) { lastError.put(id, reason); } }
 
-    static String lastError(String id) { synchronized (lastError) { return lastError.remove(id); } }
+    static String lastError(String id) {
+        String e;
+        synchronized (lastError) { e = lastError.remove(id); }
+        if (e != null) return e;
+        // Nothing refused on this side: say what the page was handed, so a failure in the player can be told apart.
+        String n;
+        synchronized (lastServed) { n = lastServed.remove(id); }
+        return n == null ? null : "no refusal from SoundCloud; " + n;
+    }
+
+    /** What the phone last handed the page for a song's stream (list shape, last part), for the error log. */
+    private static final Map<String, String> lastServed = new java.util.LinkedHashMap<String, String>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 20; }
+    };
+    static void served(String id, String note) { synchronized (lastServed) { lastServed.put(id, note); } }
+    private static final Map<String, String> listShape = new java.util.HashMap<>();
+    static String shape(String id) { synchronized (listShape) { String v = listShape.get(id); return v == null ? "" : v; } }
 
     /** An error with the step it happened at, and without any address in it. */
     static IOException step(String what, Exception e) {
@@ -277,36 +293,70 @@ final class SoundCloudAccess {
                 throw step("reading the stream list", e);
             } catch (IOException e) { throw step("reading the stream list", e); }
             List<String> urls = new ArrayList<>();
-            String out = rewrite(id, r.url, text, urls);
+            List<String> ranges = new ArrayList<>();
+            String out = rewrite(id, r.url, text, urls, ranges);
             if (urls.isEmpty()) throw new IOException("reading the stream list: it was empty");
-            synchronized (parts) { parts.put(id, new Parts(urls)); }
+            synchronized (parts) { parts.put(id, new Parts(urls, ranges)); }
+            boolean ranged = false;
+            for (String g : ranges) if (g != null) { ranged = true; break; }
+            String sh = "list of " + urls.size() + " parts" + (ranged ? " in byte ranges" : "") + (text.contains("#EXT-X-MAP") ? " with a start part" : "");
+            synchronized (listShape) { listShape.put(id, sh); }
             return out;
         }
         throw new IOException("reading the stream list: refused twice");
     }
 
-    /** An HLS list with its parts' addresses (collected into urls, in order) replaced by /_ump_scseg_/<id>/<n>. */
-    static String rewrite(String id, String listUrl, String text, List<String> urls) throws IOException {
+    /**
+     * An HLS list with its parts' addresses (collected into urls, in order) replaced by /_ump_scseg_/<id>/<n>.
+     * Byte ranges (#EXT-X-BYTERANGE, a start part's BYTERANGE) are taken out of the list and kept in ranges
+     * ("bytes=a-b", else null): the phone asks SoundCloud for them itself, so the page only ever asks for whole parts.
+     */
+    static String rewrite(String id, String listUrl, String text, List<String> urls, List<String> ranges) throws IOException {
         URL base = new URL(listUrl);
         StringBuilder out = new StringBuilder();
         Matcher uri = Pattern.compile("URI=\"([^\"]+)\"").matcher("");
+        Matcher br = Pattern.compile(",?BYTERANGE=\"([^\"]+)\"").matcher("");
+        Map<String, Long> nextOffset = new java.util.HashMap<>();
+        String pendingRange = null;
         for (String raw : text.split("\n")) {
             String line = raw.trim();
             if (line.isEmpty()) continue;
             if (line.startsWith("#EXT-X-KEY") && !line.contains("METHOD=NONE")) throw new IOException("the stream is encrypted");
+            if (line.startsWith("#EXT-X-BYTERANGE:")) { pendingRange = line.substring(17).trim(); continue; }
             if (line.startsWith("#EXT-X-MAP")) {
                 uri.reset(line);
                 if (uri.find()) {
-                    urls.add(new URL(base, uri.group(1)).toString());
+                    String u = new URL(base, uri.group(1)).toString();
+                    String range = null;
+                    br.reset(line);
+                    if (br.find()) { range = byteRange(br.group(1), u, nextOffset); line = line.substring(0, br.start()) + line.substring(br.end()); uri.reset(line); uri.find(); }
+                    urls.add(u); ranges.add(range);
                     line = line.substring(0, uri.start(1)) + MediaWebViewClient.SOUNDCLOUD_SEG_PREFIX + id + "/" + (urls.size() - 1) + line.substring(uri.end(1));
                 }
             } else if (!line.startsWith("#")) {
-                urls.add(new URL(base, line).toString());
+                String u = new URL(base, line).toString();
+                urls.add(u);
+                ranges.add(pendingRange == null ? null : byteRange(pendingRange, u, nextOffset));
+                pendingRange = null;
                 line = MediaWebViewClient.SOUNDCLOUD_SEG_PREFIX + id + "/" + (urls.size() - 1);
             }
             out.append(line).append('\n');
         }
         return out.toString();
+    }
+
+    /** "n@o" or "n" (right after the previous range of the same address) as an HTTP Range value. */
+    private static String byteRange(String spec, String url, Map<String, Long> nextOffset) throws IOException {
+        try {
+            int at = spec.indexOf('@');
+            long len = Long.parseLong((at >= 0 ? spec.substring(0, at) : spec).trim());
+            Long prev = nextOffset.get(url);
+            long off = at >= 0 ? Long.parseLong(spec.substring(at + 1).trim()) : (prev == null ? 0 : prev);
+            nextOffset.put(url, off + len);
+            return "bytes=" + off + "-" + (off + len - 1);
+        } catch (NumberFormatException e) {
+            throw new IOException("reading the stream list: a byte range it didn't understand");
+        }
     }
 
     /** One part of a song's HLS list (with Range passed on); an expired address gets a fresh list once. */
@@ -322,7 +372,9 @@ final class SoundCloudAccess {
             HttpURLConnection c = conn(p.urls.get(n));
             // Passed on byte for byte: no transparent gzip, whose length wouldn't match the body.
             c.setRequestProperty("Accept-Encoding", "identity");
-            if (range != null) c.setRequestProperty("Range", range);
+            String own = p.ranges.get(n);
+            if (own != null) c.setRequestProperty("Range", own);
+            else if (range != null) c.setRequestProperty("Range", range);
             int code = c.getResponseCode();
             if (attempt == 0 && (code == 401 || code == 403 || code == 404 || code == 410)) { c.disconnect(); continue; }
             return c;

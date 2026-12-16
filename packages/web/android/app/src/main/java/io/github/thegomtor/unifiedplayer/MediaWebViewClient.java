@@ -256,11 +256,16 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             Map<String, String> h = new HashMap<>();
             h.put("Cache-Control", "no-store");
             h.put("Content-Length", String.valueOf(body.length));
-            if (code == 206 && cr != null) h.put("Content-Range", cr);
+            // The page asked for the whole part (byte ranges of the list are the phone's own): always a plain 200.
+            String asked = header(request, "Range");
+            int out = asked != null && code == 206 ? 206 : 200;
+            if (out == 206 && cr != null) h.put("Content-Range", cr);
             if (mime == null || !(mime.startsWith("audio/") || mime.startsWith("video/"))) mime = "audio/mp4";
             int semi = mime.indexOf(';');
             if (semi > 0) mime = mime.substring(0, semi).trim();
-            return new WebResourceResponse(mime, null, code, code == 206 ? "Partial Content" : "OK", h, new ByteArrayInputStream(body));
+            SoundCloudAccess.served(id, SoundCloudAccess.shape(id) + "; last part handed over: part " + n + ", " + body.length
+                + " bytes " + mime + (asked != null ? ", the page asked " + asked : "") + ", SoundCloud answered " + code);
+            return new WebResourceResponse(mime, null, out, out == 206 ? "Partial Content" : "OK", h, new ByteArrayInputStream(body));
         } catch (Exception e) {
             SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("playing the stream", e).getMessage());
             return status(502, "Bad Gateway");

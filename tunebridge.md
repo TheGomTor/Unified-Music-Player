@@ -516,7 +516,7 @@ packages/
   answers through `SoundCloudAccess`: looks up the song (`/tracks/<id>`), picks a full stream (core `pickTranscoding` / Java `pickHls`:
   HLS AAC 160k, then any HLS AAC, then HLS MP3, then progressive MP3; SoundCloud now serves many songs as AAC only), asks it for
   the short-lived address (with `track_authorization`; kept 8 min, fetched again on 401/403/404/410), fetches the list (encrypted
-  lists refused) and rewrites every segment and `#EXT-X-MAP` to `/_ump_scseg_/<id>/<n>`, each read whole on the phone and handed over with its exact length (streaming parts straight through broke off; the list is
+  lists refused) and rewrites every segment and `#EXT-X-MAP` to `/_ump_scseg_/<id>/<n>`, each read whole on the phone and handed over as a plain 200 with its exact length (byte ranges in the list, `#EXT-X-BYTERANGE` / a start part's BYTERANGE, are taken out and asked for by the phone itself, so the page never sends Range; after a failure the log gets the list's shape and the last part handed over, `served`; the list is
   fetched again once if a part is refused). A progressive-only song gets a one-segment list pointing at `/_ump_sc_/<id>`. The page
   plays the list with hls.js (`player/hlsStream.ts` `hlsAttacher`, the light build loaded on demand, only in Tunebridge 2) through
   the engine's `attachStream` hook (`setSource`/`detachStream`; a fatal hls.js error marks the element failed so the queue moves on),
