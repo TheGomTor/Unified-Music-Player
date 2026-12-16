@@ -7,14 +7,16 @@ import { logWarn } from '../log/errorLog';
  * hls.js is loaded only when needed (Tunebridge 2's SoundCloud), and started early so it's ready before the first song.
  */
 import type HlsType from 'hls.js';
+import type { FetchLoader as FetchLoaderType } from 'hls.js';
 
 // The light build (no subtitles/DRM) has no type file of its own; it's the same API as the full one.
-type HlsModule = { default: typeof HlsType };
+type HlsModule = { default: typeof HlsType; FetchLoader?: typeof FetchLoaderType; fetchSupported?: () => boolean };
 let mod: Promise<HlsModule> | null = null;
+let loaded: HlsModule | null = null;
 
 export function preloadHls(): Promise<HlsModule> {
   // @ts-expect-error: 'hls.js/light' ships without its own .d.ts (types come from 'hls.js' above)
-  mod ??= import('hls.js/light') as Promise<HlsModule>;
+  mod ??= (import('hls.js/light') as Promise<HlsModule>).then((m) => (loaded = m));
   return mod;
 }
 
@@ -34,7 +36,9 @@ export function hlsAttacher(): NonNullable<EngineOptions['attachStream']> {
       el.src = 'about:invalid#hls-failed';
       el.load();
     };
-    void preloadHls().then(({ default: Hls }) => {
+    // Started at once when hls.js is already loaded (it's loaded early), so the source is set before the player's
+    // play request: set later, it cancelled that request (AbortError) and the song stayed silent.
+    const start = ({ default: Hls, FetchLoader, fetchSupported }: HlsModule) => {
       if (gone) return;
       if (!Hls.isSupported()) {
         // No Media Source Extensions: let the element try the list itself.
@@ -43,7 +47,10 @@ export function hlsAttacher(): NonNullable<EngineOptions['attachStream']> {
       }
       // A start position set before the stream was attached (resuming a song) is kept.
       const startAt = el.currentTime > 0 ? el.currentTime : -1;
-      const h = new Hls({ startPosition: startAt, maxBufferLength: 30, enableWorker: true });
+      // fetch, not hls.js's default XMLHttpRequest: in the Android WebView, XHRs for the parts the phone serves
+      // failed with status 0 while a plain fetch of the same part got all of it.
+      const useFetch = !!FetchLoader && (fetchSupported?.() ?? typeof fetch === 'function');
+      const h = new Hls({ startPosition: startAt, maxBufferLength: 30, enableWorker: true, ...(useFetch ? { loader: FetchLoader } : {}) });
       hls = h;
       h.on(Hls.Events.ERROR, (_e, d) => {
         if (!d.fatal) return;
@@ -54,7 +61,9 @@ export function hlsAttacher(): NonNullable<EngineOptions['attachStream']> {
       });
       h.attachMedia(el);
       h.loadSource(url);
-    }, (e: Error) => fail(`couldn't load the HLS player (${e.message})`));
+    };
+    if (loaded) start(loaded);
+    else void preloadHls().then(start, (e: Error) => fail(`couldn't load the HLS player (${e.message})`));
     return () => { gone = true; hls?.destroy(); hls = null; };
   };
 }
