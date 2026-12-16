@@ -39,7 +39,7 @@ function Assistant() {
   const next = () => setI((n) => Math.min(n + 1, steps.length - 1));
   const back = () => setI((n) => Math.max(n - 1, 0));
   return (
-    <div className="setup" role="dialog" aria-modal="true" aria-label="Set up Tunebridge">
+    <div className="setup-wizard" role="dialog" aria-modal="true" aria-label="Set up Tunebridge">
       <div className="setup-top">
         {i > 0 && step !== 'done' ? <button className="icon-btn" aria-label="Back" onClick={back}><Icon name="chevronLeft" size={22} /></button> : <span />}
         <span className="setup-dots" aria-label={`Step ${i + 1} of ${steps.length}`}>{steps.map((s, n) => <span key={s} className={n === i ? 'on' : n < i ? 'past' : ''} />)}</span>
