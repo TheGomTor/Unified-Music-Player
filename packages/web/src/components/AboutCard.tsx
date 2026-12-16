@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Fold } from './Fold';
 import { nativeDiagnostics } from '../backend/native';
 import { YT_BACKGROUND } from '../backend/features';
+import { reopenSetup } from '../setup/firstRun';
 
 /** "2.0.07 (build 164)" → { version, build }. */
 export function splitAppVersion(app: string): { version: string; build: string | null } {
@@ -33,6 +34,7 @@ export function AboutCard() {
         {v?.build && <><dt>Build</dt><dd>{v.build}</dd></>}
         <dt>Edition</dt><dd>{YT_BACKGROUND ? 'Personal (2.x): YouTube keeps playing in the background' : 'Standard (1.x)'}</dd>
       </dl>
+      <div className="actions-row"><button className="pill" onClick={reopenSetup}>Run the setup assistant</button></div>
     </Fold>
   );
 }

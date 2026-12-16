@@ -45,6 +45,8 @@ const STATUS: Record<StreamingLight, string> = { ready: 'On', setup: 'On · not 
 
 /** Settings scrolls to this service's card once it opens (set by the streaming list). */
 let pendingSettingsService: StreamingService | null = null;
+/** Open Settings at this service's card. */
+export function openServiceSettings(s: StreamingService) { pendingSettingsService = s; location.hash = href.settings(); }
 export function useScrollToPendingService() {
   useEffect(() => {
     const s = pendingSettingsService;

@@ -7,6 +7,18 @@ export function LookCard() {
   const picked = THEMES.find((t) => t.id === s.theme)!;
   return (
     <Fold id="look" title="Look" status={picked.name + (s.auto ? ' · Daylight in light mode' : '')} defaultOpen={false}>
+      <LookPicker />
+      <p className="muted small">Every look takes its highlight colour from the playing song's cover, except Neon Aurora, which stays purple.</p>
+    </Fold>
+  );
+}
+
+/** The look tiles and the Automatic switch (Settings › Look and the setup assistant). */
+export function LookPicker() {
+  const s = useThemeSetting();
+  const picked = THEMES.find((t) => t.id === s.theme)!;
+  return (
+    <>
       <div className="look-grid" role="radiogroup" aria-label="Look">
         {THEMES.map((t) => (
           <button key={t.id} type="button" role="radio" aria-checked={s.theme === t.id} className={`look-tile${s.theme === t.id ? ' on' : ''}`} onClick={() => setTheme({ theme: t.id })}>
@@ -28,7 +40,6 @@ export function LookCard() {
         </span>
         <input type="checkbox" role="switch" aria-label="Automatic light and dark" checked={s.auto} onChange={(e) => setTheme({ auto: e.target.checked })} />
       </label>
-      <p className="muted small">Every look takes its highlight colour from the playing song's cover, except Neon Aurora, which stays purple.</p>
-    </Fold>
+    </>
   );
 }
