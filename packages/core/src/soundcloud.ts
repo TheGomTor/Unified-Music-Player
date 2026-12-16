@@ -137,36 +137,59 @@ function toUser(u: { id: number; username?: string; avatar_url?: string | null; 
   };
 }
 
-/** The 32-character client ID in one of soundcloud.com's scripts. */
+/** Where the 32-character client ID shows up in soundcloud.com's page and scripts. */
+const ID_PATTERNS = [
+  /"hydratable"\s*:\s*"apiClient"\s*,\s*"data"\s*:\s*\{\s*"id"\s*:\s*"([A-Za-z0-9]{32})"/,
+  /\bclient_?[iI]d"?\s*[:=]\s*["']([A-Za-z0-9]{32})["']/,
+  /[?&]client_id=([A-Za-z0-9]{32})\b/,
+];
+
+/** The client ID in a page or script: the site's inline `apiClient` data, `client_id:"…"`, `"clientId":"…"` or a `?client_id=` address. */
 export function clientIdIn(script: string): string | null {
-  const m = /client_id\s*[:=]\s*["']([A-Za-z0-9]{32})["']/.exec(script) ?? /[?&]client_id=([A-Za-z0-9]{32})\b/.exec(script);
-  return m ? m[1] : null;
+  for (const re of ID_PATTERNS) {
+    const m = re.exec(script);
+    if (m) return m[1];
+  }
+  return null;
 }
 
+/** A desktop browser's name: with a phone's, soundcloud.com can send its mobile site, which is built differently. */
+export const SOUNDCLOUD_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const SITE_HEADERS = { 'User-Agent': SOUNDCLOUD_UA, 'Accept-Language': 'en' };
+
 /**
- * Finds the client ID SoundCloud's own web player uses: the site's page lists its scripts (a-v2.sndcdn.com/assets/…js);
- * the ID is in one of the last ones.
+ * Finds the client ID SoundCloud's own web player uses: first in the page itself, then in the scripts it lists
+ * (a-v2.sndcdn.com/assets/…js; the ID is in one of the last ones).
  */
 export async function findSoundCloudClientId(fetchFn: typeof fetch, siteUrl = SOUNDCLOUD_SITE): Promise<string> {
   let html: string;
+  let pageUrl = siteUrl;
   try {
-    const res = await fetchFn(siteUrl);
+    const res = await fetchFn(siteUrl, { headers: SITE_HEADERS });
     if (!res.ok) throw new Error(`SoundCloud answered ${res.status}`);
+    if (res.url) pageUrl = res.url;
     html = await res.text();
   } catch (e) { throw new Error(`Couldn't reach SoundCloud: ${(e as Error).message}`); }
   const inline = clientIdIn(html);
   if (inline) return inline;
-  const scripts = [...html.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => new URL(m[1], siteUrl).toString())
-    .filter((u) => /sndcdn\.com|soundcloud\.com/.test(new URL(u).host));
+  const scripts: string[] = [];
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+?\.js(?:\?[^"']*)?)["']/g)) {
+    try {
+      const u = new URL(m[1], pageUrl);
+      if (/(^|\.)(sndcdn|soundcloud)\.com$/.test(u.host)) scripts.push(u.toString());
+    } catch { /* not an address */ }
+  }
   for (const src of scripts.reverse()) {
     try {
-      const res = await fetchFn(src);
+      const res = await fetchFn(src, { headers: SITE_HEADERS });
       if (!res.ok) continue;
       const id = clientIdIn(await res.text());
       if (id) return id;
     } catch { /* try the next one */ }
   }
-  throw new Error("Couldn't find SoundCloud's client ID: its website may have changed");
+  let host = pageUrl;
+  try { host = new URL(pageUrl).host; } catch { /* keep it */ }
+  throw new Error(`Couldn't find SoundCloud's client ID: its website may have changed (page ${host}, ${html.length} characters, ${scripts.length} scripts checked)`);
 }
 
 export class SoundCloudError extends Error {

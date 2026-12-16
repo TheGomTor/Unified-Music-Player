@@ -30,8 +30,15 @@ final class SoundCloudAccess {
     static final Pattern TRACK_ID = Pattern.compile("[0-9]{1,20}");
     private static final String API = "https://api-v2.soundcloud.com";
     private static final String SITE = "https://soundcloud.com/";
-    private static final Pattern CLIENT_ID = Pattern.compile("client_id\\s*[:=]\\s*[\"']([A-Za-z0-9]{32})[\"']");
-    private static final Pattern SCRIPT = Pattern.compile("<script[^>]+src=\"(https://[^\"]+\\.js)\"");
+    /** Same places as core `clientIdIn`: the page's inline apiClient data, client_id:"…" / "clientId":"…", ?client_id=. */
+    private static final Pattern[] CLIENT_ID = {
+        Pattern.compile("\"hydratable\"\\s*:\\s*\"apiClient\"\\s*,\\s*\"data\"\\s*:\\s*\\{\\s*\"id\"\\s*:\\s*\"([A-Za-z0-9]{32})\""),
+        Pattern.compile("\\bclient_?[iI]d\"?\\s*[:=]\\s*[\"']([A-Za-z0-9]{32})[\"']"),
+        Pattern.compile("[?&]client_id=([A-Za-z0-9]{32})\\b"),
+    };
+    private static final Pattern SCRIPT = Pattern.compile("<script\\b[^>]*\\bsrc\\s*=\\s*[\"']([^\"']+?\\.js(?:\\?[^\"']*)?)[\"']");
+    /** A desktop browser's name: with a phone's, soundcloud.com can send its mobile site, which is built differently. */
+    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     /** SoundCloud's MP3 streams are 128 kbit/s. */
     private static final long BYTES_PER_SEC = 16000;
     private static final long KEEP_MS = 8 * 60_000L;
@@ -71,7 +78,8 @@ final class SoundCloudAccess {
         HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome Mobile Safari/537.36");
+        c.setRequestProperty("User-Agent", UA);
+        c.setRequestProperty("Accept-Language", "en");
         return c;
     }
 
@@ -89,21 +97,35 @@ final class SoundCloudAccess {
         HttpError(int code) { super("HTTP " + code); this.code = code; }
     }
 
-    /** The client ID in one of soundcloud.com's scripts (the last ones first). */
+    private static String idIn(String text) {
+        for (Pattern p : CLIENT_ID) {
+            Matcher m = p.matcher(text);
+            if (m.find()) return m.group(1);
+        }
+        return null;
+    }
+
+    /** The client ID in soundcloud.com's page, else in one of its scripts (the last ones first). */
     private static String findClientId(Context ctx) throws IOException {
         String html = getText(SITE);
-        Matcher inline = CLIENT_ID.matcher(html);
-        if (inline.find()) { setClientId(ctx, inline.group(1)); return clientId; }
+        String id = idIn(html);
+        if (id != null) { setClientId(ctx, id); return clientId; }
         List<String> scripts = new ArrayList<>();
         Matcher m = SCRIPT.matcher(html);
-        while (m.find()) scripts.add(m.group(1));
+        while (m.find()) {
+            try {
+                URL u = new URL(new URL(SITE), m.group(1));
+                String host = u.getHost();
+                if ("https".equals(u.getProtocol()) && (host.endsWith("sndcdn.com") || host.endsWith("soundcloud.com"))) scripts.add(u.toString());
+            } catch (IOException ignored) { /* not an address */ }
+        }
         for (int i = scripts.size() - 1; i >= 0; i--) {
             try {
-                Matcher id = CLIENT_ID.matcher(getText(scripts.get(i)));
-                if (id.find()) { setClientId(ctx, id.group(1)); return clientId; }
+                id = idIn(getText(scripts.get(i)));
+                if (id != null) { setClientId(ctx, id); return clientId; }
             } catch (IOException ignored) { /* the next one */ }
         }
-        throw new IOException("SoundCloud's client ID wasn't found");
+        throw new IOException("SoundCloud's client ID wasn't found (" + scripts.size() + " scripts checked)");
     }
 
     /** GET on api-v2 with the client ID; a refused ID is looked up again once. */

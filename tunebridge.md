@@ -504,7 +504,7 @@ packages/
 - **SoundCloud (Tunebridge 2 only)** (`core/src/soundcloud.ts` `SoundCloudClient`, `findSoundCloudClientId`, `soundCloudPlayable`,
   `soundCloudToTrack`, `cleanSoundCloudLink`; `backend/soundcloud.ts` `SoundCloudService` = `backend.soundcloud`;
   `soundcloud/SoundCloudView.tsx`; `SoundCloudAccess.java`, `SoundCloudPlugin.java`; flag `SOUNDCLOUD_ENABLED` = personal edition):
-  SoundCloud's public api-v2 with the client ID soundcloud.com's own web player uses (read from the site's scripts, kept in kv
+  SoundCloud's public api-v2 with the client ID soundcloud.com's own web player uses (read from the site's page or its scripts, fetched with a desktop browser name so the mobile site isn't sent; kept in kv
   `soundcloud.clientId.v1`, found again and the request retried once when refused with 401/403). Not an approved API key: against
   SoundCloud's terms, can break when the site changes; the owner's phone only. No sign-in, nothing to set up (light always green
   while switched on). Only songs anyone can hear in full: Go+ (`policy` SNIP), previews (duration < full duration), blocked songs

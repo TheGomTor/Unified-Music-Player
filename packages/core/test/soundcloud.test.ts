@@ -39,6 +39,40 @@ describe('soundcloud', () => {
     expect(await findSoundCloudClientId(s.fn, 'https://site.test/')).toBe(ID2);
   });
 
+  it('finds the client ID in the newer places the site keeps it', async () => {
+    expect(clientIdIn(`window.__sc_hydration = [{"hydratable":"apiClient","data":{"id":"${ID1}","isExpiring":false}}]`)).toBe(ID1);
+    expect(clientIdIn(`{"runtimeConfig":{"clientId":"${ID2}"}}`)).toBe(ID2);
+    expect(clientIdIn(`e={clientId:'${ID1}'}`)).toBe(ID1);
+    expect(clientIdIn('client_id is set later')).toBeNull();
+    // A redirect to another page (e.g. the mobile site) with relative script addresses; a desktop browser name is sent.
+    const sent: { url: string; ua?: string }[] = [];
+    const fn = (async (input: string, init?: RequestInit) => {
+      sent.push({ url: input, ua: (init?.headers as Record<string, string> | undefined)?.['User-Agent'] });
+      const u = new URL(input);
+      if (u.host === 'site.test') {
+        const r = new Response("<script type='module' src='/_next/static/app.js?v=2'></script><script src=\"https://evil.test/x.js\"></script>");
+        Object.defineProperty(r, 'url', { value: 'https://m.site.test/' });
+        return r;
+      }
+      if (u.host === 'm.site.test' && u.pathname === '/_next/static/app.js') return new Response(`a.clientId="${ID1}"`);
+      return new Response('nope', { status: 404 });
+    }) as unknown as typeof fetch;
+    // The fake hosts aren't SoundCloud's, so the relative script is skipped and the error says what was seen.
+    await expect(findSoundCloudClientId(fn, 'https://site.test/')).rejects.toThrow(/page m\.site\.test, \d+ characters, 0 scripts checked/);
+    expect(sent[0].ua).toMatch(/Windows NT/);
+    const fn2 = (async (input: string) => {
+      const u = new URL(input);
+      if (u.host === 'soundcloud.com') {
+        const r = new Response("<script type='module' src='/assets/app.js?v=2'></script>");
+        Object.defineProperty(r, 'url', { value: 'https://m.soundcloud.com/' });
+        return r;
+      }
+      if (input === 'https://m.soundcloud.com/assets/app.js?v=2') return new Response(`a.clientId="${ID2}"`);
+      return new Response('nope', { status: 404 });
+    }) as unknown as typeof fetch;
+    expect(await findSoundCloudClientId(fn2, 'https://soundcloud.com')).toBe(ID2);
+  });
+
   it('keeps only full songs, and finds a new client ID when the old one is refused', async () => {
     const s = fakeSite();
     const seen: string[] = [];
