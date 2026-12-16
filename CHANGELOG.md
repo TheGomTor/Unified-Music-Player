@@ -5,6 +5,13 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.63 (build #269)
+- Android's own cloud backup leaves out sign-in files that only work on this phone, per-phone lists, crash notes and caches.
+- After a phone scan, Removed entries whose song number now belongs to another song are dropped (that song shows again; nothing deleted).
+- In-app browser: links to other apps (mail, phone, Play Store) open only when tapped; pages can't open apps by redirecting.
+- Casting server: at most 8 requests at once, oversized requests refused, idle connections closed after 15 s.
+- Error log: keys and tokens written as JSON are removed too.
+
 ## 1.3.61 (build #267)
 - Fixed: restoring a backup on another phone could attach likes, play counts, playlist places and Removed to the wrong phone songs (Android numbers songs differently on each phone). Phone songs are now matched by title and artist; ones not on this phone show as unavailable. Restored Removed songs start their 7 days again.
 - Fixed: a phone file is only deleted for good while it's still the song that was removed.
