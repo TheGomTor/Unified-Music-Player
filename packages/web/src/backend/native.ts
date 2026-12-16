@@ -298,3 +298,11 @@ export const nativeSoundCloud = registerPlugin<{
   /** Why the stream proxy couldn't play a song (asked once; then forgotten). */
   lastError(o: { id: string }): Promise<{ reason?: string | null }>;
 }>('SoundCloud');
+
+/** JS side of InAppBrowserPlugin.java: web pages shown over Tunebridge, so the app stays in front and music keeps playing. */
+export interface InAppBrowserNative {
+  open(options: { url: string }): Promise<void>;
+  close(): Promise<void>;
+}
+/** Only in the Android app (null in a browser). */
+export const nativeInAppBrowser: InAppBrowserNative | null = Capacitor.isNativePlatform() ? registerPlugin<InAppBrowserNative>('InAppBrowser') : null;

@@ -402,6 +402,12 @@ packages/
 - **Android back** (`MainActivity`, AndroidX `OnBackPressedCallback`, so predictive back works too): goes back in the WebView's
   history while it can (overlays from `ui/layers.ts` and hash routes are history entries), else closes the app
   (`finishAndRemoveTask`). Capacitor's core has no back handling of its own.
+- **Links open inside Tunebridge** (`ui/inAppLinks.ts` `installInAppLinks`, `InAppBrowserPlugin.java`; phone only): a tap on a link
+  to another site (guides, artist pages, set-up steps) opens it in a page over the app (✕, the page title, "Open in browser ↗"; Back
+  goes back in the page, then closes it) instead of the phone's browser, so Tunebridge stays in front and the music doesn't stop.
+  Sign-in pages (Spotify, TIDAL, Funkwhale, OneDrive, Last.fm) still use the real browser through their own open calls; a link
+  with `data-external-browser` is left alone. In-app Spotify logs when Spotify pauses by itself or goes offline (area "spotify",
+  with how long after Tunebridge left the screen), to find why leaving the app can stop it.
 - **Closing stops the music** (`AppClose.java`): back on the first screen or swiping the app away in recent apps
   (`MainActivity.onDestroy` when finishing, and `CloseWatchService.onTaskRemoved`, a plain service with
   `stopWithTask="false"`) pauses Spotify if it's playing (`SpotifyPlugin.pauseForClose`, which takes the connection

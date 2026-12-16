@@ -4,9 +4,11 @@ import App from './App';
 import './styles.css';
 import { installErrorLogging } from './log/setup';
 import { installTheme } from './ui/themes';
+import { installInAppLinks } from './ui/inAppLinks';
 
 installErrorLogging();
 installTheme();
+installInAppLinks();
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
 
