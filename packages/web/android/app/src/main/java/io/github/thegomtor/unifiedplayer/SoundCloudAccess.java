@@ -1,0 +1,294 @@
+package io.github.thegomtor.unifiedplayer;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * SoundCloud songs for Tunebridge 2 (personal builds only), played by our own audio element through
+ * MediaWebViewClient's /_ump_sc_/<track id>: the song's current, short-lived stream address is looked up with the
+ * client ID SoundCloud's own website uses (handed over by the page, or found again here when refused), then passed
+ * through. Progressive MP3 keeps real Range; MP3 over HLS is joined segment by segment with an estimated length
+ * (128 kbit/s) so seeking lands close to the right spot. Go+ songs and previews are never played (the page leaves them out).
+ */
+final class SoundCloudAccess {
+    static final Pattern TRACK_ID = Pattern.compile("[0-9]{1,20}");
+    private static final String API = "https://api-v2.soundcloud.com";
+    private static final String SITE = "https://soundcloud.com/";
+    private static final Pattern CLIENT_ID = Pattern.compile("client_id\\s*[:=]\\s*[\"']([A-Za-z0-9]{32})[\"']");
+    private static final Pattern SCRIPT = Pattern.compile("<script[^>]+src=\"(https://[^\"]+\\.js)\"");
+    /** SoundCloud's MP3 streams are 128 kbit/s. */
+    private static final long BYTES_PER_SEC = 16000;
+    private static final long KEEP_MS = 8 * 60_000L;
+
+    private static volatile String clientId;
+    private static final Map<String, Resolved> cache = new HashMap<>();
+
+    private static final class Resolved {
+        final String url; final boolean hls; final long at;
+        Resolved(String url, boolean hls) { this.url = url; this.hls = hls; this.at = System.currentTimeMillis(); }
+    }
+
+    private SoundCloudAccess() {}
+
+    private static SharedPreferences prefs(Context ctx) { return ctx.getSharedPreferences("soundcloud", Context.MODE_PRIVATE); }
+
+    static void setClientId(Context ctx, String id) {
+        if (id == null || !id.matches("[A-Za-z0-9]{32}")) return;
+        clientId = id;
+        prefs(ctx).edit().putString("clientId", id).apply();
+    }
+
+    private static String clientId(Context ctx) {
+        if (clientId == null) clientId = prefs(ctx).getString("clientId", null);
+        return clientId;
+    }
+
+    private static String read(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        return out.toString("UTF-8");
+    }
+
+    private static HttpURLConnection conn(String u) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 Chrome Mobile Safari/537.36");
+        return c;
+    }
+
+    private static String getText(String u) throws IOException {
+        HttpURLConnection c = conn(u);
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new HttpError(code);
+            return read(c.getInputStream());
+        } finally { c.disconnect(); }
+    }
+
+    static final class HttpError extends IOException {
+        final int code;
+        HttpError(int code) { super("HTTP " + code); this.code = code; }
+    }
+
+    /** The client ID in one of soundcloud.com's scripts (the last ones first). */
+    private static String findClientId(Context ctx) throws IOException {
+        String html = getText(SITE);
+        Matcher inline = CLIENT_ID.matcher(html);
+        if (inline.find()) { setClientId(ctx, inline.group(1)); return clientId; }
+        List<String> scripts = new ArrayList<>();
+        Matcher m = SCRIPT.matcher(html);
+        while (m.find()) scripts.add(m.group(1));
+        for (int i = scripts.size() - 1; i >= 0; i--) {
+            try {
+                Matcher id = CLIENT_ID.matcher(getText(scripts.get(i)));
+                if (id.find()) { setClientId(ctx, id.group(1)); return clientId; }
+            } catch (IOException ignored) { /* the next one */ }
+        }
+        throw new IOException("SoundCloud's client ID wasn't found");
+    }
+
+    /** GET on api-v2 with the client ID; a refused ID is looked up again once. */
+    private static JSONObject api(Context ctx, String pathAndQuery) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String id = attempt == 0 ? clientId(ctx) : null;
+            if (id == null) id = findClientId(ctx);
+            String sep = pathAndQuery.contains("?") ? "&" : "?";
+            String u = (pathAndQuery.startsWith("http") ? pathAndQuery : API + pathAndQuery) + sep + "client_id=" + id;
+            try {
+                return new JSONObject(getText(u));
+            } catch (HttpError e) {
+                if (attempt == 0 && (e.code == 401 || e.code == 403)) { clientId = null; continue; }
+                throw e;
+            }
+        }
+        throw new IOException("SoundCloud refused the client ID");
+    }
+
+    /** The full MP3 transcoding: progressive first, then HLS; never a snipped (preview) one. */
+    private static JSONObject pick(JSONArray list) {
+        JSONObject hls = null;
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject t = list.optJSONObject(i);
+            if (t == null || t.optBoolean("snipped") || t.optString("url").isEmpty()) continue;
+            JSONObject f = t.optJSONObject("format");
+            String mime = f == null ? "" : f.optString("mime_type");
+            String proto = f == null ? "" : f.optString("protocol");
+            boolean mp3 = mime.contains("mpeg") || mime.contains("mp3") || t.optString("preset").contains("mp3");
+            if (!mp3) continue;
+            if ("progressive".equals(proto)) return t;
+            if ("hls".equals(proto) && hls == null) hls = t;
+        }
+        return hls;
+    }
+
+    private static Resolved resolve(Context ctx, String id, boolean fresh) throws Exception {
+        synchronized (cache) {
+            Resolved r = cache.get(id);
+            if (!fresh && r != null && System.currentTimeMillis() - r.at < KEEP_MS) return r;
+        }
+        JSONObject track = api(ctx, "/tracks/" + id);
+        if ("SNIP".equals(track.optString("policy")) || "BLOCK".equals(track.optString("policy"))) throw new IOException("Go+ or blocked song");
+        JSONObject media = track.optJSONObject("media");
+        JSONObject t = pick(media == null ? null : media.optJSONArray("transcodings"));
+        if (t == null) throw new IOException("No full MP3 stream");
+        String auth = track.optString("track_authorization");
+        String q = t.optString("url") + (auth.isEmpty() ? "" : (t.optString("url").contains("?") ? "&" : "?") + "track_authorization=" + URLEncoder.encode(auth, "UTF-8"));
+        String url = api(ctx, q).optString("url");
+        if (url.isEmpty()) throw new IOException("No stream address");
+        JSONObject f = t.optJSONObject("format");
+        Resolved r = new Resolved(url, f != null && "hls".equals(f.optString("protocol")));
+        synchronized (cache) { cache.put(id, r); }
+        return r;
+    }
+
+    /** A progressive MP3 connection (the caller passes it on with its own Range answer), or null for HLS. */
+    static Object open(Context ctx, String id, String range) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Resolved r = resolve(ctx, id, attempt > 0);
+            if (r.hls) return Hls.open(r.url, range);
+            HttpURLConnection c = conn(r.url);
+            if (range != null) c.setRequestProperty("Range", range);
+            int code = c.getResponseCode();
+            if (attempt == 0 && (code == 401 || code == 403 || code == 404 || code == 410)) { c.disconnect(); continue; }
+            return c;
+        }
+        return null;
+    }
+
+    /** MP3 over HLS as one stream: segments joined in order, from the one an asked byte offset falls in. */
+    static final class Hls {
+        final long length; final long start; final InputStream stream;
+        private Hls(long length, long start, InputStream stream) { this.length = length; this.start = start; this.stream = stream; }
+
+        static Hls open(String playlistUrl, String range) throws IOException {
+            String text = getText(playlistUrl);
+            List<String> urls = new ArrayList<>();
+            List<Double> durs = new ArrayList<>();
+            double pending = 0;
+            URL base = new URL(playlistUrl);
+            for (String line : text.split("\n")) {
+                line = line.trim();
+                if (line.startsWith("#EXTINF:")) {
+                    String v = line.substring(8);
+                    int comma = v.indexOf(',');
+                    try { pending = Double.parseDouble(comma >= 0 ? v.substring(0, comma) : v); } catch (NumberFormatException e) { pending = 0; }
+                } else if (!line.isEmpty() && !line.startsWith("#")) {
+                    urls.add(new URL(base, line).toString());
+                    durs.add(pending);
+                    pending = 0;
+                }
+            }
+            if (urls.isEmpty()) throw new IOException("Empty stream");
+            double total = 0;
+            for (double d : durs) total += d;
+            long length = Math.max(1, Math.round(total * BYTES_PER_SEC));
+            long from = 0;
+            if (range != null && range.startsWith("bytes=")) {
+                try {
+                    String s = range.substring(6);
+                    int dash = s.indexOf('-');
+                    from = Long.parseLong(dash >= 0 ? s.substring(0, dash) : s);
+                } catch (NumberFormatException ignored) { from = 0; }
+            }
+            if (from >= length) from = Math.max(0, length - 1);
+            // The segment the offset falls in, by time.
+            double at = from / (double) BYTES_PER_SEC, sum = 0;
+            int first = 0;
+            for (int i = 0; i < durs.size(); i++) {
+                if (sum + durs.get(i) > at) { first = i; break; }
+                sum += durs.get(i);
+                first = i;
+            }
+            return new Hls(length, from, new Exact(new Joined(urls.subList(first, urls.size())), length - from));
+        }
+    }
+
+    /** Segments one after another. */
+    private static final class Joined extends InputStream {
+        private final List<String> urls;
+        private int next = 0;
+        private InputStream cur;
+        private HttpURLConnection c;
+        Joined(List<String> urls) { this.urls = urls; }
+
+        private boolean advance() throws IOException {
+            close();
+            if (next >= urls.size()) return false;
+            c = conn(urls.get(next++));
+            if (c.getResponseCode() != 200) throw new HttpError(c.getResponseCode());
+            cur = c.getInputStream();
+            return true;
+        }
+
+        @Override public int read() throws IOException {
+            byte[] b = new byte[1];
+            return read(b, 0, 1) <= 0 ? -1 : (b[0] & 0xff);
+        }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            while (true) {
+                if (cur == null && !advance()) return -1;
+                int n = cur.read(b, off, len);
+                if (n > 0) return n;
+                cur = null;
+            }
+        }
+
+        @Override public void close() {
+            try { if (cur != null) cur.close(); } catch (IOException ignored) { }
+            if (c != null) c.disconnect();
+            cur = null; c = null;
+        }
+    }
+
+    /** Exactly n bytes: cut off when there's more, zero padding (skipped by MP3 decoders) when there's less. */
+    private static final class Exact extends InputStream {
+        private final InputStream in;
+        private long left;
+        private boolean ended;
+        Exact(InputStream in, long n) { this.in = in; this.left = n; }
+
+        @Override public int read() throws IOException {
+            byte[] b = new byte[1];
+            return read(b, 0, 1) <= 0 ? -1 : (b[0] & 0xff);
+        }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            if (left <= 0) return -1;
+            int want = (int) Math.min(len, left);
+            int n;
+            if (ended) n = -1;
+            else {
+                try { n = in.read(b, off, want); } catch (IOException e) { n = -1; }
+            }
+            if (n < 0) {
+                ended = true;
+                java.util.Arrays.fill(b, off, off + want, (byte) 0);
+                n = want;
+            }
+            left -= n;
+            return n;
+        }
+
+        @Override public void close() throws IOException { in.close(); }
+    }
+}

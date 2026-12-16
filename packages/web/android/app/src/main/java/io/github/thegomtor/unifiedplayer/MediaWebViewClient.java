@@ -44,6 +44,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String DRIVE_ART_PREFIX = "/_ump_drive_art_/";
     static final String ONEDRIVE_PREFIX = "/_ump_onedrive_/";
     static final String ONEDRIVE_ART_PREFIX = "/_ump_onedrive_art_/";
+    static final String SOUNDCLOUD_PREFIX = "/_ump_sc_/";
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
@@ -72,6 +73,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (path.startsWith(DRIVE_PREFIX)) return serveDrive(path.substring(DRIVE_PREFIX.length()), request);
             if (path.startsWith(ONEDRIVE_ART_PREFIX)) return serveOneDriveArt(Uri.decode(path.substring(ONEDRIVE_ART_PREFIX.length())));
             if (path.startsWith(ONEDRIVE_PREFIX)) return serveOneDrive(Uri.decode(path.substring(ONEDRIVE_PREFIX.length())), request);
+            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_PREFIX)) return serveSoundCloud(path.substring(SOUNDCLOUD_PREFIX.length()), request);
         }
         return super.shouldInterceptRequest(view, request);
     }
@@ -194,6 +196,28 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             return status(502, "Bad Gateway");
         }
         return proxied(c);
+    }
+
+    /** A SoundCloud song (Tunebridge 2): its current stream, passed through (see SoundCloudAccess). */
+    private WebResourceResponse serveSoundCloud(String id, WebResourceRequest request) {
+        if (!SoundCloudAccess.TRACK_ID.matcher(id).matches()) return status(404, "Not Found");
+        Object o;
+        try {
+            o = SoundCloudAccess.open(bridge.getContext(), id, header(request, "Range"));
+        } catch (Exception e) {
+            return status(502, "Bad Gateway");
+        }
+        if (o instanceof SoundCloudAccess.Hls) {
+            SoundCloudAccess.Hls h = (SoundCloudAccess.Hls) o;
+            Map<String, String> hd = new HashMap<>();
+            hd.put("Accept-Ranges", "bytes");
+            hd.put("Cache-Control", "no-store");
+            hd.put("Content-Length", String.valueOf(h.length - h.start));
+            boolean partial = header(request, "Range") != null;
+            if (partial) hd.put("Content-Range", "bytes " + h.start + "-" + (h.length - 1) + "/" + h.length);
+            return new WebResourceResponse("audio/mpeg", null, partial ? 206 : 200, partial ? "Partial Content" : "OK", hd, h.stream);
+        }
+        return proxied((java.net.HttpURLConnection) o);
     }
 
     /** Passes a cloud file's answer (200/206 with its length and range) on to the WebView. */

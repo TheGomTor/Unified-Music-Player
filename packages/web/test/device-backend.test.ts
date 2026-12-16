@@ -1499,3 +1499,61 @@ describe('DeviceBackend: folders added by hand', () => {
     expect(new DeviceBackend(makeDeps().deps).addedFolders).toBeUndefined();
   });
 });
+
+describe('SoundCloud on the phone (Tunebridge 2)', () => {
+  const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  const ID = 'c'.repeat(32);
+  const mp3 = { url: 'https://sc.test/media/p', format: { protocol: 'progressive', mime_type: 'audio/mpeg' } };
+  const raw = (id: number, over: Record<string, unknown> = {}) => ({ id, kind: 'track', title: `Wave ${id}`, duration: 180000, full_duration: 180000, policy: 'ALLOW', artwork_url: `https://i1.sndcdn.com/artworks-${id}-large.jpg`, user: { id: 9, username: 'Night Coast' }, media: { transcodings: [mp3] }, ...over });
+  const fake = () => {
+    const ids: string[] = [];
+    const fn = (async (input: string) => {
+      const u = new URL(input);
+      if (u.host === 'site.test') return new Response(`<script>x={client_id:"${ID}"}</script>`);
+      if (u.searchParams.get('client_id') !== ID) return json({}, 401);
+      if (u.pathname === '/search/tracks') return json({ collection: [raw(1), raw(2, { policy: 'SNIP' })] });
+      if (u.pathname === '/resolve') return json({ kind: 'user', id: 9, username: 'Night Coast' });
+      if (u.pathname === '/users/9/playlists') return json({ collection: [{ id: 70, title: 'Late drives', track_count: 1, tracks: [raw(3)] }] });
+      if (u.pathname === '/playlists/70') return json({ id: 70, title: 'Late drives', tracks: [raw(3)] });
+      return json({ collection: [] });
+    }) as unknown as typeof fetch;
+    return { fn, ids, native: { setClientId: async (o: { id: string }) => { ids.push(o.id); } } };
+  };
+
+  it('searches full songs only, saves liked ones with their cover and plays them through the proxy', async () => {
+    const f = fake();
+    const { deps } = makeDeps({ demo: false, fetch: f.fn, soundcloud: true, soundCloudNative: f.native, soundCloudBaseUrl: 'https://api.test', soundCloudSiteUrl: 'https://site.test/' });
+    const b = new DeviceBackend(deps);
+    const page = await b.soundcloud!.searchTracks('wave');
+    expect(page.items.map((t) => t.id)).toEqual(['soundcloud:1']);
+    expect(f.ids).toEqual([ID]);
+    expect(b.streamUrl(page.items[0])).toBe('/_ump_sc_/1');
+    await b.saveTracks!(page.items);
+    await b.setTracksLiked(['soundcloud:1'], true);
+    const saved = (await b.tracks({ provider: 'soundcloud' })).tracks;
+    expect(saved.map((t) => t.title)).toEqual(['Wave 1']);
+    expect(b.artworkUrl(saved[0])).toBe('https://i1.sndcdn.com/artworks-1-t500x500.jpg');
+    // The found ID is kept for next time.
+    expect(await deps.kv.get('soundcloud.clientId.v1')).toBe(ID);
+  });
+
+  it('imports a picked playlist from a public profile, marked as SoundCloud', async () => {
+    const f = fake();
+    const { deps } = makeDeps({ demo: false, fetch: f.fn, soundcloud: true, soundCloudBaseUrl: 'https://api.test', soundCloudSiteUrl: 'https://site.test/' });
+    const b = new DeviceBackend(deps);
+    expect((await b.soundcloud!.setProfile('soundcloud.com/night-coast')).ok).toBe(true);
+    const choices = await b.soundcloud!.importChoices();
+    expect(choices.map((c) => c.name)).toContain('Late drives');
+    await b.soundcloud!.importSelected(['70']);
+    const pl = (await b.playlists()).playlists.find((p) => p.name === 'Late drives')!;
+    expect(pl.source).toEqual({ service: 'soundcloud', remoteId: '70' });
+    expect((await b.playlist(pl.id)).entries.map((e) => e.track?.id)).toEqual(['soundcloud:3']);
+  });
+
+  it('is off without the Tunebridge 2 switch', () => {
+    const { deps } = makeDeps({ demo: false });
+    const b = new DeviceBackend(deps);
+    expect(b.soundcloud).toBeUndefined();
+    expect(b.streamUrl({ id: 'soundcloud:1', providerId: 'soundcloud', sourceId: '1', kind: 'streaming', title: 'x', artist: 'y', album: 'z', durationSec: 1, hasArtwork: false })).toMatch(/^about:invalid/);
+  });
+});

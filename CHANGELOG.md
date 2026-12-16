@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.10 (build #216)
+- Internal: groundwork for SoundCloud, which is only in Tunebridge 2 (search, playlists, artists, profile import, free full songs in Tunebridge's own player). Nothing changes in 1.x.
+
 ## 1.3.08 (build #214)
 - **Similar music**: "Fans also like" artists and their popular songs (from Deezer) after a search and on artist pages; tapping one searches for it. Follows the Artist info switch.
 

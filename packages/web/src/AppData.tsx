@@ -118,7 +118,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const isLiked = useCallback((id: string) => likedIds.has(id), [likedIds]);
   const isAlbumLiked = useCallback((album: string, artist: string) => likedAlbums.has(LikesStore.albumKey(album, artist)), [likedAlbums]);
   const saveTracks = useCallback(async (tracks: Track[]) => {
-    if (!backend.saveTracks || !tracks.some((t) => t.providerId === 'youtube' || t.providerId === 'spotify' || t.providerId === 'tidal')) return;
+    if (!backend.saveTracks || !tracks.some((t) => t.providerId === 'youtube' || t.providerId === 'spotify' || t.providerId === 'tidal' || t.providerId === 'soundcloud')) return;
     await backend.saveTracks(tracks);
     setLibraryVersion((v) => v + 1);
   }, []);

@@ -60,7 +60,7 @@ export function PlaylistPage({ id }: { id: number }) {
     const name = window.prompt('Rename playlist', pl.name);
     if (name?.trim()) { setPl(await backend.renamePlaylist(id, name)); await reloadPlaylists(); }
   };
-  const importer = pl.source ? (pl.source.service === 'spotify' ? backend.spotify : backend.youtubeAccount) : undefined;
+  const importer = pl.source ? (pl.source.service === 'spotify' ? backend.spotify : pl.source.service === 'soundcloud' ? backend.soundcloud : backend.youtubeAccount) : undefined;
   // Imported playlists change only when the user asks.
   const update = async () => {
     if (!pl.source || !importer) return;

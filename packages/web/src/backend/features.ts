@@ -21,3 +21,9 @@ export const YT_BACKGROUND: boolean = import.meta.env.VITE_EDITION === 'personal
  * Jellyfin and Android Auto. Only the cards are hidden; the code and any saved set-up stay, and 1.x shows them all.
  */
 export const HIDE_UNUSED_SOURCES: boolean = YT_BACKGROUND;
+
+/**
+ * Tunebridge 2 only: SoundCloud through the client ID soundcloud.com's own player uses (not an approved API key; it can
+ * break when SoundCloud changes its site, and SoundCloud could block it). Free full songs only, Go+ songs left out.
+ */
+export const SOUNDCLOUD_ENABLED: boolean = YT_BACKGROUND;

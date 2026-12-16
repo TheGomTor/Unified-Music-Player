@@ -1,7 +1,7 @@
 import {
   CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, jellyfinSignIn, cleanJellyfinUrl, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
-  type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack,
+  type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack,
 } from '@ump/core';
 import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
@@ -12,6 +12,7 @@ import { ScrobbleManager } from './scrobble';
 import { ListenHistory } from './listenHistory';
 import { SpotifyService } from './spotify';
 import { TidalService } from './tidal';
+import { SoundCloudService } from './soundcloud';
 import type { DriveNative, GoogleNative, OneDriveNative, SpotifyNative, TidalNative } from './native';
 import { YouTubeAccountService } from './youtubeAccount';
 import { GoogleDriveService, type CloudFolderService } from './drive';
@@ -120,6 +121,14 @@ export interface DeviceDeps {
   tidalNative?: TidalNative | null;
   /** False while TIDAL is paused (features.ts): no TIDAL service at all. Default true. */
   tidal?: boolean;
+  /** Tunebridge 2 only: SoundCloud (features.ts SOUNDCLOUD_ENABLED). Default off. */
+  soundcloud?: boolean;
+  /** The SoundCloud plugin (hands the client ID to the stream proxy). */
+  soundCloudNative?: { setClientId(o: { id: string }): Promise<unknown> } | null;
+  /** Tests: fake SoundCloud API / site, and the address songs play from. */
+  soundCloudBaseUrl?: string;
+  soundCloudSiteUrl?: string;
+  soundCloudMediaUrl?: (id: string) => string;
   /** The synthesized demo stream (tests and `?device&demo` previews only). Off: no demo provider, and demo songs left
    *  from older versions are deleted from the library, Liked, playlists and Removed. Default false. */
   demo?: boolean;
@@ -155,7 +164,7 @@ const PLEX_SERVER_TOKENS_KEY = 'plex.serverTokens';
 type PlexServerCfg = { id: string; name: string; connections: PlexConnection[]; libraries: { key: string; title: string; on: boolean }[] };
 type PlexCfg = { account: string; servers: PlexServerCfg[] };
 /** Streaming songs that are in the library only because they were saved (see saveTracks). */
-const SAVED_PROVIDERS = new Set(['youtube', 'spotify', 'tidal']);
+const SAVED_PROVIDERS = new Set(['youtube', 'spotify', 'tidal', 'soundcloud']);
 const UNKNOWN_ARTIST = /^<unknown>$/i;
 
 const MIME_EXT: Record<string, string> = {
@@ -245,6 +254,7 @@ export class DeviceBackend implements Backend {
   readonly drive: GoogleDriveService | undefined;
   readonly onedrive: OneDriveService | undefined;
   readonly tidal: TidalService | undefined;
+  readonly soundcloud: SoundCloudService | undefined;
   private readonly art: DeviceArt;
 
   constructor(private deps: DeviceDeps) {
@@ -303,6 +313,8 @@ export class DeviceBackend implements Backend {
       kv: deps.kv, native: deps.oneDriveNative ?? null, fetch: deps.fetch, baseUrl: deps.oneDriveBaseUrl, testToken: deps.oneDriveToken,
       onSignOut: async () => { await this.ready; this.dropCloud('onedrive'); await this.persistCatalog(); this.emit(); },
     }) : undefined;
+    this.soundcloud = deps.soundcloud ? new SoundCloudService({ kv: deps.kv, fetch: deps.fetch, baseUrl: deps.soundCloudBaseUrl, siteUrl: deps.soundCloudSiteUrl, native: deps.soundCloudNative ?? null, now: deps.now }) : undefined;
+    this.soundcloud?.attach(importWriter);
     this.tidal = deps.tidal === false ? undefined : new TidalService({ kv: deps.kv, native: deps.tidalNative ?? null, fetch: deps.fetch, now: deps.now });
     this.tidal?.attach({
       saveSongs: (songs) => this.saveTracks(songs.map((s) => s.track), false),
@@ -958,14 +970,18 @@ export class DeviceBackend implements Backend {
    */
   async saveTracks(tracks: Track[], reAdd = true) {
     await this.ready;
-    const saved = tracks.filter((t) => isYouTubeTrack(t) || isSpotifyTrack(t) || isTidalTrack(t));
+    const saved = tracks.filter((t) => isYouTubeTrack(t) || isSpotifyTrack(t) || isTidalTrack(t) || isSoundCloudTrack(t));
     if (!saved.length) return;
     const now = this.isoNow();
     let unhidden = false;
     for (const t of saved) {
       const { id: _id, ...rest } = t;
       if (isYouTubeTrack(t)) this.catalog.upsert({ ...rest, artworkRef: t.sourceId, hasArtwork: true }, now);
-      else {
+      else if (isSoundCloudTrack(t)) {
+        const art = t.artworkUrl ?? this.catalog.get(t.id)?.artworkRef ?? null;
+        const { artworkUrl: _a, url: _u, ...plain } = rest;
+        this.catalog.upsert({ ...plain, artworkRef: art, hasArtwork: Boolean(art) }, now);
+      } else {
         const art = (isTidalTrack(t) ? this.tidal?.artworkFor(t.id) : this.spotify.artworkFor(t.id)) ?? this.catalog.get(t.id)?.artworkRef ?? null;
         this.catalog.upsert({ ...rest, artworkRef: art, hasArtwork: Boolean(art) }, now);
       }
@@ -1195,6 +1211,8 @@ export class DeviceBackend implements Backend {
         return 'about:invalid#plays-in-the-spotify-app';
       case 'tidal':
         return 'about:invalid#plays-in-the-tidal-player';
+      case 'soundcloud':
+        return this.soundcloud ? (this.deps.soundCloudMediaUrl ?? ((id: string) => `/_ump_sc_/${encodeURIComponent(id)}`))(t.sourceId) : 'about:invalid#soundcloud-not-in-this-edition';
       case 'local':
         if (!e) return 'about:invalid#missing-local-track';
         return this.deps.localMediaUrl(t.sourceId);
@@ -1239,6 +1257,7 @@ export class DeviceBackend implements Backend {
     if (isYouTubeTrack(t)) return youtubeThumbnail(t.sourceId);
     if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id);
     if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal?.artworkFor(t.id) ?? null;
+    if (isSoundCloudTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? t.artworkUrl ?? null;
     if (!t.hasArtwork) return null;
     const e = this.catalog.get(t.id);
     const ref = e?.artworkRef;

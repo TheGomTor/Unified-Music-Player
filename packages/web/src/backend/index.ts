@@ -3,8 +3,8 @@ import { isStreamingOn, streamingOff, subscribeStreamingOn } from './streamingSw
 import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
-import { TIDAL_ENABLED } from './features';
-import { isNativeApp, nativeGoogle, nativeDrive, nativeOneDrive, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal } from './native';
+import { SOUNDCLOUD_ENABLED, TIDAL_ENABLED } from './features';
+import { isNativeApp, nativeGoogle, nativeDrive, nativeOneDrive, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal, nativeSoundCloud } from './native';
 
 export * from './types';
 
@@ -43,6 +43,8 @@ function createBackend(): Backend {
     oneDriveNative: native ? nativeOneDrive : null,
     tidalNative: native && TIDAL_ENABLED ? nativeTidal : null,
     tidal: TIDAL_ENABLED,
+    soundcloud: SOUNDCLOUD_ENABLED,
+    soundCloudNative: native && SOUNDCLOUD_ENABLED ? nativeSoundCloud : null,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });
   // Plays waiting for Last.fm/ListenBrainz are retried in the background.

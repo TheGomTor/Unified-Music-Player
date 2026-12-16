@@ -24,7 +24,7 @@ import { SpotifyInAppSection, useSpotifyInApp } from '../spotify/InAppSection';
 import { setStreamingOn, type StreamingService } from '../backend/streamingSwitch';
 import { useStreamingOn, useStreamingSetup } from './useStreaming';
 import { ImportSection } from './ImportPicker';
-import type { AddedFolder, YouTubeAccountStatus } from '../backend';
+import type { AddedFolder, SoundCloudStatus, YouTubeAccountStatus } from '../backend';
 import { useScrollToPendingService } from './StreamingMenu';
 import { href } from '../ui/router';
 import type { GuideId } from '../guides/guides';
@@ -77,6 +77,7 @@ export function SettingsView() {
       {backend.youtubeAccount && <YouTubeAccountCard />}
       {backend.spotify && <SpotifyCard />}
       {backend.tidal && <TidalCard />}
+      {backend.soundcloud && <SoundCloudCard />}
       {!HIDE_UNUSED_SOURCES && <>
       {backend.settings ? <SubsonicForm onSaved={() => { toast('Subsonic connected — syncing library…'); startRefresh(); }} /> : (
         <Fold id="subsonic" title="Subsonic / Navidrome" status="Set on the server">
@@ -677,6 +678,53 @@ function ServiceFold({ title, service, configured, status, loading, as, onSubmit
       {!on && <div className="notice">Off: {title} and its songs, albums and playlists are hidden everywhere (menu, Search, library, Liked, playlists and the queue){service !== 'youtube' ? ', and your library isn\'t imported' : ''}. Nothing is deleted: switch it on and everything comes back.</div>}
       {children}
     </Fold>
+  );
+}
+
+/** SoundCloud (Tunebridge 2): nothing to set up; a public profile link lets its likes and playlists be imported. */
+function SoundCloudCard() {
+  const sc = backend.soundcloud!;
+  const [st, setSt] = useState<SoundCloudStatus | null>(null);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => { void sc.status().then((s) => { if (live) setSt(s); }); };
+    load();
+    const off = sc.subscribe(load);
+    return () => { live = false; off(); };
+  }, [sc]);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setResult(null);
+    const r = await sc.setProfile(link);
+    setResult(r); setBusy(false);
+    if (r.ok) setLink(''); else logError('soundcloud', `Profile link: ${r.message}`);
+  };
+  return (
+    <ServiceFold title="SoundCloud" service="soundcloud" configured status={st?.profile ? `Profile: ${st.profile.name}` : 'Ready'} loading={!st}>
+      <p className="muted small">
+        Search SoundCloud from Search or the Streaming menu, no account needed. Only free songs anyone can hear in full are
+        shown (Go+ songs and previews are left out), and they play in Tunebridge's own player, so the EQ, crossfade and
+        visualizer work. Tunebridge uses the key SoundCloud's own website uses, so it may stop working when SoundCloud
+        changes its site; it finds a new key by itself when it can.
+      </p>
+      {st?.profile ? (
+        <>
+          <p className="small">Importing from <strong>{st.profile.name}</strong>'s public likes and playlists.</p>
+          <ImportSection source={sc} service="SoundCloud" sync={st.import} />
+          <div className="actions-row"><button className="pill" type="button" onClick={() => { setResult(null); void sc.removeProfile(); }}>Use another profile</button></div>
+        </>
+      ) : (
+        <form onSubmit={(e) => void save(e)}>
+          <label>Your profile link (to import your likes and playlists)<input type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="soundcloud.com/your-name" value={link} onChange={(e) => setLink(e.target.value)} /></label>
+          <p className="muted small">No sign-in: only what's public on your profile can be imported.</p>
+          <div className="actions-row"><button className="pill accent" type="submit" disabled={busy || !link.trim()}>{busy ? 'Checking…' : 'Use this profile'}</button></div>
+        </form>
+      )}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+    </ServiceFold>
   );
 }
 
