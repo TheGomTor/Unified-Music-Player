@@ -186,6 +186,8 @@ export interface AddedFoldersSource {
 }
 
 export interface Backend {
+  /** Resolves once the library is loaded (the phone reads it from storage at start-up); absent when there is nothing to wait for. */
+  readonly ready?: Promise<void>;
   readonly kind: 'server' | 'device';
   tracks(q: TracksQuery, signal?: AbortSignal): Promise<TrackPage>;
   albums(q?: AlbumQuery, signal?: AbortSignal): Promise<AlbumPage>;

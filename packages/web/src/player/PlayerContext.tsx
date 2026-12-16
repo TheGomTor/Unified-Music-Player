@@ -71,7 +71,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const cast = nativeCast ? new CastPlayer(nativeCast, { url: (t) => backend.streamUrl(t), art: (t) => backend.artworkUrl(t, 512) }) : null;
     if (cast) engine.addExternalPlayer(cast, { first: true });
     // Created after the external players, so a saved YouTube/Spotify song is restored into the right player.
-    const controller = new PlayerController(engine, window.localStorage);
+    const controller = new PlayerController(engine, window.localStorage, undefined, backend.ready);
     controller.onListen = (id, outcome, info) => { backend.recordListen(id, outcome, info).then(() => notifyStats(id), (e) => logWarn('playback', `Couldn't save a play count: ${e instanceof Error ? e.message : e}`)); };
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());
