@@ -1809,3 +1809,49 @@ describe('Mixcloud on the phone (both editions)', () => {
     expect(new DeviceBackend(deps).mixcloud).toBeUndefined();
   });
 });
+
+describe('DeviceBackend storage', () => {
+  it('says what is stored, clears caches but keeps lyrics fixes, and tidies up what nothing uses', async () => {
+    let now = Date.parse('2026-12-16T12:00:00Z');
+    const { deps } = makeDeps({ demo: false, now: () => now, storageEstimate: async () => ({ usage: 123456 }) });
+    const kv = deps.kv as MemoryKV;
+    await kv.set('art.tracks.v1', [['local:1', 'aaa'], ['youtube:gone', 'bbb']]);
+    await kv.set('art.lookups.v1', [{ key: 'k1', status: 'found', hash: 'bbb', checkedAt: '2026-01-01' }, { key: 'k2', status: 'none', hash: null, checkedAt: '2026-01-01' }]);
+    for (const h of ['aaa', 'bbb', 'ccc']) await kv.set(`art.img.${h}`, { mime: 'image/jpeg', data: new Uint8Array(1000) });
+    await kv.set('lyrics.local:1', { at: '2026-12-01', lyrics: null });
+    await kv.set('lyrics.youtube:gone', { at: '2026-12-01', lyrics: null });
+    await kv.set('lyrics.fix.youtube:gone', { offset: 0.5 });
+    await kv.set('artistInfo.old', { at: now - 200 * 86400_000, status: 'none', info: null });
+    await kv.set('similar.new', { at: now - 86400_000, status: 'none', info: null });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+
+    const use = await b.storage!.usage();
+    expect(use.total).toBe(123456);
+    const covers = use.groups.find((g) => g.group === 'covers')!;
+    expect(covers.bytes).toBeGreaterThan(3000);
+    expect(use.groups.find((g) => g.group === 'library')!.bytes).toBeGreaterThan(0);
+    expect(use.caches).toBeGreaterThan(0);
+
+    const t = await b.storage!.tidy();
+    expect(t).toEqual({ lyrics: 1, artists: 1, covers: 2, ran: true });
+    expect(await kv.get('lyrics.local:1')).toBeTruthy();
+    expect(await kv.get('lyrics.youtube:gone')).toBeUndefined();
+    expect(await kv.get('lyrics.fix.youtube:gone')).toBeTruthy(); // fixes stay
+    expect(await kv.get('artistInfo.old')).toBeUndefined();
+    expect(await kv.get('similar.new')).toBeTruthy();
+    expect(await kv.get('art.img.aaa')).toBeTruthy();
+    expect(await kv.get('art.img.bbb')).toBeUndefined();
+    expect(await kv.get('art.img.ccc')).toBeUndefined();
+    expect((await kv.get<{ key: string }[]>('art.lookups.v1'))!.map((l) => l.key)).toEqual(['k2']);
+
+    // At most once a week unless asked.
+    now += 86400_000;
+    expect((await b.storage!.tidy()).ran).toBe(false);
+    expect((await b.storage!.tidy(true)).ran).toBe(true);
+
+    expect((await b.storage!.clearCaches()).cleared).toBe(2); // lyrics.local:1 + similar.new
+    expect(await kv.get('lyrics.fix.youtube:gone')).toBeTruthy();
+    expect((await b.storage!.usage()).caches).toBe(0);
+  });
+});

@@ -23,6 +23,7 @@ export * from './sound';
 export * from './tidal';
 export * from './stats';
 export * from './lyrics';
+export * from './storage';
 export * from './smart';
 export * from './backup';
 export * from './m3u';

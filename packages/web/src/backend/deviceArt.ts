@@ -57,6 +57,31 @@ export class DeviceArt {
     for (const hash of new Set(this.byTrack.values())) await this.loadImage(hash);
   }
 
+  /**
+   * Tidy-up: forget downloaded covers of songs the app no longer knows, and delete images no song uses any more (their
+   * album lookups go too, so an album that comes back is looked up again). Returns how many images were deleted.
+   */
+  async prune(knownIds: Set<string>): Promise<number> {
+    if (this.running) await this.running;
+    let changed = false;
+    for (const id of [...this.byTrack.keys()]) if (!knownIds.has(id)) { this.byTrack.delete(id); changed = true; }
+    const used = new Set(this.byTrack.values());
+    for (const [key, l] of [...this.lookups]) if (l.hash && !used.has(l.hash)) { this.lookups.delete(key); changed = true; }
+    let deleted = 0;
+    const keys = (await this.deps.kv.keys?.()) ?? [];
+    for (const k of keys) {
+      if (!k.startsWith('art.img.')) continue;
+      const hash = k.slice('art.img.'.length);
+      if (used.has(hash)) continue;
+      await this.deps.kv.delete(k);
+      this.urls.delete(hash);
+      deleted++;
+    }
+    if (changed) await Promise.all([this.deps.kv.set(K.lookups, [...this.lookups.values()]), this.deps.kv.set(K.tracks, [...this.byTrack])]);
+    if (changed || deleted) this.onChange();
+    return deleted;
+  }
+
   /** Install the hasArtwork rule on the catalog (call after every catalog replacement). */
   attach() {
     this.catalog().setArtworkCheck((e) => this.ownArt(e) || this.urls.has(this.byTrack.get(e.id) ?? ''));

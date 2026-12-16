@@ -264,6 +264,8 @@ export interface Backend {
    * Play counts go and the songs leave the Removed list (no restore).
    */
   deleteRemoved(trackIds: string[] | 'all'): Promise<{ deleted: number; kept: number }>;
+  /** Phone only: what the app keeps on the phone (Settings › Storage), clearing caches and the weekly tidy-up. */
+  storage?: StorageSource;
   /**
    * Whether a song's title/artist/album can be edited (local songs whose file type supports it) and,
    * if it was edited before, the tags its file had originally.
@@ -451,4 +453,20 @@ export interface FunkwhaleSource {
   signIn(address: string): Promise<{ ok: boolean; message: string }>;
   signOut(): Promise<void>;
   subscribe(fn: () => void): () => void;
+}
+
+export interface StorageUse {
+  /** Everything the app's web side keeps (the WebView's own estimate), or null if unknown. */
+  total: number | null;
+  groups: { group: import('@ump/core').StorageGroup; label: string; bytes: number }[];
+  /** Bytes Clear caches would free (lyrics and artist lookups). */
+  caches: number;
+  tidiedAt: string | null;
+}
+export interface TidyResult { lyrics: number; artists: number; covers: number; ran: boolean }
+export interface StorageSource {
+  usage(): Promise<StorageUse>;
+  clearCaches(): Promise<{ cleared: number }>;
+  /** Drop stored copies nothing uses (at most weekly unless forced). */
+  tidy(force?: boolean): Promise<TidyResult>;
 }

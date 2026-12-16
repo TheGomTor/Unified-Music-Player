@@ -332,6 +332,20 @@ packages/
   (`.main`, a sheet, or the page) and measures a drawn row's height (`data-vrow`), so looks with other row sizes work. Behaviour
   is unchanged (swipes, menu, Select). Lists of 500+ songs note their first draw time in the error log (area "lists", at most
   once a minute).
+- **Storage** (phone only; core `storage.ts`: `storageGroupOf`, `storedSize`, `isClearableCache`, `planTidy`; `DeviceBackend.storage`
+  = `Backend.storage` {`usage`, `clearCaches`, `tidy`}, `components/StorageCard.tsx`, Settings › Backup & help › Storage): what the app
+  keeps in IndexedDB by group (library and playlists, downloaded covers, lyrics, artist info and similar music, listening history,
+  settings and other; rough sizes, binary by its length; `KeyValueStore.keys`) plus the WebView's own total
+  (`navigator.storage.estimate`). **Clear caches** drops lyrics and artist/similar lookups found online (`lyrics.<id>`,
+  `artistInfo.*`, `similar.*`; lyrics fixes `lyrics.fix.*` stay). **Tidy-up** (AppData, 45 s after start-up, at most weekly, kv
+  `storage.tidiedAt.v1`; also **Tidy up now**): drops lyrics of songs the app no longer knows (not in the library incl. hidden,
+  Removed, Liked or a playlist), artist lookups older than 180 days, and downloaded covers of unknown songs plus images nothing uses
+  (`DeviceArt.prune`; their album lookups go too, so an album that comes back is looked up again). Logged under "storage".
+- **Quiet progress while out of sight**: while the app is hidden (`controller.setHidden(true)`, screen off or another app in
+  front; both editions), engine updates that only move the position reach the UI's listeners at most every 5 s
+  (`PlayerController.QUIET_PROGRESS_MS`; `onlyProgress`/`publishQuietly`; the snapshot still follows), so the player isn't redrawn
+  4 times a second with nobody looking. Play/pause, a new song or an error go out at once, and coming back publishes at once. The
+  lock-screen progress (every 5 s), widget (15 s) and car keep working.
 - **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
@@ -818,7 +832,7 @@ packages/
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
 Then more services (both editions, one chunk each): [done] Audius, [done] Mixcloud, [done] Emby, [done] Funkwhale.
-Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), YouTube quality test, storage + battery.
+Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), [done] YouTube quality test (the mini player gets 240p video, no audible difference, so nothing changed; the check stayed on branch `yt-quality`), [testing] storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
 
@@ -1002,6 +1016,8 @@ See `.env.example`. Summary:
   songs keep their cover, stream address, picked profile import, off in 1.x.
 - `web/test/visualizer.test.ts` + `web/test/sound.test.ts` (visualizer): bar spacing, bass, decay, saved style; routing only while
   it shows, nothing for other origins.
+- `core/test/storage.test.ts`, `web/test/device-backend.test.ts` (storage), `web/test/player.test.ts` (quiet progress): grouping,
+  sizes, caches vs fixes, the tidy-up plan, unused covers and lookups dropped, weekly gating, progress at most every 5 s while hidden.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.

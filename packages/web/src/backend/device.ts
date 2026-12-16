@@ -3,6 +3,8 @@ import {
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack, isAudiusTrack, isMixcloudTrack,
 } from '@ump/core';
+import { STORAGE_GROUP_LABEL, TIDY_EVERY_MS, isClearableCache, planTidy, storageGroupOf, storedSize, type StorageGroup } from '@ump/core';
+import type { StorageSource, StorageUse, TidyResult } from './types';
 import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
@@ -87,6 +89,8 @@ export interface SecretStore {
 
 export interface DeviceDeps {
   kv: KeyValueStore;
+  /** The WebView's own estimate of what the app stores (navigator.storage.estimate). */
+  storageEstimate?: () => Promise<{ usage?: number }>;
   /** null when not running inside the Android app (e.g. web preview). */
   mediaLibrary: MediaLibrary | null;
   secrets: SecretStore;
@@ -164,6 +168,7 @@ export interface DeviceDeps {
 }
 
 const CATALOG_PREFIX = 'catalog.v2.';
+const TIDY_KEY = 'storage.tidiedAt.v1';
 const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
@@ -1411,6 +1416,75 @@ export class DeviceBackend implements Backend {
       default: return null;
     }
   }
+
+  // ---------- storage ----------
+
+  /** Every song id the app still refers to: library (also hidden), Removed, Liked and playlists. */
+  private knownIds(): Set<string> {
+    const ids = new Set<string>(this.catalog.toJSON().map((e) => e.id));
+    for (const id of this.removed.keys()) ids.add(id);
+    for (const t of this.likesStore.toJSON().tracks) ids.add(t.trackId);
+    for (const p of this.playlistStore.toJSON().playlists) for (const e of p.entries) ids.add(e.trackId);
+    return ids;
+  }
+
+  private storageApi: StorageSource | undefined | null = null;
+  get storage(): StorageSource | undefined {
+    if (this.storageApi === null) this.storageApi = this.makeStorage();
+    return this.storageApi;
+  }
+  private makeStorage(): StorageSource | undefined { return this.deps.kv.keys ? {
+    usage: async (): Promise<StorageUse> => {
+      await this.ready;
+      const kv = this.deps.kv;
+      const sizes = new Map<StorageGroup, number>();
+      let caches = 0;
+      for (const k of await kv.keys!()) {
+        const bytes = storedSize(await kv.get(k)) + k.length;
+        const g = storageGroupOf(k);
+        sizes.set(g, (sizes.get(g) ?? 0) + bytes);
+        if (isClearableCache(k)) caches += bytes;
+      }
+      const estimate = this.deps.storageEstimate ?? (typeof navigator !== 'undefined' && navigator.storage?.estimate ? () => navigator.storage.estimate() : null);
+      let total: number | null = null;
+      try { total = estimate ? (await estimate()).usage ?? null : null; } catch { total = null; }
+      const tidied = await kv.get<number>(TIDY_KEY);
+      return {
+        total,
+        groups: (Object.keys(STORAGE_GROUP_LABEL) as StorageGroup[]).map((group) => ({ group, label: STORAGE_GROUP_LABEL[group], bytes: sizes.get(group) ?? 0 })),
+        caches,
+        tidiedAt: tidied ? new Date(tidied).toISOString() : null,
+      };
+    },
+    clearCaches: async () => {
+      await this.ready;
+      let cleared = 0;
+      for (const k of await this.deps.kv.keys!()) if (isClearableCache(k)) { await this.deps.kv.delete(k); cleared++; }
+      logInfo('storage', `Cleared ${cleared} stored lookups (lyrics, artist info)`);
+      return { cleared };
+    },
+    tidy: async (force = false): Promise<TidyResult> => {
+      await this.ready;
+      const kv = this.deps.kv;
+      const last = await kv.get<number>(TIDY_KEY);
+      if (!force && last && this.now() - last < TIDY_EVERY_MS) return { lyrics: 0, artists: 0, covers: 0, ran: false };
+      const keys = await kv.keys!();
+      const artistAt = new Map<string, number | null>();
+      for (const k of keys) {
+        if (!k.startsWith('artistInfo.') && !k.startsWith('similar.')) continue;
+        const r = await kv.get<{ at?: number }>(k);
+        artistAt.set(k, typeof r?.at === 'number' ? r.at : null);
+      }
+      const known = this.knownIds();
+      const plan = planTidy(keys, known, (k) => artistAt.get(k) ?? null, this.now());
+      for (const k of [...plan.lyrics, ...plan.artists]) await kv.delete(k);
+      const covers = await this.art.prune(known);
+      await kv.set(TIDY_KEY, this.now());
+      const out = { lyrics: plan.lyrics.length, artists: plan.artists.length, covers, ran: true };
+      if (out.lyrics || out.artists || out.covers) logInfo('storage', `Tidy-up: dropped lyrics of ${out.lyrics} songs no longer here, ${out.artists} old artist lookups and ${out.covers} unused covers`);
+      return out;
+    },
+  } : undefined; }
 
   // ---------- downloaded cover art ----------
 

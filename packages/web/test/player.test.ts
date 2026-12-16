@@ -493,6 +493,30 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(ext.log.at(-1)).toBe('load youtube:Y2 true');
   });
 
+  it('out of sight, the screen hears about progress at most every 5 s, but play/pause at once', async () => {
+    let now = 1_000;
+    player.now = () => now;
+    player.playTracks([tr('L1')]);
+    await flush();
+    let calls = 0;
+    player.subscribe(() => { calls++; });
+    const tick = (t: number) => { active()!.currentTime = t; active()!.dispatchEvent(new Event('timeupdate')); };
+    tick(1); tick(2);
+    expect(calls).toBe(2); // in sight: every tick
+    player.setHidden(true);
+    calls = 0;
+    now += 1000; tick(3); now += 1000; tick(4);
+    expect(calls).toBe(0);
+    expect(player.getSnapshot().engine.currentTime).toBe(4); // the snapshot still follows
+    now += 5000; tick(9);
+    expect(calls).toBe(1);
+    player.pause();
+    expect(calls).toBeGreaterThan(1); // a pause goes out at once
+    calls = 0;
+    player.setHidden(false);
+    expect(calls).toBe(1); // back in sight: updated at once
+  });
+
   it('casting: hands the current song over at its spot, skips songs the device can\'t play, and comes back paused', async () => {
     class FakeCast extends FakeExternal {
       connected = false;
