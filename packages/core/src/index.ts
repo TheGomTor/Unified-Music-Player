@@ -33,4 +33,5 @@ export * from './listening';
 export * from './scrobble';
 export * from './stations';
 export * from './artistInfo';
+export * from './similar';
 export * from './podcast';

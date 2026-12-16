@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { openDatabase } from '../src/db';
-import { createArtistInfoService } from '../src/artistInfo';
+import { createArtistInfoService, createSimilarService } from '../src/artistInfo';
 
 const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
 function fakeMb() {
@@ -33,5 +33,33 @@ describe('artist info on the server', () => {
     const svc = createArtistInfoService(openDatabase(':memory:'), { online: false, client: { fetch: net.fn } });
     expect((await svc.get('Aurora Lane')).status).toBe('off');
     expect(net.calls()).toBe(0);
+  });
+});
+
+function fakeDeezer() {
+  let calls = 0;
+  const fn = (async (input: string) => {
+    calls++;
+    const u = new URL(input);
+    if (u.pathname === '/search/artist') return json({ data: [{ id: 1, name: 'Aurora Lane' }] });
+    if (u.pathname === '/artist/1/related') return json({ data: [{ id: 2, name: 'Night Coast', picture_medium: 'https://img.test/2.jpg', nb_fan: 50 }] });
+    if (u.pathname === '/artist/2/top') return json({ data: [{ title: 'Low Tide', duration: 200, artist: { name: 'Night Coast' }, album: { title: 'Shore', cover_medium: 'https://img.test/s.jpg' } }] });
+    return json({ data: [] });
+  }) as unknown as typeof fetch;
+  return { fn, calls: () => calls };
+}
+
+describe('similar music on the server', () => {
+  it('finds similar artists once and keeps them next to the artist info', async () => {
+    const db = openDatabase(':memory:');
+    const net = fakeDeezer();
+    const opts = { online: true, client: { fetch: net.fn, baseUrl: 'https://dz.test' } };
+    const first = await createSimilarService(db, opts).get('Aurora Lane');
+    expect(first).toMatchObject({ status: 'found', info: { artists: [{ name: 'Night Coast' }], songs: [{ title: 'Low Tide', artist: 'Night Coast' }] } });
+    const n = net.calls();
+    expect((await createSimilarService(db, opts).get('AURORA LANE')).status).toBe('found');
+    expect(net.calls()).toBe(n);
+    expect((await createSimilarService(db, { ...opts, online: false }).get('Someone Else')).status).toBe('off');
+    expect(net.calls()).toBe(n);
   });
 });

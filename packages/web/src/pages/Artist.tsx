@@ -8,6 +8,7 @@ import { TrackList } from '../components/TrackList';
 import { Artwork } from '../components/common';
 import { go, href } from '../ui/router';
 import { searchFor } from './Search';
+import { SimilarMusic } from '../components/SimilarMusic';
 import { PageHead, PlayRow, plural, useLoad } from './shared';
 
 export function ArtistPage({ name }: { name: string }) {
@@ -49,6 +50,7 @@ export function ArtistPage({ name }: { name: string }) {
       {songs.data && !tracks.length && <div className="empty">No songs by {name} in your library.</div>}
       {info && <About info={info} />}
       {info && info.discography.length > 0 && <Discography items={info.discography} owned={owned} artist={name} />}
+      <SimilarMusic artist={name} onSearch={(q) => { searchFor(q); go(href.search()); }} />
       {about.data && !info && about.data.status === 'error' && <p className="muted small artist-note">Couldn't load artist info: {about.data.error}</p>}
     </div>
   );

@@ -32,12 +32,12 @@ export interface ArtistInfo {
 }
 
 export type ArtistInfoStatus = 'found' | 'none' | 'off' | 'error';
-export interface ArtistInfoAnswer { status: ArtistInfoStatus; info: ArtistInfo | null; error?: string }
+export type ArtistInfoAnswer = LookupAnswer<ArtistInfo>;
 
 /** A stored lookup: found ones are refreshed after 30 days, "not found" is tried again after 30 days. */
-export interface ArtistInfoRecord { at: number; status: 'found' | 'none'; info: ArtistInfo | null }
+export type ArtistInfoRecord = LookupRecord<ArtistInfo>;
 export const ARTIST_INFO_REFRESH_MS = 30 * 24 * 3600 * 1000;
-export const artistInfoStale = (r: ArtistInfoRecord | null | undefined, now: number) => !r || now - r.at > ARTIST_INFO_REFRESH_MS;
+export const artistInfoStale = (r: { at: number } | null | undefined, now: number) => !r || now - r.at > ARTIST_INFO_REFRESH_MS;
 
 /** The key a lookup is kept under: the name without case, accents or punctuation. */
 export function artistInfoKey(name: string): string {
@@ -225,27 +225,32 @@ export function activeYears(info: Pick<ArtistInfo, 'begin' | 'end' | 'ended' | '
   return e ? `${b}–${e}` : info.ended ? `${b}–?` : `${b}–present`;
 }
 
-export interface ArtistInfoStore {
-  get(key: string): Promise<ArtistInfoRecord | null | undefined>;
-  set(key: string, record: ArtistInfoRecord): Promise<void>;
+export type ArtistInfoStore = LookupStore<ArtistInfo>;
+
+/** A looked-up answer about an artist (artist info, similar music) as it is stored and handed out. */
+export interface LookupRecord<T> { at: number; status: 'found' | 'none'; info: T | null }
+export interface LookupAnswer<T> { status: ArtistInfoStatus; info: T | null; error?: string }
+export interface LookupStore<T> {
+  get(key: string): Promise<LookupRecord<T> | null | undefined>;
+  set(key: string, record: LookupRecord<T>): Promise<void>;
 }
 
 /**
- * Artist info with a cache, shared by the phone and the server: a stored answer younger than 30 days is used as is;
- * otherwise it's looked up (when `blocked()` gives no reason not to), and a failed lookup falls back to an older answer.
- * One lookup per artist at a time.
+ * Something looked up about an artist by name, with a cache, shared by the phone and the server: a stored answer younger
+ * than 30 days is used as is; otherwise it's looked up (when `blocked()` gives no reason not to), and a failed lookup
+ * falls back to an older answer. One lookup per artist at a time.
  */
-export class ArtistInfoService {
-  private pending = new Map<string, Promise<ArtistInfoAnswer>>();
+export class CachedArtistLookup<T> {
+  private pending = new Map<string, Promise<LookupAnswer<T>>>();
   constructor(private deps: {
-    client: Pick<ArtistInfoClient, 'find'>;
-    store: ArtistInfoStore;
+    client: { find(name: string): Promise<T | null> };
+    store: LookupStore<T>;
     now?: () => number;
     /** A reason not to look anything up right now (switched off, Wi-Fi only…); null = go ahead. */
     blocked?: () => string | null;
   }) {}
 
-  get(name: string): Promise<ArtistInfoAnswer> {
+  get(name: string): Promise<LookupAnswer<T>> {
     const key = artistInfoKey(name);
     if (!key) return Promise.resolve({ status: 'none', info: null });
     const running = this.pending.get(key);
@@ -255,11 +260,11 @@ export class ArtistInfoService {
     return p;
   }
 
-  private async lookup(name: string, key: string): Promise<ArtistInfoAnswer> {
+  private async lookup(name: string, key: string): Promise<LookupAnswer<T>> {
     const now = (this.deps.now ?? Date.now)();
     const hit = await this.deps.store.get(key);
     if (hit && !artistInfoStale(hit, now)) return { status: hit.status, info: hit.info };
-    const old = (): ArtistInfoAnswer | null => (hit?.info ? { status: 'found', info: hit.info } : null);
+    const old = (): LookupAnswer<T> | null => (hit?.info ? { status: 'found', info: hit.info } : null);
     const why = this.deps.blocked?.();
     if (why) return old() ?? { status: 'off', info: null, error: why };
     try {
@@ -271,3 +276,6 @@ export class ArtistInfoService {
     }
   }
 }
+
+/** Artist pages' bio, facts and discography with the 30-day cache. */
+export class ArtistInfoService extends CachedArtistLookup<ArtistInfo> {}

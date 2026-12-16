@@ -1169,6 +1169,30 @@ describe('artist info on the phone', () => {
   });
 });
 
+describe('similar music on the phone', () => {
+  const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+  it('looks up Deezer once and follows the artist info switch', async () => {
+    let type = 'cellular';
+    const calls: string[] = [];
+    const fn = (async (input: string) => {
+      const u = new URL(input); calls.push(u.pathname);
+      if (u.pathname === '/search/artist') return json({ data: [{ id: 1, name: 'Aurora Lane' }] });
+      if (u.pathname === '/artist/1/related') return json({ data: [{ id: 2, name: 'Night Coast', picture_medium: 'https://img.test/2.jpg' }] });
+      return json({ data: [] });
+    }) as unknown as typeof fetch;
+    const { deps } = makeDeps({ demo: false, fetch: fn, deezerUrl: 'https://dz.test', connectionType: () => type });
+    const b = new DeviceBackend(deps);
+    await b.artistInfoSettings!.set({ wifiOnly: true });
+    expect((await b.similarMusic('Aurora Lane')).status).toBe('off');
+    expect(calls).toHaveLength(0);
+    type = 'wifi';
+    expect((await b.similarMusic('Aurora Lane')).info?.artists.map((a) => a.name)).toEqual(['Night Coast']);
+    const n = calls.length;
+    expect((await new DeviceBackend(deps).similarMusic('aurora lane')).status).toBe('found');
+    expect(calls).toHaveLength(n);
+  });
+});
+
 describe('backup and M3U on the phone', () => {
   const yt = { id: 'youtube:vid1', providerId: 'youtube', sourceId: 'vid1', kind: 'streaming' as const, title: 'YT Song', artist: 'YT Artist', album: 'YT Album', durationSec: 200, hasArtwork: true };
   it('backs up and merges into another phone without losing what is there', async () => {
