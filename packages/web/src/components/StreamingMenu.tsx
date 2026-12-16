@@ -19,6 +19,7 @@ const INFO: Record<StreamingService, { label: string; icon: IconName; to: () => 
   tidal: { label: 'TIDAL', icon: 'tidal', to: href.tidal },
   soundcloud: { label: 'SoundCloud', icon: 'soundcloud', to: href.soundcloud },
   audius: { label: 'Audius', icon: 'audius', to: href.audius },
+  mixcloud: { label: 'Mixcloud', icon: 'mixcloud', to: href.mixcloud },
 };
 
 export function lightOf(on: boolean, configured: boolean): StreamingLight {
@@ -33,8 +34,8 @@ export function overallLight(lights: StreamingLight[]): StreamingLight {
 /** Every streaming service this app has (none on the computer), with its light. */
 export function useStreamingStatus(): StreamingEntry[] {
   const c = useStreamingConfigured();
-  const on = { youtube: useStreamingOn('youtube'), spotify: useStreamingOn('spotify'), tidal: useStreamingOn('tidal'), soundcloud: useStreamingOn('soundcloud'), audius: useStreamingOn('audius') };
-  const has = { youtube: Boolean(backend.youtube), spotify: Boolean(backend.spotify), tidal: Boolean(backend.tidal), soundcloud: Boolean(backend.soundcloud), audius: Boolean(backend.audius) };
+  const on = { youtube: useStreamingOn('youtube'), spotify: useStreamingOn('spotify'), tidal: useStreamingOn('tidal'), soundcloud: useStreamingOn('soundcloud'), audius: useStreamingOn('audius'), mixcloud: useStreamingOn('mixcloud') };
+  const has = { youtube: Boolean(backend.youtube), spotify: Boolean(backend.spotify), tidal: Boolean(backend.tidal), soundcloud: Boolean(backend.soundcloud), audius: Boolean(backend.audius), mixcloud: Boolean(backend.mixcloud) };
   return (Object.keys(INFO) as StreamingService[]).filter((s) => has[s]).sort((a, b) => INFO[a].label.localeCompare(INFO[b].label)).map((s) => ({
     service: s, label: INFO[s].label, icon: INFO[s].icon, light: lightOf(on[s], c[s]), to: INFO[s].to(),
   }));

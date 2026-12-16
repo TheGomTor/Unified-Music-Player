@@ -27,6 +27,7 @@ export type Route =
   | { kind: 'tidal' }
   | { kind: 'soundcloud'; playlist?: number; user?: number }
   | { kind: 'audius'; playlist?: string; user?: string }
+  | { kind: 'mixcloud'; user?: string }
   | { kind: 'guide'; id: GuideId };
 
 const TABS: LibraryTab[] = ['playlists', 'liked', 'albums', 'artists', 'genres', 'years', 'folders', 'songs', 'removed'];
@@ -63,6 +64,9 @@ export function parseHash(hash: string): Route {
       if (parts[1] === 'playlist' && /^\d+$/.test(parts[2] ?? '')) return { kind: 'soundcloud', playlist: Number(parts[2]) };
       if (parts[1] === 'user' && /^\d+$/.test(parts[2] ?? '')) return { kind: 'soundcloud', user: Number(parts[2]) };
       return { kind: 'soundcloud' };
+    case 'mixcloud':
+      if (parts[1] === 'user' && /^[\w.-]{1,64}$/.test(parts[2] ?? '')) return { kind: 'mixcloud', user: parts[2] };
+      return { kind: 'mixcloud' };
     case 'audius':
       if (parts[1] === 'playlist' && /^[A-Za-z0-9]{1,24}$/.test(parts[2] ?? '')) return { kind: 'audius', playlist: parts[2] };
       if (parts[1] === 'user' && /^[A-Za-z0-9]{1,24}$/.test(parts[2] ?? '')) return { kind: 'audius', user: parts[2] };
@@ -98,6 +102,8 @@ export const href = {
   soundcloudPlaylist: (id: number) => `#/soundcloud/playlist/${id}`,
   soundcloudUser: (id: number) => `#/soundcloud/user/${id}`,
   audius: () => '#/audius',
+  mixcloud: () => '#/mixcloud',
+  mixcloudUser: (u: string) => `#/mixcloud/user/${encodeURIComponent(u)}`,
   audiusPlaylist: (id: string) => `#/audius/playlist/${encodeURIComponent(id)}`,
   audiusUser: (id: string) => `#/audius/user/${encodeURIComponent(id)}`,
   guide: (id: GuideId) => `#/guide/${id}`,

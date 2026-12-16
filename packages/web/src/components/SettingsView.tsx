@@ -76,6 +76,7 @@ export function SettingsView() {
       {/* In alphabetical order. */}
       {([
         ['Audius', backend.audius && <AudiusCard key="audius" />],
+        ['Mixcloud', backend.mixcloud && <MixcloudCard key="mixcloud" />],
         ['Google Drive', !HIDE_UNUSED_SOURCES && backend.drive && <DriveCard key="gdrive" source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />],
         ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
         ['OneDrive', !HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard key="onedrive" source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />],
@@ -691,6 +692,18 @@ function ServiceFold({ title, service, configured, status, loading, as, onSubmit
 }
 
 /** SoundCloud (Tunebridge 2): nothing to set up; a public profile link lets its likes and playlists be imported. */
+function MixcloudCard() {
+  return (
+    <ServiceFold title="Mixcloud" service="mixcloud" configured status="Ready">
+      <p className="muted small">
+        DJ mixes and radio shows from Mixcloud. Search them from Search or the Streaming menu, no account needed. Mixes play in
+        Mixcloud's own player out of sight (the cover shows), so the equalizer and crossfade don't reach them; long mixes start again
+        where you stopped. They count in Your stats but aren't scrobbled. Mixcloud Select mixes are left out.
+      </p>
+    </ServiceFold>
+  );
+}
+
 function AudiusCard() {
   return (
     <ServiceFold title="Audius" service="audius" configured status="Ready">

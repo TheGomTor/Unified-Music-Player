@@ -312,7 +312,8 @@ packages/
   the phone's (like YouTube): Spotify's DRM audio can't go through Web Audio. Externals also get speed
   (YouTube) and the sleep timer's volume. `SoundSupport.eq` shows the EQ only where it reaches the song.
   The Now Playing Sound sheet shows only what can change the current song (`engine.soundSupport(track)`: effects need a
-  same-origin own element, ReplayGain levelling only the element's volume, externals get speed if they have `setSpeed` and
+  same-origin own element, ReplayGain levelling only the element's volume, externals get crossfade only with `overlapEnd` (Spotify
+  inside Tunebridge; YouTube, TIDAL and Mixcloud can't be faded, so it's hidden for them), the EQ only with a reachable `effectsTarget`, speed if they have `setSpeed` and
   the sleep fade unless `controlsVolume === false` (Spotify)); Settings › Sound shows everything with a note.
 - **Visualizer** (`visual/Visualizer.tsx`, `visual/math.ts`: `barLevels` (log-spaced 40 Hz–16 kHz), `bassLevel`, `decay`): Now
   Playing's **Visualizer** button (next to Lyrics; icon only on narrow phones) swaps the cover for a canvas with four styles:
@@ -517,6 +518,18 @@ packages/
   `streamUrl` = `/_ump_audius_/<id>`, which `MediaWebViewClient` (every edition) answers by opening `/tracks/<id>/stream`, following its
   redirect and passing Range through, so seeking, EQ, crossfade, levelling and the visualizer work. On/off switch `ump.streamingOn.v1`
   `audius`; Settings card always "Ready". Placeholder covers are purple (`.au-cover`).
+- **Mixcloud (both editions)** (`core/src/mixcloud.ts` `MixcloudClient`, `mixcloudPlayable`, `mixcloudToTrack`, `mixcloudWidgetUrl`;
+  `backend/mixcloud.ts` `MixcloudService` = `backend.mixcloud`; `mixcloud/MixcloudView.tsx`, `mixcloud/widgetPlayer.ts`): DJ mixes and radio
+  shows through Mixcloud's public API (`api.mixcloud.com`, no key or sign-in): `#/mixcloud` (Mixes / DJs & shows search, Load more),
+  `#/mixcloud/user/<username>` (uploads), a Mixcloud section in unified Search. Mixcloud Select / exclusive mixes are left out. A mix is
+  a track `mixcloud:<user>~<slug>` (key `/<user>/<slug>/`, no slash in the id; `artworkUrl` cover), saved like SoundCloud songs.
+  **Playback**: `MixcloudWidgetPlayer`, an external player on Mixcloud's official widget (`player-widget.mixcloud.com/?feed=…`,
+  the widget's own host since a redirected frame loses autoplay), driven with the widget API's own messages (`getApi`, then
+  `method` calls play/pause/seek/setVolume/getDuration and `event`s progress/play/pause/buffering/ended/error, origin and source
+  checked) without loading Mixcloud's script into the app. It plays out of sight like TIDAL's embed (`.yt-host.tidal-host.mixcloud-host`,
+  `useStagePlayer`), cover showing; seeking and volume work, EQ/crossfade/visualizer don't. A mix that doesn't load in 20 s fails;
+  an end before anything was heard is an error. Mixes resume where they were left (the podcast spot store, `episodeResume` /
+  `usePodcastProgress`), count in stats and listening history, and aren't scrobbled (`ScrobbleManager.add`). Switch `ump.streamingOn.v1` `mixcloud`.
 - **SoundCloud (Tunebridge 2 only)** (`core/src/soundcloud.ts` `SoundCloudClient`, `findSoundCloudClientId`, `soundCloudPlayable`,
   `soundCloudToTrack`, `cleanSoundCloudLink`; `backend/soundcloud.ts` `SoundCloudService` = `backend.soundcloud`;
   `soundcloud/SoundCloudView.tsx`; `SoundCloudAccess.java`, `SoundCloudPlugin.java`; flag `SOUNDCLOUD_ENABLED` = personal edition):
@@ -773,7 +786,7 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
-Then more services (both editions, one chunk each): [done] Audius; then Mixcloud, Emby, Funkwhale.
+Then more services (both editions, one chunk each): [done] Audius, [testing] Mixcloud; then Emby, Funkwhale.
 Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
@@ -944,6 +957,9 @@ See `.env.example`. Summary:
   match, mixing top songs, Deezer errors, cache, off/Wi-Fi only.
 - `core/test/audius.test.ts`, `web/test/device-backend.test.ts` (Audius): gated/unstreamable songs left out, paging, playlists with
   left-out counts, errors, stream address through the proxy, saved songs keep their cover, off when not wanted.
+- `core/test/mixcloud.test.ts`, `web/test/mixcloud.test.ts`, `web/test/device-backend.test.ts` (Mixcloud): ids from keys, Select left
+  out, search/paging/DJs, errors, widget address; the widget player's handshake, play, resume seek, progress, end, early end, load
+  timeout and foreign messages; saving with cover, off when not wanted.
 - `core/test/soundcloud.test.ts`, `web/test/device-backend.test.ts` (SoundCloud): client ID found in the site's scripts and again
   when refused, Go+/previews/opus-only left out, playlists with bare song ids in order, profile links and likes paging, saved
   songs keep their cover, stream address, picked profile import, off in 1.x.

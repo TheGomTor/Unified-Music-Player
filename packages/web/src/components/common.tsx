@@ -3,13 +3,13 @@ import type { Track } from '@ump/core';
 import { backend } from '../backend';
 import { Icon } from '../ui/icons';
 
-export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic', jellyfin: 'Jellyfin', plex: 'Plex', gdrive: 'Google Drive', onedrive: 'OneDrive', youtube: 'YouTube', spotify: 'Spotify', tidal: 'TIDAL', soundcloud: 'SoundCloud', audius: 'Audius', radio: 'Radio', podcast: 'Podcast' };
+export const PROVIDER_LABEL: Record<string, string> = { local: 'Local', mock: 'Demo stream', subsonic: 'Subsonic', jellyfin: 'Jellyfin', plex: 'Plex', gdrive: 'Google Drive', onedrive: 'OneDrive', youtube: 'YouTube', spotify: 'Spotify', tidal: 'TIDAL', soundcloud: 'SoundCloud', audius: 'Audius', mixcloud: 'Mixcloud', radio: 'Radio', podcast: 'Podcast' };
 
 export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'kind' | 'providerId'>; compact?: boolean }) {
   const label = PROVIDER_LABEL[track.providerId] ?? track.providerId;
   return (
     <span className={`badge badge-${track.kind}`} title={`${track.kind === 'local' ? 'Local file' : 'Streaming'} · ${label}`}>
-      <span aria-hidden>{track.providerId === 'youtube' ? '▶' : track.providerId === 'spotify' ? '●' : track.providerId === 'tidal' ? '◆' : track.providerId === 'soundcloud' ? '☁' : track.providerId === 'audius' ? '♫' : track.providerId === 'radio' ? '📻' : track.providerId === 'podcast' ? '🎙' : track.kind === 'local' ? '💾' : '☁'}</span>
+      <span aria-hidden>{track.providerId === 'youtube' ? '▶' : track.providerId === 'spotify' ? '●' : track.providerId === 'tidal' ? '◆' : track.providerId === 'soundcloud' ? '☁' : track.providerId === 'audius' ? '♫' : track.providerId === 'mixcloud' ? '◎' : track.providerId === 'radio' ? '📻' : track.providerId === 'podcast' ? '🎙' : track.kind === 'local' ? '💾' : '☁'}</span>
       {!compact && <span>{label}</span>}
     </span>
   );
@@ -18,7 +18,7 @@ export function SourceBadge({ track, compact = false }: { track: Pick<Track, 'ki
 /** Tiny phone/cloud mark showing where a song comes from. */
 export function SourceIcon({ track }: { track: Pick<Track, 'kind' | 'providerId'> }) {
   const label = PROVIDER_LABEL[track.providerId] ?? track.providerId;
-  const icon = track.providerId === 'youtube' ? 'youtube' : track.providerId === 'spotify' ? 'spotify' : track.providerId === 'tidal' ? 'tidal' : track.providerId === 'soundcloud' ? 'soundcloud' : track.providerId === 'audius' ? 'audius' : track.kind === 'local' ? 'phone' : 'cloud';
+  const icon = track.providerId === 'youtube' ? 'youtube' : track.providerId === 'spotify' ? 'spotify' : track.providerId === 'tidal' ? 'tidal' : track.providerId === 'soundcloud' ? 'soundcloud' : track.providerId === 'audius' ? 'audius' : track.providerId === 'mixcloud' ? 'mixcloud' : track.kind === 'local' ? 'phone' : 'cloud';
   return <span className={`src-icon src-${track.kind}`} title={label} aria-label={label}><Icon name={icon} size={13} strokeWidth={2.4} /></span>;
 }
 
