@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup on Android 11 and older: the same as data_extraction_rules.xml. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="cap_sec.xml" />
+    <exclude domain="sharedpref" path="onedrive.xml" />
+    <exclude domain="sharedpref" path="soundcloud.xml" />
+    <exclude domain="sharedpref" path="audio_effects.xml" />
+    <exclude domain="sharedpref" path="car.xml" />
+    <exclude domain="file" path="drive_art" />
+    <exclude domain="file" path="onedrive_art" />
+    <exclude domain="file" path="folder_index.json" />
+    <exclude domain="file" path="car_library.json" />
+    <exclude domain="file" path="last_crash.txt" />
+    <exclude domain="file" path="widget_cover.png" />
+    <exclude domain="root" path="app_webview/Default/HTTP Cache" />
+    <exclude domain="root" path="app_webview/Default/Code Cache" />
+    <exclude domain="root" path="app_webview/Default/GPUCache" />
+    <exclude domain="root" path="app_webview/Default/Service Worker" />
+</full-backup-content>

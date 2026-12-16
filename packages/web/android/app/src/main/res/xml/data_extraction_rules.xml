@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android's own backup (Google Drive, Android 12+) and phone-to-phone transfer copy. Playlists, likes and settings
+     (the WebView's storage) go; sign-in material that only works on this phone, per-phone indexes and caches don't. -->
+<data-extraction-rules>
+    <cloud-backup>
+    <exclude domain="sharedpref" path="cap_sec.xml" />
+    <exclude domain="sharedpref" path="onedrive.xml" />
+    <exclude domain="sharedpref" path="soundcloud.xml" />
+    <exclude domain="sharedpref" path="audio_effects.xml" />
+    <exclude domain="sharedpref" path="car.xml" />
+    <exclude domain="file" path="drive_art" />
+    <exclude domain="file" path="onedrive_art" />
+    <exclude domain="file" path="folder_index.json" />
+    <exclude domain="file" path="car_library.json" />
+    <exclude domain="file" path="last_crash.txt" />
+    <exclude domain="file" path="widget_cover.png" />
+    <exclude domain="root" path="app_webview/Default/HTTP Cache" />
+    <exclude domain="root" path="app_webview/Default/Code Cache" />
+    <exclude domain="root" path="app_webview/Default/GPUCache" />
+    <exclude domain="root" path="app_webview/Default/Service Worker" />
+    </cloud-backup>
+    <device-transfer>
+    <exclude domain="sharedpref" path="cap_sec.xml" />
+    <exclude domain="sharedpref" path="onedrive.xml" />
+    <exclude domain="sharedpref" path="soundcloud.xml" />
+    <exclude domain="sharedpref" path="audio_effects.xml" />
+    <exclude domain="sharedpref" path="car.xml" />
+    <exclude domain="file" path="drive_art" />
+    <exclude domain="file" path="onedrive_art" />
+    <exclude domain="file" path="folder_index.json" />
+    <exclude domain="file" path="car_library.json" />
+    <exclude domain="file" path="last_crash.txt" />
+    <exclude domain="file" path="widget_cover.png" />
+    <exclude domain="root" path="app_webview/Default/HTTP Cache" />
+    <exclude domain="root" path="app_webview/Default/Code Cache" />
+    <exclude domain="root" path="app_webview/Default/GPUCache" />
+    <exclude domain="root" path="app_webview/Default/Service Worker" />
+    </device-transfer>
+</data-extraction-rules>

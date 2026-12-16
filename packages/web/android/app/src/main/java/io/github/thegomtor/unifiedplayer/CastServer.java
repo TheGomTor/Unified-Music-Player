@@ -11,10 +11,8 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.provider.MediaStore;
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
@@ -43,6 +41,10 @@ final class CastServer {
     private final String token;
     private final String base;
     private final ServerSocket socket;
+    /** At most a few requests at once (a Chromecast uses one or two), so another device on the Wi-Fi can't tie the phone up. */
+    private static final int MAX_CONNECTIONS = 8;
+    private static final int MAX_LINE = 4096, MAX_HEADERS = 64;
+    private final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(MAX_CONNECTIONS);
     private final ExecutorService pool = Executors.newCachedThreadPool();
     private volatile boolean running = true;
 
@@ -104,7 +106,8 @@ final class CastServer {
         while (running) {
             try {
                 Socket s = socket.accept();
-                pool.execute(() -> handle(s));
+                if (!slots.tryAcquire()) { try { s.close(); } catch (IOException ignored) { } continue; }
+                pool.execute(() -> { try { handle(s); } finally { slots.release(); } });
             } catch (IOException e) {
                 if (!running) return;
             }
@@ -113,23 +116,36 @@ final class CastServer {
 
     private void handle(Socket s) {
         try (Socket sock = s) {
-            sock.setSoTimeout(30000);
-            BufferedReader in = new BufferedReader(new InputStreamReader(sock.getInputStream(), StandardCharsets.ISO_8859_1));
-            String line = in.readLine();
+            sock.setSoTimeout(15000);
+            InputStream in = sock.getInputStream();
+            String line = readLine(in);
             String range = null;
-            for (String h = in.readLine(); h != null && !h.isEmpty(); h = in.readLine()) {
+            int headers = 0;
+            for (String h = readLine(in); h != null && !h.isEmpty(); h = readLine(in)) {
+                if (++headers > MAX_HEADERS) return;
                 int c = h.indexOf(':');
                 if (c > 0 && h.substring(0, c).trim().equalsIgnoreCase("range")) range = h.substring(c + 1).trim();
             }
             OutputStream out = sock.getOutputStream();
             Matcher m = line == null ? null : REQUEST.matcher(line);
-            if (m == null || !m.matches() || !m.group(2).equals(token)) { head(out, 404, "Not Found", "text/plain", 0, null); return; }
+            if (m == null || !m.matches() || !java.security.MessageDigest.isEqual(m.group(2).getBytes(StandardCharsets.US_ASCII), token.getBytes(StandardCharsets.US_ASCII))) { head(out, 404, "Not Found", "text/plain", 0, null); return; }
             boolean headOnly = m.group(1).equals("HEAD");
             String id = m.group(4);
             if (m.group(3).equals("a")) art(out, id, headOnly); else audio(out, id, range, headOnly);
         } catch (IOException | RuntimeException ignored) {
             // The Chromecast hung up (seeking, next song): nothing to do.
         }
+    }
+
+    /** One request line, at most MAX_LINE bytes (a longer one ends the request); null at the end of the stream. */
+    private static String readLine(InputStream in) throws IOException {
+        StringBuilder b = new StringBuilder();
+        for (int c = in.read(); c != -1; c = in.read()) {
+            if (c == '\n') return b.length() > 0 && b.charAt(b.length() - 1) == '\r' ? b.substring(0, b.length() - 1) : b.toString();
+            if (b.length() >= MAX_LINE) throw new IOException("request line too long");
+            b.append((char) c);
+        }
+        return b.length() > 0 ? b.toString() : null;
     }
 
     private void art(OutputStream out, String albumId, boolean headOnly) throws IOException {

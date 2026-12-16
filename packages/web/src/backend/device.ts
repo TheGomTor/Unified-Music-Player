@@ -685,6 +685,7 @@ export class DeviceBackend implements Backend {
     const rows = mergeFolderRows(perm === 'granted' ? await lib.list() : [], folderRows);
     await this.checkPhoneScan(rows.length);
     const res = this.catalog.replaceProvider('local', rows.map(nativeToRecord), this.isoNow());
+    if (this.dropStaleRemoved([...this.removed.keys()]).length) await this.persistRemoved();
     const fromFolders = rows.filter((r) => isAddedFolderSong(r.id)).length;
     this.status.local = {
       available: true,
@@ -1267,19 +1268,8 @@ export class DeviceBackend implements Backend {
     // Only delete a phone file that is still the song that was removed (Android's numbers can point at another song,
     // e.g. after a reset or a backup from another phone). A mismatch means the entry is stale: it leaves Removed, so
     // the song it now points at shows again, and its file is left alone.
-    const stale: string[] = [];
-    const phone = ids.filter((id) => {
-      const r = this.removed.get(id)!;
-      if (r.providerId !== 'local') return false;
-      const now = this.catalog.getIncludingHidden(id);
-      if (now && r.title && sameSongKey(now.title, now.artist) !== sameSongKey(r.title, r.artist)) { stale.push(id); return false; }
-      return true;
-    });
-    if (stale.length) {
-      for (const id of stale) this.removed.delete(id);
-      this.catalog.setHidden(this.removed.keys());
-      logWarn('library', `Not deleted: ${stale.length} removed phone song(s) now point at a different song; taken out of Removed`);
-    }
+    const stale = this.dropStaleRemoved(ids);
+    const phone = ids.filter((id) => this.removed.get(id)?.providerId === 'local');
     const lib = this.deps.mediaLibrary;
     if (phone.length && lib?.deleteFiles) {
       const prefix = 'local:';
@@ -1298,6 +1288,27 @@ export class DeviceBackend implements Backend {
     await Promise.all([this.persistRemoved(), fromCatalog ? this.persistCatalog() : null, stats ? this.persistStats() : null]);
     this.emit();
     return { deleted: gone.size, kept };
+  }
+
+  /**
+   * Removed phone songs whose number now belongs to a song with another title/artist (a reset, or Android's own backup
+   * restored onto another phone): the entries are stale, so they leave Removed and the song they point at shows again.
+   * Returns the ids dropped (not saved: the caller saves).
+   */
+  private dropStaleRemoved(ids: Iterable<string> = this.removed.keys()): string[] {
+    const stale: string[] = [];
+    for (const id of ids) {
+      const r = this.removed.get(id);
+      if (!r || r.deleted || r.providerId !== 'local' || !r.title) continue;
+      const now = this.catalog.getIncludingHidden(id);
+      if (now && sameSongKey(now.title, now.artist) !== sameSongKey(r.title, r.artist)) stale.push(id);
+    }
+    if (stale.length) {
+      for (const id of stale) this.removed.delete(id);
+      this.catalog.setHidden(this.removed.keys());
+      logWarn('library', `${stale.length} removed phone song(s) now point at a different song: taken out of Removed, nothing deleted`);
+    }
+    return stale;
   }
 
   private persistRemoved() { return this.deps.kv.set(K.removed, [...this.removed.values()]); }

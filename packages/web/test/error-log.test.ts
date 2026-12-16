@@ -53,6 +53,13 @@ describe('error log', () => {
     expect(JSON.stringify([...store.m.values()])).not.toContain('secret123');
   });
 
+  it('also removes keys written as JSON', () => {
+    const s = scrub('refused: {"access_token":"tok\\"en1","token_type":"Bearer","refresh_token": "r2", \'password\': \'pw3\', "title":"Song"}');
+    expect(s).not.toMatch(/tok\\|en1|r2|pw3/);
+    expect(s).toContain('"title":"Song"');
+    expect(s).toContain('"access_token":"…"');
+  });
+
   it('formats a shareable text file, newest first, with details indented', () => {
     logError('crash', 'App crashed: java.lang.IllegalStateException', 'line one\nline two');
     clock += 60_000; logWarn('eq', 'refused');

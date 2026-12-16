@@ -120,8 +120,12 @@ public class InAppBrowserPlugin extends Plugin {
                 Uri to = req.getUrl();
                 String scheme = to.getScheme();
                 if ("https".equals(scheme) || "http".equals(scheme)) return false; // stays in this view
-                // mailto:, intent: and app links go to the app that handles them.
-                try { getContext().startActivity(new Intent(Intent.ACTION_VIEW, to).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException | SecurityException ignored) { }
+                // mailto:, tel:, market: and other apps' links open their app, but only when tapped: a page can't open apps
+                // by itself (redirects, scripts). Tunebridge's own addresses (sign-in returns) never come from here.
+                if (!req.hasGesture() || req.isRedirect() || scheme == null || "unifiedplayer".equalsIgnoreCase(scheme)
+                        || "intent".equalsIgnoreCase(scheme) || "file".equalsIgnoreCase(scheme) || "content".equalsIgnoreCase(scheme)
+                        || "javascript".equalsIgnoreCase(scheme)) return true;
+                try { getContext().startActivity(new Intent(Intent.ACTION_VIEW, to).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException | SecurityException ignored) { }
                 return true;
             }
 

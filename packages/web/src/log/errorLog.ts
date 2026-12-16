@@ -36,6 +36,8 @@ function save() {
 export function scrub(text: string): string {
   return text
     .replace(/\b(access_token|refresh_token|id_token|token|key|api_?key|password|p|s|t|u|code|code_verifier|client_secret|sig|signature)=([^&\s"']+)/gi, '$1=…')
+    // The same names written as JSON ("access_token":"…", 'password': '…').
+    .replace(/(["']?)\b(access_token|refresh_token|id_token|token|api_?key|apikey|password|code_verifier|client_secret|secret|session_?key|signature)\1(\s*:\s*)(["'])(?:\\.|(?!\4).)*\4/gi, '$1$2$1$3$4…$4')
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g, '$1 …')
     .replace(/\bAIza[0-9A-Za-z_-]{20,}/g, 'AIza…')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '…@…')

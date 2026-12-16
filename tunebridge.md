@@ -382,7 +382,7 @@ packages/
   (`DeviceBackend.sync`), Spotify/Google sign-in and token renewal, picked imports, cover-art downloads, Settings actions that
   fail, page loads and streaming searches, toasts starting "Couldn't/Can't/Something went wrong", Spotify reconnects, the phone
   refusing the EQ, uncaught JS errors and rejections, and Android crashes (`App.java` writes `last_crash.txt`,
-  `DiagnosticsPlugin.takeCrash` hands it over at the next start). `scrub()` removes tokens, keys, passwords, Subsonic auth
+  `DiagnosticsPlugin.takeCrash` hands it over at the next start). `scrub()` removes tokens, keys, passwords (as `name=value` and as JSON `"name":"value"`), Subsonic auth
   params and e-mail addresses before anything is stored. Share = a .txt file through Android's share sheet
   (`DiagnosticsPlugin.shareText`, FileProvider cache path) or the browser's share/download; Copy; Clear. The file starts with
   the app version, Android version and phone model (`DiagnosticsPlugin.info`). Log new failure paths with `logError`/`logWarn`.
@@ -443,7 +443,8 @@ packages/
   to another site (guides, artist pages, set-up steps) opens it in a page over the app (✕, the page title, "Open in browser ↗"; Back
   goes back in the page, then closes it) instead of the phone's browser, so Tunebridge stays in front and the music doesn't stop.
   Sign-in pages (Spotify, TIDAL, Funkwhale, OneDrive, Last.fm) still use the real browser through their own open calls; a link
-  with `data-external-browser` is left alone. In-app Spotify logs when Spotify pauses by itself or goes offline (area "spotify",
+  with `data-external-browser` is left alone. Inside that page, links to other apps (mail, phone, Play Store…) open only when
+  tapped (`hasGesture`, not redirects); `unifiedplayer:`, `intent:`, `file:`, `content:` and `javascript:` addresses never open. In-app Spotify logs when Spotify pauses by itself or goes offline (area "spotify",
   with how long after Tunebridge left the screen), to find why leaving the app can stop it.
 - **Closing stops the music** (`AppClose.java`): back on the first screen or swiping the app away in recent apps
   (`MainActivity.onDestroy` when finishing, and `CloseWatchService.onTaskRemoved`, a plain service with
@@ -456,6 +457,12 @@ packages/
   optimisation exemption, and backs Settings › Background playback (status, App settings shortcut for Xiaomi's Battery
   saver/Autostart). It also opens YouTube songs/albums in YouTube Music (`youtube/handoff.ts`, https YouTube hosts only),
   the way to hear them with the screen off. Subsonic password: `capacitor-secure-storage-plugin` (Keystore), never in IndexedDB.
+- **Android's own backup** (`allowBackup`; rules in `res/xml/data_extraction_rules.xml` (12+, cloud and phone-to-phone) and
+  `backup_rules.xml` (11 and older), keep both in step): the WebView's storage (library, playlists, likes, settings, error log; it
+  can't be split) goes; left out are `cap_sec` (Keystore-bound secrets), the `onedrive`, `soundcloud`, `audio_effects` and `car`
+  prefs, Drive/OneDrive covers, `folder_index.json`, `car_library.json`, `last_crash.txt`, the widget cover and WebView caches.
+  Restored phone song numbers may belong to other songs on the new phone: after every phone scan, Removed entries whose number
+  now has another title/artist are dropped (`dropStaleRemoved`), and Delete for good checks the same.
 - Capacitor CLI needs **Node ≥ 24**. Building locally needs JDK 21 + Android SDK:
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
 - **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Signing secrets:
@@ -665,7 +672,8 @@ packages/
   and back to the phone paused when casting ends. Castable = the phone's own songs and Subsonic songs; others (Spotify, YouTube)
   are skipped while casting ("can't be cast", `controller.blocked`, also when preloading). Phone songs are served on the Wi-Fi by
   `CastServer` while a session is on: a socket on the phone's Wi-Fi/Ethernet IPv4, paths only under a random 32-hex token
-  (`/<token>/m/<audio id>` with Range, `/<token>/a/<album id>` covers via `MediaWebViewClient.artBytes`); the page's
+  (`/<token>/m/<audio id>` with Range, `/<token>/a/<album id>` covers via `MediaWebViewClient.artBytes`; at most 8 requests at once, request lines ≤4 KB and ≤64 headers,
+  15 s timeout, token compared in constant time); the page's
   `/_ump_media_/` and `/_ump_art_/` URLs are rewritten to it. Subsonic songs go straight from the server (its stream URL, with the
   salted-token auth, is sent to the device). The device keeps its own volume (`controlsVolume = false`). An `ended` only counts
   after the device reported playing (`sawPlaying`), so the previous song's idle state doesn't skip the new one.
