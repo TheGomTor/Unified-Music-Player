@@ -1466,7 +1466,7 @@ describe('DeviceBackend: duplicates and batch editing', () => {
 describe('DeviceBackend: listening history and scrobbling', () => {
   const KEY = 'a'.repeat(32), SECRET = 'b'.repeat(32);
 
-  function fakeServers(state: { online: boolean; lastfm: URLSearchParams[]; lb: any[] }) {
+  function fakeServers(state: { online: boolean; lastfm: URLSearchParams[]; lb: any[]; libre?: URLSearchParams[]; libreAllowed?: boolean }) {
     return (async (url: string, init?: RequestInit) => {
       if (!state.online) throw new TypeError('Failed to fetch');
       const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -1476,6 +1476,13 @@ describe('DeviceBackend: listening history and scrobbling', () => {
         if (method === 'auth.getToken') return json({ token: 'TOK' });
         if (method === 'auth.getSession') return json({ session: { name: 'bjorn', key: 'SESSION' } });
         if (method === 'track.scrobble') { state.lastfm.push(p); return json({ scrobbles: {} }); }
+      }
+      if (url.startsWith('http://libre/2.0/')) {
+        const p = init?.body ? new URLSearchParams(String(init.body)) : new URL(url).searchParams;
+        const method = p.get('method');
+        if (method === 'auth.getToken') return json({ token: 'LTOK' });
+        if (method === 'auth.getSession') return state.libreAllowed === false ? json({ error: 14, message: 'Unauthorized Token' }) : json({ session: { name: 'libreuser', key: 'LSESSION' } });
+        if (method === 'track.scrobble') { (state.libre ??= []).push(p); return json({ scrobbles: {} }); }
       }
       if (url === 'http://lb/1/validate-token') return json({ valid: true, user_name: 'lbuser' });
       if (url === 'http://lb/1/submit-listens') { state.lb.push(JSON.parse(String(init!.body))); return json({ status: 'ok' }); }
@@ -1552,6 +1559,36 @@ describe('DeviceBackend: listening history and scrobbling', () => {
     await sc.signOutLastfm();
     expect(state.secrets.has('lastfm.apiKey')).toBe(false);
     expect((await sc.status()).lastfm).toMatchObject({ user: null, configured: false });
+  });
+
+  it('signs in to Libre.fm in the browser with no key of the user’s own, and sends plays there', async () => {
+    const net = { online: true, lastfm: [] as URLSearchParams[], lb: [] as any[], libre: [] as URLSearchParams[], libreAllowed: false };
+    const { deps, state } = makeDeps({ demo: false, fetch: fakeServers(net), librefmBase: 'http://libre/2.0/' });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    const sc = b.scrobble;
+    const start = await sc.startLibrefm();
+    expect(start).toMatchObject({ ok: true });
+    expect(start.url).toMatch(/^http:\/\/libre\/api\/auth\/\?api_key=[0-9a-f]{32}&token=LTOK$/);
+    expect((await sc.status()).librefm).toEqual({ user: null, waiting: true });
+    // Not allowed yet: says so, and stays quiet when checked on returning to the app.
+    expect((await sc.finishLibrefm()).message).toMatch(/isn't allowed yet/);
+    expect((await sc.finishLibrefm(true)).message).toBe('');
+    net.libreAllowed = true;
+    expect(await sc.finishLibrefm()).toMatchObject({ ok: true, message: 'Signed in to Libre.fm as libreuser' });
+    expect(state.secrets.get('librefm.session')).toBe('LSESSION');
+    expect(JSON.stringify([...(deps.kv as MemoryKV).data.values()])).not.toContain('LSESSION');
+
+    await b.recordListen('local:1', 'play', { startedAt: Date.now() - 60_000, title: 'Song 1', artist: 'Artist', album: 'Album', durationSec: 180 });
+    await sc.flush();
+    expect(net.libre).toHaveLength(1);
+    expect(net.libre[0].get('track[0]')).toBe('Song 1');
+    expect(net.libre[0].get('sk')).toBe('LSESSION');
+    expect(net.lastfm).toHaveLength(0);
+
+    await sc.signOutLibrefm();
+    expect(state.secrets.has('librefm.session')).toBe(false);
+    expect((await sc.status()).librefm).toEqual({ user: null, waiting: false });
   });
 });
 

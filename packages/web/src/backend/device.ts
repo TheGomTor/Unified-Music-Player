@@ -152,6 +152,7 @@ export interface DeviceDeps {
   /** Test hooks: point the scrobblers at fake servers. */
   lastfmBase?: string;
   listenbrainzBase?: string;
+  librefmBase?: string;
   /** Test hook: point the YouTube client at a fake server. */
   youtubeBaseUrl?: string;
   /** Network type ('wifi', 'cellular', ...) for "download covers on Wi-Fi only"; undefined = unknown. */
@@ -303,7 +304,7 @@ export class DeviceBackend implements Backend {
       deezerUrl: deps.deezerUrl,
     });
     this.ready = this.load();
-    this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, log: (m) => logError('scrobble', m) });
+    this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, librefmBase: deps.librefmBase, log: (m) => logError('scrobble', m) });
     const lib = deps.mediaLibrary;
     if (lib?.listFolders && lib.pickFolder && lib.removeFolder && lib.listFolderTracks) {
       this.addedFolders = { list: () => lib.listFolders!(), add: () => lib.pickFolder!(), remove: (uri) => lib.removeFolder!(uri) };

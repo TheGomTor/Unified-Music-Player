@@ -2,11 +2,11 @@ import { md5 } from './md5';
 import { lyricsQuery } from './lyrics';
 
 /**
- * Scrobbling to Last.fm and ListenBrainz. Plays are counted by core stats' Last.fm rule, queued on the device
+ * Scrobbling to Last.fm, ListenBrainz and Libre.fm. Plays are counted by core stats' Last.fm rule, queued on the device
  * and sent in batches, so plays made offline go out later (Last.fm takes plays up to 14 days old).
  */
-export type ScrobbleService = 'lastfm' | 'listenbrainz';
-export const SCROBBLE_SERVICES: ScrobbleService[] = ['lastfm', 'listenbrainz'];
+export type ScrobbleService = 'lastfm' | 'listenbrainz' | 'librefm';
+export const SCROBBLE_SERVICES: ScrobbleService[] = ['lastfm', 'listenbrainz', 'librefm'];
 
 export interface Scrobble {
   /** Unique per play. */
@@ -25,6 +25,15 @@ export interface Scrobble {
 export const LASTFM_API = 'https://ws.audioscrobbler.com/2.0/';
 export const LASTFM_AUTH_URL = 'https://www.last.fm/api/auth/';
 export const LISTENBRAINZ_API = 'https://api.listenbrainz.org';
+/** Libre.fm (GNU FM) speaks Last.fm's API 2.0, with the same browser sign-in. */
+export const LIBREFM_API = 'https://libre.fm/2.0/';
+export const LIBREFM_AUTH_URL = 'https://libre.fm/api/auth/';
+/**
+ * Libre.fm has no API-key registration: any 32-character key and secret are taken. These identify Tunebridge; they
+ * aren't secret and give no access by themselves (the user's own sign-in in the browser does).
+ */
+export const LIBREFM_APP_KEY = '7e2a8d1b5c9f4e3a6b0d2c8f1a5e9b37';
+export const LIBREFM_APP_SECRET = '3c9e5a1f7b2d8e4c6a0f9b3d5e1c7a28';
 /** Last.fm refuses older plays. */
 export const LASTFM_MAX_AGE_SEC = 14 * 86_400;
 export const LASTFM_BATCH = 50;
@@ -79,7 +88,9 @@ export function lastfmSignature(params: Record<string, string>, secret: string):
 }
 
 export class LastfmClient {
-  constructor(private cfg: { apiKey: string; secret: string; base?: string }, private fetchFn: Fetch = fetch) {}
+  constructor(private cfg: { apiKey: string; secret: string; base?: string; authBase?: string; name?: string }, private fetchFn: Fetch = fetch) {}
+
+  private get name() { return this.cfg.name ?? 'Last.fm'; }
 
   private async call(method: string, params: Record<string, string>, opts: { sign?: boolean; post?: boolean } = {}): Promise<any> {
     const p: Record<string, string> = { ...params, method, api_key: this.cfg.apiKey };
@@ -94,36 +105,36 @@ export class LastfmClient {
         ? await f(this.cfg.base ?? LASTFM_API, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() })
         : await f(`${this.cfg.base ?? LASTFM_API}?${body}`);
     } catch (e) {
-      throw new ScrobbleError(`Couldn't reach Last.fm (${(e as Error).message})`, 'retry');
+      throw new ScrobbleError(`Couldn't reach ${this.name} (${(e as Error).message})`, 'retry');
     }
     let data: any = null;
     try { data = await res.json(); } catch { /* not JSON */ }
     if (data?.error) {
       const code = Number(data.error);
-      const msg = `Last.fm: ${data.message ?? `error ${code}`}`;
+      const msg = `${this.name}: ${data.message ?? `error ${code}`}`;
       // 9 invalid session, 4/14/15 token problems, 10/26 bad key, 13 bad signature (wrong secret).
       if ([4, 9, 10, 13, 14, 15, 26].includes(code)) throw new ScrobbleError(msg, 'auth', code);
       if ([11, 16, 29].includes(code)) throw new ScrobbleError(msg, 'retry', code);
       throw new ScrobbleError(msg, 'rejected', code);
     }
-    if (!res.ok) throw new ScrobbleError(`Last.fm answered ${res.status}`, res.status >= 500 || res.status === 429 ? 'retry' : 'rejected');
+    if (!res.ok) throw new ScrobbleError(`${this.name} answered ${res.status}`, res.status >= 500 || res.status === 429 ? 'retry' : 'rejected');
     return data;
   }
 
   /** Step 1 of signing in: a token the user then allows in the browser. */
   async getToken(): Promise<string> {
     const d = await this.call('auth.getToken', {}, { sign: true });
-    if (!d?.token) throw new ScrobbleError('Last.fm sent no token', 'rejected');
+    if (!d?.token) throw new ScrobbleError(`${this.name} sent no token`, 'rejected');
     return d.token;
   }
 
-  authUrl(token: string) { return `${LASTFM_AUTH_URL}?api_key=${encodeURIComponent(this.cfg.apiKey)}&token=${encodeURIComponent(token)}`; }
+  authUrl(token: string) { return `${this.cfg.authBase ?? LASTFM_AUTH_URL}?api_key=${encodeURIComponent(this.cfg.apiKey)}&token=${encodeURIComponent(token)}`; }
 
   /** Step 2, after the user allowed it: the session key (never expires) and user name. Error 14 = not allowed yet. */
   async getSession(token: string): Promise<{ name: string; key: string }> {
     const d = await this.call('auth.getSession', { token }, { sign: true });
     const s = d?.session;
-    if (!s?.key) throw new ScrobbleError('Last.fm sent no session', 'rejected');
+    if (!s?.key) throw new ScrobbleError(`${this.name} sent no session`, 'rejected');
     return { name: String(s.name ?? ''), key: String(s.key) };
   }
 
@@ -199,6 +210,7 @@ export class ListenBrainzClient {
 export interface ScrobbleSenders {
   lastfm?: (plays: Scrobble[]) => Promise<void>;
   listenbrainz?: (plays: Scrobble[]) => Promise<void>;
+  librefm?: (plays: Scrobble[]) => Promise<void>;
 }
 
 export interface FlushResult {
@@ -227,7 +239,7 @@ export async function flushScrobbles(queue: readonly Scrobble[], senders: Scrobb
     const send = senders[svc];
     if (!send) continue;
     if (svc === 'lastfm') drop(svc, new Set(q.filter((s) => s.timestamp < nowSec - LASTFM_MAX_AGE_SEC).map((s) => s.id)));
-    const batch = svc === 'lastfm' ? LASTFM_BATCH : LISTENBRAINZ_BATCH;
+    const batch = svc === 'listenbrainz' ? LISTENBRAINZ_BATCH : LASTFM_BATCH;
     for (;;) {
       const todo = q.filter((s) => s.pending.includes(svc)).sort((a, b) => a.timestamp - b.timestamp).slice(0, batch);
       if (!todo.length) break;
@@ -246,4 +258,9 @@ export async function flushScrobbles(queue: readonly Scrobble[], senders: Scrobb
   }
   q = q.filter((s) => s.pending.length > 0);
   return { queue: q, sent, signedOut, error };
+}
+
+/** A Libre.fm client: Last.fm's client pointed at libre.fm with Tunebridge's own key. */
+export function librefmClient(fetchFn: Fetch = fetch, base?: string) {
+  return new LastfmClient({ apiKey: LIBREFM_APP_KEY, secret: LIBREFM_APP_SECRET, base: base ?? LIBREFM_API, authBase: base ? `${base.replace(/\/2\.0\/?$/, '')}/api/auth/` : LIBREFM_AUTH_URL, name: 'Libre.fm' }, fetchFn);
 }

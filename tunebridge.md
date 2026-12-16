@@ -147,10 +147,14 @@ packages/
   last 7 / 30 days, this year or all time (`ump.statsPeriod.v1`). **Yearly recap** (`#/recap/<year>`, `pages/Recap.tsx`):
   story slides (tap right/left, 7 s each): minutes, top artist + top 5, top songs, albums, genre, biggest day + month, new
   artists (only when there's history from earlier years), summary with Play your top songs. Backend `listeningStats(period)`,
-  `yearRecap(year)`. **Scrobbling (phone only)**, Settings › Scrobbling (`components/ScrobbleCard.tsx`,
+  `yearRecap(year)`. **Scrobbling (phone only)**, Settings › Scrobbling (`components/ScrobbleCard.tsx`: ListenBrainz first (free, recommended),
+  then Libre.fm, then Last.fm marked "Needs Last.fm Pro": since 1 Dec 2026 Last.fm API keys only work while the owner has Pro;
   `backend/scrobble.ts` `ScrobbleManager`, `backend.scrobble`): Last.fm with the user's own API account (key + shared secret
   checked by `auth.getToken`, then the browser page `last.fm/api/auth`, then `auth.getSession` when the app is visible again or
-  "I've allowed it"; error 14 = not allowed yet) and ListenBrainz with the user token (`/1/validate-token`). Key, secret, session,
+  "I've allowed it"; error 14 = not allowed yet) and ListenBrainz with the user token (`/1/validate-token`). **Libre.fm** (`librefmClient` in
+  core: `LastfmClient` pointed at `libre.fm/2.0/` with Tunebridge's own fixed key `LIBREFM_APP_KEY`/`SECRET`, since GNU FM has no
+  key registration; the same browser sign-in at `libre.fm/api/auth/`, no 14-day limit; session in the Keystore as
+  `librefm.session`, pending token `librefm.pendingToken`, user in `settings.scrobble.v1` `librefmUser`). Key, secret, session,
   pending token and ListenBrainz token live only in the Keystore (`lastfm.*`, `listenbrainz.token`); kv `settings.scrobble.v1`
   holds user names, "Scrobble Spotify songs" (on by default) and the last error, kv `scrobble.queue.v1` the plays waiting (max 3,000).
   Sent in batches (Last.fm 50, ListenBrainz 100) on each play, at start-up, on `online` and every 10 min; a network/5xx error
