@@ -5,6 +5,12 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.61 (build #267)
+- Fixed: restoring a backup on another phone could attach likes, play counts, playlist places and Removed to the wrong phone songs (Android numbers songs differently on each phone). Phone songs are now matched by title and artist; ones not on this phone show as unavailable. Restored Removed songs start their 7 days again.
+- Fixed: a phone file is only deleted for good while it's still the song that was removed.
+- Auto delete now asks in Tunebridge before deleting files from added folders (Android doesn't ask for those).
+- Fixed: a phone scan that suddenly found no songs (or under half) dropped them and reset "Recently added"; the previous list is now kept until the next scan agrees.
+
 ## 1.3.59 (build #265)
 - Settings: a closed **Advanced** group near the bottom holds Album art, Lyrics, Artist info, Background playback, Storage and Error log, so everyday settings stay up front. Links to those cards open the group by themselves.
 
