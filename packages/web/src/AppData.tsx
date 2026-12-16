@@ -190,6 +190,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Weekly tidy-up of stored copies nothing uses any more (covers, lyrics, artist info), a while after start-up.
+  useEffect(() => {
+    const t = setTimeout(() => { void backend.storage?.tidy().catch((e: Error) => logError('storage', `Tidy-up failed: ${e.message}`)); }, 45_000);
+    return () => clearTimeout(t);
+  }, []);
+
   useEffect(() => {
     poll();
     reloadPlaylists().catch(() => {});

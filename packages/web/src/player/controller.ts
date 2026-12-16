@@ -115,7 +115,8 @@ export class PlayerController {
         this.quietErrors = false;
         if (this.stationRetry && this.stationRetry.tries > 0 && this.stationRetry.id === this.snapshot.current?.id) { this.stationRetry = null; this.notice = null; }
       }
-      this.trackListen(st); this.publish();
+      this.trackListen(st);
+      if (this.appHidden && this.onlyProgress(st)) this.publishQuietly(); else this.publish();
     });
     engine.on('ended', () => this.onEnded());
     engine.on('error', (id, msg) => this.onError(id, msg));
@@ -135,7 +136,25 @@ export class PlayerController {
   private publish() {
     this.recordHistory();
     this.snapshot = this.build();
+    this.notifiedAt = this.now();
     for (const l of this.listeners) l();
+  }
+
+  /**
+   * While the app is out of sight (screen off, another app in front) the screen needn't follow every progress tick, which
+   * redraws the player about 4 times a second: only the position moved, so listeners hear about it at most every 5 s (the
+   * lock-screen progress, widget and car still get it). Anything else (play/pause, a new song, an error) goes out at once.
+   */
+  private notifiedAt = 0;
+  now: () => number = () => Date.now();
+  static readonly QUIET_PROGRESS_MS = 5000;
+  private onlyProgress(st: EngineState): boolean {
+    const a = this.snapshot.engine;
+    return a.status === st.status && a.trackId === st.trackId && a.error === st.error && a.volume === st.volume && a.muted === st.muted;
+  }
+  private publishQuietly() {
+    if (this.now() - this.notifiedAt >= PlayerController.QUIET_PROGRESS_MS) { this.publish(); return; }
+    this.snapshot = this.build();
   }
 
   // ---------- core transition ----------
@@ -278,6 +297,7 @@ export class PlayerController {
     const before = this.hidden;
     this.appHidden = hidden;
     if (before !== this.hidden) this.hiddenChanged(opts.screenOff ? 'screenOff' : 'background');
+    if (!hidden) this.publish(); // back in sight: show the current position at once
   }
 
   /**
