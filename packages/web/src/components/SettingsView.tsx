@@ -78,7 +78,8 @@ export function SettingsView() {
         ['Audius', backend.audius && <AudiusCard key="audius" />],
         ['Mixcloud', backend.mixcloud && <MixcloudCard key="mixcloud" />],
         ['Google Drive', !HIDE_UNUSED_SOURCES && backend.drive && <DriveCard key="gdrive" source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />],
-        ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
+        ['Emby', backend.settings?.saveEmby && <JellyfinForm key="emby" kind="emby" onSaved={() => { toast('Emby connected — syncing library…'); startRefresh(); }} />],
+        ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" kind="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
         ['OneDrive', !HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard key="onedrive" source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />],
         ['Plex', !HIDE_UNUSED_SOURCES && backend.settings?.startPlexSignIn && <PlexCard key="plex" onChanged={() => startRefresh()} />],
         ['SoundCloud', backend.soundcloud && <SoundCloudCard key="soundcloud" />],
@@ -520,9 +521,19 @@ function PlexCard({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-function JellyfinForm({ onSaved }: { onSaved: () => void }) {
+/** Jellyfin and Emby share one sign-in form (same API). */
+const MEDIA_FORM = {
+  jellyfin: { label: 'Jellyfin', example: 'https://jellyfin.example.com or 192.168.1.20:8096' },
+  emby: { label: 'Emby', example: 'https://emby.example.com or 192.168.1.20:8096' },
+} as const;
+
+function JellyfinForm({ kind, onSaved }: { kind: 'jellyfin' | 'emby'; onSaved: () => void }) {
   const { toast } = useAppData();
-  const st = backend.settings!;
+  const settings = backend.settings!;
+  const { label, example } = MEDIA_FORM[kind];
+  const st = kind === 'emby'
+    ? { get: settings.getEmby!, save: settings.saveEmby!, remove: settings.removeEmby! }
+    : { get: settings.getJellyfin!, save: settings.saveJellyfin!, remove: settings.removeJellyfin! };
   const [current, setCurrent] = useState<JellyfinSettings | null | undefined>(undefined);
   const [url, setUrl] = useState('');
   const [user, setUser] = useState('');
@@ -530,7 +541,7 @@ function JellyfinForm({ onSaved }: { onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const load = () => st.getJellyfin!().then((s) => {
+  const load = () => st.get().then((s) => {
     setCurrent(s);
     if (s) { setUrl(s.url); setUser(s.user); }
   });
@@ -541,25 +552,25 @@ function JellyfinForm({ onSaved }: { onSaved: () => void }) {
     setBusy(true);
     setResult(null);
     try {
-      const r = await st.saveJellyfin!({ url, user, password });
+      const r = await st.save({ url, user, password });
       setResult(r);
       if (r.ok) { setPassword(''); await load(); onSaved(); }
     } finally { setBusy(false); }
   };
 
   const remove = async () => {
-    if (!window.confirm('Sign out of Jellyfin? Its songs are removed from the library; playlists keep them as unavailable.')) return;
-    await st.removeJellyfin!();
+    if (!window.confirm(`Sign out of ${label}? Its songs are removed from the library; playlists keep them as unavailable.`)) return;
+    await st.remove();
     setUrl(''); setUser(''); setPassword(''); setResult(null);
     await load();
-    toast('Signed out of Jellyfin');
+    toast(`Signed out of ${label}`);
   };
 
   const status = current === undefined ? undefined : !current ? 'Not set up' : current.signedIn ? `Signed in as ${current.user} · ${current.serverName}` : 'Signed out — sign in again';
   return (
-    <Fold id="jellyfin" as="form" onSubmit={submit} title="Jellyfin" status={status} defaultOpen={Boolean(current)}>
-      <p className="muted small">Play the music on your own Jellyfin server. Your password is sent to your server once to sign in and isn't kept; only the sign-in Jellyfin gives back is stored, in Android's encrypted keystore. Songs play in their original quality.</p>
-      <label>Server address<input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://jellyfin.example.com or 192.168.1.20:8096" value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
+    <Fold id={kind} as="form" onSubmit={submit} title={label} status={status} defaultOpen={Boolean(current)}>
+      <p className="muted small">Play the music on your own {label} server. Your password is sent to your server once to sign in and isn't kept; only the sign-in {label} gives back is stored, in Android's encrypted keystore. Songs play in their original quality.{kind === 'emby' && ' Use the address you open Emby at in a browser; an address ending in /emby works too.'}</p>
+      <label>Server address<input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={example} value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
       <label>User name<input autoCapitalize="off" autoCorrect="off" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} required /></label>
       <label>Password<input type="password" autoComplete="current-password" placeholder={current?.signedIn ? 'Only needed to sign in again' : 'Leave empty if your user has none'} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}

@@ -11,7 +11,7 @@ import { logWarn } from '../log/errorLog';
  * YouTube songs are skipped while casting (the controller's setCasting).
  */
 export function castable(t: Track | null | undefined): boolean {
-  return !!t && (t.providerId === 'local' || t.providerId === 'subsonic' || t.providerId === 'jellyfin' || t.providerId === 'plex');
+  return !!t && (t.providerId === 'local' || t.providerId === 'subsonic' || t.providerId === 'jellyfin' || t.providerId === 'emby' || t.providerId === 'plex');
 }
 
 const MIME: Record<string, string> = {

@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 /** A tiny Jellyfin stand-in: public info, password sign-in, paged songs, Range streams, sign-out. */
-export async function startFakeJellyfin(opts: { songs?: number; pageCheck?: boolean } = {}) {
+/** With `emby`, it acts like an Emby server: API only under /emby, token read from X-Emby-Token. */
+export async function startFakeJellyfin(opts: { songs?: number; pageCheck?: boolean; emby?: boolean } = {}) {
   const user = 'anna', password = 's3cret pw', token = 'tok-123', userId = 'u1';
   const songCount = opts.songs ?? 7;
   const state = { logouts: 0, authHeaders: [] as string[], pages: 0, revoked: false };
@@ -13,13 +14,19 @@ export async function startFakeJellyfin(opts: { songs?: number; pageCheck?: bool
     Genres: ['Rock'], RunTimeTicks: (180 + i) * 1e7, Container: 'flac', ...(i === 1 ? { ImageTags: { Primary: 'x' } } : { AlbumPrimaryImageTag: i < 4 ? 'y' : undefined }),
     ...(i === 2 ? { NormalizationGain: -6.5 } : {}),
   }));
-  const tokenOf = (req: IncomingMessage) => /Token="([^"]*)"/.exec(String(req.headers.authorization ?? ''))?.[1];
+  const tokenOf = (req: IncomingMessage) => opts.emby
+    ? String(req.headers['x-emby-token'] ?? '') || undefined
+    : /Token="([^"]*)"/.exec(String(req.headers.authorization ?? ''))?.[1];
   const server = createServer(async (req, res) => {
     const u = new URL(req.url!, 'http://x');
+    if (opts.emby) {
+      if (!u.pathname.startsWith('/emby/')) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end('<html>Emby web app</html>'); }
+      u.pathname = u.pathname.slice('/emby'.length);
+    }
     const json = (code: number, body: unknown) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-    if (u.pathname === '/System/Info/Public') return json(200, { ServerName: 'Home Jelly', Version: '10.10.3', Id: 'srv' });
+    if (u.pathname === '/System/Info/Public') return json(200, opts.emby ? { ServerName: 'Home Emby', Version: '4.8.10.0', Id: 'srv' } : { ServerName: 'Home Jelly', Version: '10.10.3', ProductName: 'Jellyfin Server', Id: 'srv' });
     if (u.pathname === '/Users/AuthenticateByName' && req.method === 'POST') {
-      state.authHeaders.push(String(req.headers.authorization ?? ''));
+      state.authHeaders.push(String((opts.emby ? req.headers['x-emby-authorization'] : req.headers.authorization) ?? ''));
       let body = ''; for await (const c of req) body += c;
       const b = JSON.parse(body);
       if (b.Username !== user || b.Pw !== password) { res.writeHead(401); return res.end(); }

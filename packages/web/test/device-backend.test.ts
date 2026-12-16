@@ -475,6 +475,53 @@ describe('DeviceBackend + Jellyfin', () => {
   });
 });
 
+describe('DeviceBackend + Emby', () => {
+  let fake: Awaited<ReturnType<typeof startFakeJellyfin>>;
+  beforeEach(async () => { fake = await startFakeJellyfin({ emby: true }); });
+  afterEach(() => fake.close());
+
+  it('finds the API under /emby, keeps only its own token and syncs next to Jellyfin', async () => {
+    const { deps, state } = makeDeps();
+    const b = new DeviceBackend(deps);
+    expect(await b.settings.saveEmby!({ url: fake.url, user: fake.user, password: 'wrong' })).toMatchObject({ ok: false, message: /Emby refused the sign-in/ });
+    const r = await b.settings.saveEmby!({ url: fake.url, user: fake.user, password: fake.password });
+    expect(r).toMatchObject({ ok: true, message: /Signed in to Home Emby \(Emby 4\.8\.10\.0\) as Anna/ });
+    expect(fake.state.authHeaders.at(-1)).toMatch(/^MediaBrowser Client="Tunebridge"/);
+    expect(state.secrets.get('emby.token')).toBe(fake.token);
+    expect(state.secrets.has('jellyfin.token')).toBe(false);
+    expect(await b.settings.getEmby!()).toEqual({ url: `${fake.url}/emby`, user: 'Anna', serverName: 'Home Emby', signedIn: true });
+    expect(await b.settings.getJellyfin!()).toBeNull();
+
+    await b.refreshAll();
+    const { stats, providers } = await b.providers();
+    expect(stats.byProvider.emby).toBe(7);
+    expect(providers.find((p) => p.id === 'emby')).toMatchObject({ displayName: 'Emby', available: true, status: '7 songs on Home Emby' });
+    const s1 = (await b.tracks({ provider: 'emby', limit: 50 })).tracks.find((t) => t.sourceId === 's1')!;
+    expect(s1.id).toBe('emby:s1');
+    const url = new URL(b.streamUrl(s1));
+    expect(url.pathname).toBe('/emby/Audio/s1/stream');
+    const res = await fetch(url, { headers: { range: 'bytes=0-3' } });
+    expect(res.status).toBe(206);
+    expect(new URL(b.artworkUrl(s1)!).pathname).toBe('/emby/Items/al1/Images/Primary');
+
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.settings.getEmby!())?.signedIn).toBe(true);
+    await b.settings.removeEmby!();
+    expect(fake.state.logouts).toBe(1);
+    expect(state.secrets.has('emby.token')).toBe(false);
+    expect((await b.providers()).stats.byProvider.emby).toBeUndefined();
+  });
+
+  it('points a Jellyfin server to the Jellyfin card', async () => {
+    const jf = await startFakeJellyfin();
+    try {
+      const { deps } = makeDeps();
+      const b = new DeviceBackend(deps);
+      expect(await b.settings.saveEmby!({ url: jf.url, user: jf.user, password: jf.password })).toMatchObject({ ok: false, message: /Jellyfin server/ });
+    } finally { await jf.close(); }
+  });
+});
+
 describe('DeviceBackend + Plex', () => {
   let fake: Awaited<ReturnType<typeof startFakePlex>>;
   beforeEach(async () => { fake = await startFakePlex(); });

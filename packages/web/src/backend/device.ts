@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, jellyfinSignIn, cleanJellyfinUrl, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, embyServerInfo, jellyfinSignIn, cleanJellyfinUrl, MEDIA_SERVER_LABEL, type MediaServerKind, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack, isAudiusTrack, isMixcloudTrack,
 } from '@ump/core';
@@ -160,14 +160,20 @@ export interface DeviceDeps {
 }
 
 const CATALOG_PREFIX = 'catalog.v2.';
-const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
+const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
-const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'plex', 'gdrive', 'onedrive']);
+const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'emby', 'plex', 'gdrive', 'onedrive']);
 const PASSWORD_KEY = 'subsonic.password';
 /** Jellyfin's access token (Keystore only; the password is never kept). */
 const JELLYFIN_TOKEN_KEY = 'jellyfin.token';
 type JellyfinCfg = { url: string; user: string; userId: string; serverName: string };
+/** Jellyfin and Emby share one API: where each keeps its settings, device id and token (Keystore). */
+const MEDIA_SERVER = {
+  jellyfin: { kv: K.jellyfin, device: K.jellyfinDevice, token: JELLYFIN_TOKEN_KEY, example: 'https://jellyfin.example.com or 192.168.1.20:8096' },
+  emby: { kv: K.emby, device: K.embyDevice, token: 'emby.token', example: 'https://emby.example.com or 192.168.1.20:8096' },
+} as const;
+const MEDIA_SERVERS: MediaServerKind[] = ['jellyfin', 'emby'];
 /** Plex account token and each server's access token (Keystore only). */
 const PLEX_TOKEN_KEY = 'plex.token';
 const PLEX_SERVER_TOKENS_KEY = 'plex.serverTokens';
@@ -225,8 +231,10 @@ export class DeviceBackend implements Backend {
   private playlistStore!: PlaylistStore;
   private subsonicCfg: { url: string; user: string; transcodeFormat: string } | null = null;
   private subsonic: SubsonicClient | null = null;
-  private jellyfinCfg: JellyfinCfg | null = null;
-  private jellyfin: JellyfinClient | null = null;
+  /** Jellyfin and Emby sign-ins (settings + client while the token is there). */
+  private mb: Record<MediaServerKind, { cfg: JellyfinCfg | null; client: JellyfinClient | null }> = {
+    jellyfin: { cfg: null, client: null }, emby: { cfg: null, client: null },
+  };
   private plexCfg: PlexCfg | null = null;
   private plexToken: string | null = null;
   private plexServerTokens: Record<string, string> = {};
@@ -353,7 +361,7 @@ export class DeviceBackend implements Backend {
 
   private async load() {
     const t0 = Date.now();
-    const [{ entries, legacy }, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf, plex] = await Promise.all([
+    const [{ entries, legacy }, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf, plex, emby] = await Promise.all([
       this.loadCatalogEntries(),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
@@ -366,6 +374,7 @@ export class DeviceBackend implements Backend {
       this.deps.kv.get<boolean>(K.hideRecordings),
       this.deps.kv.get<JellyfinCfg>(K.jellyfin),
       this.deps.kv.get<PlexCfg>(K.plex),
+      this.deps.kv.get<JellyfinCfg>(K.emby),
     ]);
     this.excludedFolders = cleanExcluded(excluded ?? []);
     this.hideRecordings = hideRec !== false;
@@ -394,7 +403,8 @@ export class DeviceBackend implements Backend {
     this.catalog.setHiddenProviders(this.hiddenProviders);
     this.playlistStore.setHiddenProviders(this.hiddenProviders);
     if (sub) await this.connectSubsonic(sub);
-    if (jf) await this.connectJellyfin(jf);
+    if (jf) await this.connectMediaServer('jellyfin', jf);
+    if (emby) await this.connectMediaServer('emby', emby);
     if (plex) await this.connectPlex(plex);
     this.status.local = this.deps.mediaLibrary
       ? { available: false, message: 'Not scanned yet' }
@@ -411,19 +421,21 @@ export class DeviceBackend implements Backend {
     this.status.subsonic = password ? { available: false, message: 'Not synced yet' } : { available: false, message: 'Password missing — open Settings' };
   }
 
-  private async jellyfinDeviceId(): Promise<string> {
-    let id = await this.deps.kv.get<string>(K.jellyfinDevice);
-    if (!id) { id = `tunebridge-${randomSalt(12)}`; await this.deps.kv.set(K.jellyfinDevice, id); }
+  private async mediaDeviceId(kind: MediaServerKind): Promise<string> {
+    const key = MEDIA_SERVER[kind].device;
+    let id = await this.deps.kv.get<string>(key);
+    if (!id) { id = `tunebridge-${randomSalt(12)}`; await this.deps.kv.set(key, id); }
     return id;
   }
 
-  private async connectJellyfin(cfg: JellyfinCfg) {
-    const token = await this.deps.secrets.get(JELLYFIN_TOKEN_KEY);
-    this.jellyfinCfg = cfg;
-    this.jellyfin = token
-      ? new JellyfinClient({ url: cfg.url, token, userId: cfg.userId, deviceId: await this.jellyfinDeviceId() }, this.deps.fetch)
-      : null;
-    this.status.jellyfin = token ? { available: false, message: 'Not synced yet' } : { available: false, message: 'Signed out — sign in again in Settings' };
+  private mediaClient(kind: MediaServerKind, cfg: JellyfinCfg, token: string, deviceId: string) {
+    return new JellyfinClient({ url: cfg.url, token, userId: cfg.userId, deviceId, label: MEDIA_SERVER_LABEL[kind] }, this.deps.fetch);
+  }
+
+  private async connectMediaServer(kind: MediaServerKind, cfg: JellyfinCfg) {
+    const token = await this.deps.secrets.get(MEDIA_SERVER[kind].token);
+    this.mb[kind] = { cfg, client: token ? this.mediaClient(kind, cfg, token, await this.mediaDeviceId(kind)) : null };
+    this.status[kind] = token ? { available: false, message: 'Not synced yet' } : { available: false, message: 'Signed out — sign in again in Settings' };
   }
 
   private async plexId(): Promise<PlexIdentity> {
@@ -571,7 +583,7 @@ export class DeviceBackend implements Backend {
     ];
     if (this.deps.demo) list.push({ id: 'mock', kind: 'streaming', displayName: 'Demo stream', ...this.info('mock') });
     if (this.subsonicCfg) list.push({ id: 'subsonic', kind: 'streaming', displayName: 'Subsonic / Navidrome', ...this.info('subsonic') });
-    if (this.jellyfinCfg) list.push({ id: 'jellyfin', kind: 'streaming', displayName: 'Jellyfin', ...this.info('jellyfin') });
+    for (const kind of MEDIA_SERVERS) if (this.mb[kind].cfg) list.push({ id: kind, kind: 'streaming', displayName: MEDIA_SERVER_LABEL[kind], ...this.info(kind) });
     if (this.plexCfg) list.push({ id: 'plex', kind: 'streaming', displayName: 'Plex', ...this.info('plex') });
     if (this.drive && await this.drive.active()) list.push({ id: 'gdrive', kind: 'streaming', displayName: 'Google Drive', ...this.info('gdrive') });
     if (this.onedrive && await this.onedrive.active()) list.push({ id: 'onedrive', kind: 'streaming', displayName: 'OneDrive', ...this.info('onedrive') });
@@ -601,7 +613,7 @@ export class DeviceBackend implements Backend {
       if (this.deps.demo) await this.sync('mock', async () => this.catalog.replaceProvider('mock', demoRecords(), this.isoNow()));
       else await this.purgeDemo();
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
-      if (this.jellyfinCfg) await this.sync('jellyfin', () => this.syncJellyfin());
+      for (const kind of MEDIA_SERVERS) if (this.mb[kind].cfg) await this.sync(kind, () => this.syncMediaServer(kind));
       if (this.plexCfg) await this.sync('plex', () => this.syncPlex());
       for (const [id, src] of [['gdrive', this.drive], ['onedrive', this.onedrive]] as const) {
         if (!src) continue;
@@ -676,20 +688,21 @@ export class DeviceBackend implements Backend {
     return this.catalog.replaceProvider('subsonic', records, this.isoNow());
   }
 
-  private async syncJellyfin() {
-    if (!this.jellyfin) throw new Error('Jellyfin signed out — sign in again in Settings');
+  private async syncMediaServer(kind: MediaServerKind) {
+    const { cfg, client } = this.mb[kind];
+    if (!client) throw new Error(`${MEDIA_SERVER_LABEL[kind]} signed out — sign in again in Settings`);
     const records: CatalogInput[] = [];
     try {
-      for await (const it of this.jellyfin.songs()) {
-        records.push(this.jellyfin.toRecord(it, 'jellyfin'));
+      for await (const it of client.songs()) {
+        records.push(client.toRecord(it, kind));
         if (records.length % 500 === 0) { this.refreshState.progress = { phase: 'syncing', processed: records.length, total: 0 }; this.emit(); }
       }
     } catch (e) {
-      this.status.jellyfin = { available: false, message: (e as Error).message };
+      this.status[kind] = { available: false, message: (e as Error).message };
       throw e;
     }
-    this.status.jellyfin = { available: true, message: `${records.length} songs on ${this.jellyfinCfg?.serverName || new URL(this.jellyfin.cfg.url).host}` };
-    return this.catalog.replaceProvider('jellyfin', records, this.isoNow());
+    this.status[kind] = { available: true, message: `${records.length} songs on ${cfg?.serverName || new URL(client.cfg.url).host}` };
+    return this.catalog.replaceProvider(kind, records, this.isoNow());
   }
 
   /** No cloud folders any more (signed out or all removed): their songs leave; playlists keep them as unavailable. */
@@ -811,7 +824,7 @@ export class DeviceBackend implements Backend {
   // ---------- backup / M3U ----------
 
   /** Settings kept here (kv) that go in a backup: no keys, tokens or passwords (those stay in the Keystore). */
-  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.artistInfo.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.plex, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
+  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.artistInfo.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.emby, K.plex, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
 
   async exportBackup(): Promise<BackupData> {
     await this.ready;
@@ -1291,8 +1304,10 @@ export class DeviceBackend implements Backend {
         return this.deps.localMediaUrl(t.sourceId);
       case 'subsonic':
         return this.subsonic ? this.subsonic.streamUrl(t.sourceId) : 'about:invalid#subsonic-not-configured';
-      case 'jellyfin':
-        return this.jellyfin ? this.jellyfin.streamUrl(t.sourceId) : 'about:invalid#jellyfin-signed-out';
+      case 'jellyfin': case 'emby': {
+        const c = this.mb[t.providerId].client;
+        return c ? c.streamUrl(t.sourceId) : `about:invalid#${t.providerId}-signed-out`;
+      }
       case 'gdrive':
         return (this.deps.driveMediaUrl ?? ((id: string) => `/_ump_drive_/${encodeURIComponent(id)}`))(t.sourceId);
       case 'onedrive':
@@ -1341,7 +1356,7 @@ export class DeviceBackend implements Backend {
     switch (t.providerId) {
       case 'local': return this.deps.localArtworkUrl(ref);
       case 'subsonic': return this.subsonic ? this.subsonic.coverArtUrl(ref, size) : null;
-      case 'jellyfin': return this.jellyfin ? this.jellyfin.coverArtUrl(ref, size) : null;
+      case 'jellyfin': case 'emby': return this.mb[t.providerId].client?.coverArtUrl(ref, size) ?? null;
       case 'gdrive': return `/_ump_drive_art_/${encodeURIComponent(ref)}`;
       case 'onedrive': return `/_ump_onedrive_art_/${encodeURIComponent(ref)}`;
       case 'plex': {
@@ -1409,40 +1424,12 @@ export class DeviceBackend implements Backend {
       this.emit();
     },
 
-    getJellyfin: async (): Promise<JellyfinSettings | null> => {
-      await this.ready;
-      if (!this.jellyfinCfg) return null;
-      const { url, user, serverName } = this.jellyfinCfg;
-      return { url, user, serverName, signedIn: Boolean(this.jellyfin) };
-    },
-
+    getJellyfin: () => this.getMediaServer('jellyfin'),
     /** Checks the address, signs in (the password is sent once), then keeps only the token. */
-    saveJellyfin: async (input: JellyfinSettingsInput): Promise<{ ok: boolean; message: string }> => {
-      await this.ready;
-      const url = cleanJellyfinUrl(input.url);
-      if (!url) return { ok: false, message: 'Enter the server address, e.g. https://jellyfin.example.com or 192.168.1.20:8096' };
-      if (!input.user.trim()) return { ok: false, message: 'User name is required' };
-      const deviceId = await this.jellyfinDeviceId();
-      let info: { name: string; version: string };
-      let auth: { token: string; userId: string; userName: string };
-      try {
-        info = await jellyfinServerInfo(url, this.deps.fetch);
-        auth = await jellyfinSignIn(url, input.user.trim(), input.password, deviceId, this.deps.fetch);
-      } catch (e) {
-        return { ok: false, message: (e as Error).message };
-      }
-      // A sign-in replaced by a new one: end the old one on the server.
-      if (this.jellyfin) void this.jellyfin.signOut();
-      const cfg: JellyfinCfg = { url, user: auth.userName, userId: auth.userId, serverName: info.name };
-      await this.deps.secrets.set(JELLYFIN_TOKEN_KEY, auth.token);
-      await this.deps.kv.set(K.jellyfin, cfg);
-      if (this.jellyfinCfg && this.jellyfinCfg.url !== url) this.catalog.replaceProvider('jellyfin', []);
-      this.jellyfinCfg = cfg;
-      this.jellyfin = new JellyfinClient({ url, token: auth.token, userId: auth.userId, deviceId }, this.deps.fetch);
-      this.status.jellyfin = { available: true, message: `Signed in to ${info.name}` };
-      this.emit();
-      return { ok: true, message: `Signed in to ${info.name}${info.version ? ` (Jellyfin ${info.version})` : ''} as ${auth.userName}` };
-    },
+    saveJellyfin: (input: JellyfinSettingsInput) => this.saveMediaServer('jellyfin', input),
+    getEmby: () => this.getMediaServer('emby'),
+    saveEmby: (input: JellyfinSettingsInput) => this.saveMediaServer('emby', input),
+    removeEmby: () => this.removeMediaServer('emby'),
 
     getPlex: async (): Promise<PlexSettings | null> => {
       await this.ready;
@@ -1521,17 +1508,56 @@ export class DeviceBackend implements Backend {
       this.emit();
     },
 
-    removeJellyfin: async (): Promise<void> => {
-      await this.ready;
-      if (this.jellyfin) await this.jellyfin.signOut();
-      await this.deps.secrets.remove(JELLYFIN_TOKEN_KEY);
-      await this.deps.kv.delete(K.jellyfin);
-      this.jellyfinCfg = null;
-      this.jellyfin = null;
-      delete this.status.jellyfin;
-      this.catalog.replaceProvider('jellyfin', []);
-      await this.persistCatalog();
-      this.emit();
-    },
+    removeJellyfin: () => this.removeMediaServer('jellyfin'),
   };
+
+  private async getMediaServer(kind: MediaServerKind): Promise<JellyfinSettings | null> {
+    await this.ready;
+    const { cfg, client } = this.mb[kind];
+    if (!cfg) return null;
+    return { url: cfg.url, user: cfg.user, serverName: cfg.serverName, signedIn: Boolean(client) };
+  }
+
+  /** Jellyfin or Emby: checks the address, signs in (the password is sent once), then keeps only the token. */
+  private async saveMediaServer(kind: MediaServerKind, input: JellyfinSettingsInput): Promise<{ ok: boolean; message: string }> {
+    await this.ready;
+    const label = MEDIA_SERVER_LABEL[kind];
+    let url = cleanJellyfinUrl(input.url);
+    if (!url) return { ok: false, message: `Enter the server address, e.g. ${MEDIA_SERVER[kind].example}` };
+    if (!input.user.trim()) return { ok: false, message: 'User name is required' };
+    const deviceId = await this.mediaDeviceId(kind);
+    let info: { name: string; version: string };
+    let auth: { token: string; userId: string; userName: string };
+    try {
+      if (kind === 'emby') { const e = await embyServerInfo(url, this.deps.fetch); url = e.url; info = e; }
+      else info = await jellyfinServerInfo(url, this.deps.fetch);
+      auth = await jellyfinSignIn(url, input.user.trim(), input.password, deviceId, this.deps.fetch, label);
+    } catch (e) {
+      return { ok: false, message: (e as Error).message };
+    }
+    const old = this.mb[kind];
+    // A sign-in replaced by a new one: end the old one on the server.
+    if (old.client) void old.client.signOut();
+    const cfg: JellyfinCfg = { url, user: auth.userName, userId: auth.userId, serverName: info.name };
+    await this.deps.secrets.set(MEDIA_SERVER[kind].token, auth.token);
+    await this.deps.kv.set(MEDIA_SERVER[kind].kv, cfg);
+    if (old.cfg && old.cfg.url !== url) this.catalog.replaceProvider(kind, []);
+    this.mb[kind] = { cfg, client: this.mediaClient(kind, cfg, auth.token, deviceId) };
+    this.status[kind] = { available: true, message: `Signed in to ${info.name}` };
+    this.emit();
+    return { ok: true, message: `Signed in to ${info.name}${info.version ? ` (${label} ${info.version})` : ''} as ${auth.userName}` };
+  }
+
+  private async removeMediaServer(kind: MediaServerKind): Promise<void> {
+    await this.ready;
+    const { client } = this.mb[kind];
+    if (client) await client.signOut();
+    await this.deps.secrets.remove(MEDIA_SERVER[kind].token);
+    await this.deps.kv.delete(MEDIA_SERVER[kind].kv);
+    this.mb[kind] = { cfg: null, client: null };
+    delete this.status[kind];
+    this.catalog.replaceProvider(kind, []);
+    await this.persistCatalog();
+    this.emit();
+  }
 }

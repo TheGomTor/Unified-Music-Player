@@ -664,6 +664,13 @@ packages/
   `/Items/{id}/Images/Primary`. A failed sync keeps the previous catalog. Sign out ends the session on the server
   (`/Sessions/Logout`), forgets the token and removes its songs (playlists keep them as unavailable). Delete for good keeps them
   hidden, like Subsonic (`SERVER_PROVIDERS`).
+- **Emby** (phone only, both editions, shown in Tunebridge 2 too; Settings › Streaming services › Emby): Emby speaks Jellyfin's API
+  (Jellyfin began as a copy of it), so it reuses `JellyfinClient` with `label: 'Emby'` and the same sign-in form (`JellyfinForm kind`).
+  `embyServerInfo` tries the typed address, then `<address>/emby` (Emby's API is often only there behind a proxy) and keeps the one
+  that answered; a server whose public info says `ProductName` Jellyfin is sent to the Jellyfin card. API calls also send
+  `X-Emby-Token`. Songs are provider `emby` (`emby:<item id>`), token in the Keystore as `emby.token`, kv `settings.emby.v1` (in
+  backups) and `emby.deviceId.v1`. In `DeviceBackend` both servers share `mb[kind]`, `connectMediaServer`, `syncMediaServer`,
+  `saveMediaServer`, `removeMediaServer` (`MEDIA_SERVER` keys). Castable like Jellyfin; Delete for good keeps them hidden.
 - **Plex** (phone only; `core/src/plex.ts`: `plexCreatePin`, `plexCheckPin`, `plexAccount`, `plexServers`, `plexPickConnection`,
   `orderConnections`, `PlexServerClient`, `plexToRecord`; Settings › Streaming services › Plex, `PlexCard` in SettingsView): sign-in is
   Plex's PIN flow: "Sign in with Plex" shows a 4-character code (`POST plex.tv/api/v2/pins`) to enter at plex.tv/link, and the card
@@ -786,7 +793,7 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
-Then more services (both editions, one chunk each): [done] Audius, [done] Mixcloud; then Emby, Funkwhale.
+Then more services (both editions, one chunk each): [done] Audius, [done] Mixcloud, [done] Emby; then Funkwhale.
 Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
@@ -942,6 +949,8 @@ See `.env.example`. Summary:
   files after consent, refused ones kept, tombstones never come back, the 7-day pick.
 - `core/test/jellyfin.test.ts`, `web/test/device-backend.test.ts` (Jellyfin, against `web/test/fake-jellyfin.ts`): address cleanup,
   sign-in with only the token kept, paging, song fields, Range streaming, restart, sign-out, outage keeps songs, backups without the token.
+- `core/test/jellyfin.test.ts` + `web/test/device-backend.test.ts` (Emby, `startFakeJellyfin({emby: true})`): the /emby address, its own
+  token, X-Emby-Token, streaming and covers under /emby, sign-out, a Jellyfin server sent to the Jellyfin card.
 - `core/test/plex.test.ts`, `web/test/device-backend.test.ts` (Plex, against `web/test/fake-plex.ts`): code sign-in, tokens only in
   the keystore, address order, library switches, Range streaming, restart, unreachable server keeps songs, expired code, sign-out.
 - `core/test/drive.test.ts`, `web/test/device-backend.test.ts` (Google Drive, against `web/test/fake-drive.ts`): audio detection, tag

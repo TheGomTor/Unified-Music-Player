@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.39 (build #245)
+- **Emby**: sign in to your Emby server in Settings › Streaming services › Emby (like Jellyfin: the password is sent once, only the sign-in is kept). Its music joins your library, streams in original quality and can be cast. An address that only answers under /emby is found by itself.
+
 ## 1.3.37 (build #243)
 - **Mixcloud**: search DJ mixes and radio shows (Mixes / DJs & shows), open a DJ's uploads, a Mixcloud section in Search. Mixes play through Mixcloud's own player out of sight (cover shows, seeking works), resume where you stopped, count in your stats and aren't scrobbled. Like, add to playlists and save them like other songs.
 - Now Playing's Sound sheet only shows crossfade and the EQ where they reach the song (crossfade: your own songs and Spotify inside Tunebridge; hidden for YouTube, TIDAL and Mixcloud).
