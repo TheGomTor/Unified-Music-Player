@@ -5,6 +5,11 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.57 (build #263)
+- **Plain-language errors**: messages on screen say what happened and what to do (e.g. "Your Jellyfin sign-in has ended… Sign in again in Settings", "Can't reach Deezer right now") instead of codes like "HTTP 401"; a **Sign in again** button opens the right Settings card. The exact message still goes in the error log.
+- Songs that fail to play say why, by source (phone file moved or unsupported, own server unreachable, streaming service wouldn't play it, station not broadcasting).
+- Fixed: tapping a service in the Streaming sheet while Settings was already open didn't open its card.
+
 ## 1.3.55 (build #261)
 - **Guided Spotify setup**: until you're signed in, Settings › Spotify shows four numbered steps (open the dashboard, create the app with Copy buttons for the Redirect URI, package and SHA1, paste the Client ID, sign in). The Client ID is checked as you paste, with plain messages; finished steps tick off and fold away.
 - Spotify: an account that isn't in the app's User Management now gets plain steps to add it instead of "Spotify refused".
