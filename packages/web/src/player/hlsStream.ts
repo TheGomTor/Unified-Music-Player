@@ -45,7 +45,13 @@ export function hlsAttacher(): NonNullable<EngineOptions['attachStream']> {
       const startAt = el.currentTime > 0 ? el.currentTime : -1;
       const h = new Hls({ startPosition: startAt, maxBufferLength: 30, enableWorker: true });
       hls = h;
-      h.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) fail(describeHlsError(d)); });
+      h.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d.fatal) return;
+        fail(describeHlsError(d));
+        // Ask for the failed part once more outside hls.js, to see what the phone answers.
+        const partUrl = d.frag?.url;
+        if (partUrl) void probePart(partUrl).then((r) => logWarn('playback', `HLS stream: asking for the failed part again: ${r}`, url));
+      });
       h.attachMedia(el);
       h.loadSource(url);
     }, (e: Error) => fail(`couldn't load the HLS player (${e.message})`));
@@ -65,4 +71,15 @@ export function describeHlsError(d: {
   if (d.reason) bits.push(d.reason);
   else if (d.error?.message && !bits.some((b) => b.includes(d.error!.message))) bits.push(d.error.message);
   return bits.join(' · ');
+}
+
+/** What a plain request for a stream part gets: status, type and size, or the error. */
+export async function probePart(partUrl: string, fetchFn: typeof fetch = (...a) => fetch(...a)): Promise<string> {
+  try {
+    const res = await fetchFn(partUrl, { cache: 'no-store' });
+    const buf = await res.arrayBuffer();
+    return `${res.status} ${res.headers.get('content-type') ?? 'no type'}, ${buf.byteLength} bytes (said ${res.headers.get('content-length') ?? 'no length'})`;
+  } catch (e) {
+    return `failed: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`;
+  }
 }

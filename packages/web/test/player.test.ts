@@ -875,3 +875,13 @@ describe('HLS stream errors', () => {
       .toBe('networkError: fragLoadError · start part 0 · no answer (connection failed)');
   });
 });
+
+import { probePart } from '../src/player/hlsStream';
+describe('HLS part probe', () => {
+  it('reports what a part request got, or why it failed', async () => {
+    const ok = (async () => new Response(new Uint8Array(5), { status: 200, headers: { 'content-type': 'audio/mp4', 'content-length': '5' } })) as unknown as typeof fetch;
+    expect(await probePart('/x', ok)).toBe('200 audio/mp4, 5 bytes (said 5)');
+    const bad = (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    expect(await probePart('/x', bad)).toBe('failed: TypeError: Failed to fetch');
+  });
+});

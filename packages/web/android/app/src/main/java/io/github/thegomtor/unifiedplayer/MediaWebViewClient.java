@@ -224,6 +224,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         Matcher m = SC_PART.matcher(rest);
         if (!m.matches()) return status(404, "Not Found");
         String id = m.group(1);
+        SoundCloudAccess.served(id, SoundCloudAccess.shape(id) + "; part " + m.group(2) + " was asked for" + (header(request, "Range") != null ? " (" + header(request, "Range") + ")" : "") + " and not handed over");
         try {
             String n = m.group(2);
             java.net.HttpURLConnection c = SoundCloudAccess.part(bridge.getContext(), id, Integer.parseInt(n), header(request, "Range"));
@@ -266,7 +267,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             SoundCloudAccess.served(id, SoundCloudAccess.shape(id) + "; last part handed over: part " + n + ", " + body.length
                 + " bytes " + mime + (asked != null ? ", the page asked " + asked : "") + ", SoundCloud answered " + code);
             return new WebResourceResponse(mime, null, out, out == 206 ? "Partial Content" : "OK", h, new ByteArrayInputStream(body));
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
             SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("playing the stream", e).getMessage());
             return status(502, "Bad Gateway");
         }
