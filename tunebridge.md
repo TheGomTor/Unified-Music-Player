@@ -465,7 +465,7 @@ packages/
   now has another title/artist are dropped (`dropStaleRemoved`), and Delete for good checks the same.
 - Capacitor CLI needs **Node ≥ 24**. Building locally needs JDK 21 + Android SDK:
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
-- **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Signing secrets:
+- **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Each edition also gets a signed App Bundle for Google Play (`bundleRelease`; artifacts `Tunebridge-aab` and `Tunebridge-2-aab`, holding `Tunebridge-<version>.aab`). Both editions share the package name and version code, so only one of them can be uploaded to Play per run. Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
   Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number. **Two editions from the same code**, built in every run with the same versionCode (either
   installs over the other, keeping the app's data, if it's from the same or a later run): **1.x** (artifact `Tunebridge-apk`,
@@ -924,7 +924,6 @@ put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note fro
 Follow `docs/release/play-store.md` (personal developer account, worldwide; free, or paid per its Part 8). App changes to make then:
 - Remove `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and the direct prompt (`PlaybackPlugin.requestUnrestrictedBattery`,
   `ump.batteryAsked.v1`); keep the App settings shortcut in Settings › Background playback.
-- CI: also run `bundleRelease` and upload `Tunebridge-<version>.aab` (Play only takes App Bundles).
 - Play App Signing with the existing release key, so the SHA-1 (guides, `ANDROID_CERT_SHA1`, Spotify dashboard, Google
   Cloud Android client, YouTube key restrictions) and GitHub-APK updates keep working.
 - No phone equalizer on YouTube songs (YouTube's rules forbid modifying its audio): drop `effectsTarget` for YouTube.

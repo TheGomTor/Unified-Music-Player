@@ -43,7 +43,7 @@ jobs:
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set: APK is signed with a throwaway debug key and will not install over an earlier build."
           fi
 
-      - name: Build APKs
+      - name: Build APKs and App Bundles
         working-directory: packages/web
         env:
           UMP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -59,17 +59,19 @@ jobs:
           # The last two digits go 00..99, then the middle number goes up (1.2.99 -> 1.3.00, 2.0.99 -> 2.1.00).
           run=${{ github.run_number }}
           ver() { local n=$(( run - $2 )); printf '%d.%d.%02d' $1 $(( $3 + n / 100 )) $(( n % 100 )); }
-          mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/apk2"
+          mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/apk2" "$RUNNER_TEMP/aab" "$RUNNER_TEMP/aab2"
           chmod +x android/gradlew
+          # $1 = APK folder, $2 = App Bundle folder (Google Play only takes App Bundles).
           build() {
             echo "Building $UMP_VERSION_NAME (code $run, edition ${UMP_EDITION:-standard})"
             VITE_EDITION="$UMP_EDITION" npm run build --prefix ../..
             npx cap sync android
-            (cd android && ./gradlew --no-daemon assembleRelease)
+            (cd android && ./gradlew --no-daemon assembleRelease bundleRelease)
             cp android/app/build/outputs/apk/release/app-release.apk "$1/Tunebridge-$UMP_VERSION_NAME.apk"
+            cp android/app/build/outputs/bundle/release/app-release.aab "$2/Tunebridge-$UMP_VERSION_NAME.aab"
           }
-          UMP_EDITION="" UMP_VERSION_NAME="$(ver 1 106 2)" build "$RUNNER_TEMP/apk"
-          UMP_EDITION=personal UMP_VERSION_NAME="$(ver 2 157 0)" build "$RUNNER_TEMP/apk2"
+          UMP_EDITION="" UMP_VERSION_NAME="$(ver 1 106 2)" build "$RUNNER_TEMP/apk" "$RUNNER_TEMP/aab"
+          UMP_EDITION=personal UMP_VERSION_NAME="$(ver 2 157 0)" build "$RUNNER_TEMP/apk2" "$RUNNER_TEMP/aab2"
 
       - name: Signing certificate fingerprint
         run: |
@@ -87,5 +89,19 @@ jobs:
         with:
           name: Tunebridge-2-apk
           path: ${{ runner.temp }}/apk2/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Tunebridge-aab
+          path: ${{ runner.temp }}/aab/*.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Tunebridge-2-aab
+          path: ${{ runner.temp }}/aab2/*.aab
           if-no-files-found: error
           retention-days: 30
