@@ -37,7 +37,7 @@ export function AboutCard() {
         <dt>Edition</dt><dd>{YT_BACKGROUND ? 'Personal (2.x): YouTube keeps playing in the background' : 'Standard (1.x)'}</dd>
       </dl>
       {updatesSupported && <UpdatesSection />}
-      <div className="actions-row"><button className="pill" onClick={reopenSetup}>Run the setup assistant</button></div>
+      <div className="actions-row"><button className="pill outline" onClick={reopenSetup}>Run the setup assistant</button></div>
     </Fold>
   );
 }
@@ -60,9 +60,9 @@ function UpdatesSection() {
       {st.kind === 'needsPermission' && <p className="small">Turn on <span className="strong">Allow from this source</span> for Tunebridge in the screen that opened, come back, then tap Update again.</p>}
       {st.kind === 'error' && <p className="notice error small">{st.message}</p>}
       <div className="actions-row">
-        {offer && st.kind !== 'downloading' && <button className="pill primary" onClick={() => void installUpdate(offer)}>
+        {offer && st.kind !== 'downloading' && <button className="pill accent" onClick={() => void installUpdate(offer)}>
           {st.kind === 'installing' ? 'Open the installer again' : `Update to ${offer.version}`}</button>}
-        <button className="pill" disabled={busy || !nativeUpdates} onClick={() => void checkForUpdate()}>Check for updates</button>
+        <button className={offer ? "pill outline" : "pill accent"} disabled={busy || !nativeUpdates} onClick={() => void checkForUpdate()}>{st.kind === "checking" ? "Checking…" : "Check for updates"}</button>
       </div>
       <label className="toggle">
         <input type="checkbox" checked={auto} onChange={(e) => { setAutoUpdate(e.target.checked); setAuto(e.target.checked); }} />

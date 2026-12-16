@@ -108,6 +108,7 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .pill.accent:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
 .pill.danger { color: var(--danger); }
 .pill.on, .pill.on:hover:not(:disabled) { background: var(--text); color: var(--bg); }
+.pill.outline { box-shadow: inset 0 0 0 1px var(--line); }
 .play-btn { display: inline-grid; place-items: center; border-radius: 999px; background: var(--text); color: #0b0b0f; flex: none; transition: transform .12s, filter .15s; }
 .play-btn.sm { width: 38px; height: 38px; }
 .play-btn.md { width: 46px; height: 46px; }
