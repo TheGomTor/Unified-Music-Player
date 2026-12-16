@@ -5,6 +5,10 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.52 (build #258)
+- **First-run setup assistant** on a new install: Welcome, music access, background playback, look, more music, done; each step skippable, with Skip setup at the top. Existing users don't see it; Settings › About Tunebridge › Run the setup assistant opens it again.
+- Fixed: the yellow "not set up" dot in the Streaming sheet stays a dot.
+
 ## 1.3.49 (build #255)
 - **Storage** (Settings › Backup & help › Storage): what Tunebridge keeps on the phone, by group, with the total; **Clear caches**
   (lyrics and artist info found online; your lyrics fixes stay) and **Tidy up now**.

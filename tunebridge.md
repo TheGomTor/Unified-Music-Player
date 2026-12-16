@@ -847,7 +847,7 @@ Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs
 (no public API or player; full songs would mean getting around its DRM).
 
 ## Planned: phase 3 (started: chunks in this order, each its own APK)
-1. [testing] First-run setup assistant (see "First-run setup assistant").
+1. [done] First-run setup assistant (see "First-run setup assistant").
 2. Guided Spotify setup. 3. Plain-language errors. 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
 
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
