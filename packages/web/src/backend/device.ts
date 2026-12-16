@@ -1268,7 +1268,7 @@ export class DeviceBackend implements Backend {
       case 'tidal':
         return 'about:invalid#plays-in-the-tidal-player';
       case 'soundcloud':
-        return this.soundcloud ? (this.deps.soundCloudMediaUrl ?? ((id: string) => `/_ump_sc_/${encodeURIComponent(id)}`))(t.sourceId) : 'about:invalid#soundcloud-not-in-this-edition';
+        return this.soundcloud ? (this.deps.soundCloudMediaUrl ?? ((id: string) => `/_ump_sc_/${encodeURIComponent(id)}.m3u8`))(t.sourceId) : 'about:invalid#soundcloud-not-in-this-edition';
       case 'local':
         if (!e) return 'about:invalid#missing-local-track';
         return this.deps.localMediaUrl(t.sourceId);

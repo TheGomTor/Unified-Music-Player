@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { hlsAttacher, preloadHls } from './hlsStream';
 import { PlaybackEngine } from './engine';
 import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlayer';
 import { PlayerController, type PlayerSnapshot } from './controller';
@@ -21,7 +22,7 @@ import { streamingOff, subscribeStreamingOn } from '../backend/streamingSwitch';
 import { logWarn } from '../log/errorLog';
 import { notifyStats } from '../components/useStats';
 import { loadLyrics } from '../components/lyricsCache';
-import { YT_BACKGROUND } from '../backend/features';
+import { SOUNDCLOUD_ENABLED, YT_BACKGROUND } from '../backend/features';
 import { CastPlayer, connectCast } from './cast';
 
 const Ctx = createContext<PlayerController | null>(null);
@@ -38,7 +39,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const engine = new PlaybackEngine(() => new Audio(), (t) => backend.streamUrl(t), {
       processor: () => new WebAudioSound(),
       externalEffects: nativeAudioEffects ? new NativeExternalEffects(nativeAudioEffects) : undefined,
+      attachStream: SOUNDCLOUD_ENABLED ? hlsAttacher() : undefined,
     });
+    if (SOUNDCLOUD_ENABLED && backend.soundcloud) void preloadHls().catch(() => {});
     engine.setSound(getSound());
     subscribeSound(() => engine.setSound(getSound()));
     let vis: ReturnType<typeof createVisibility> | null = null;

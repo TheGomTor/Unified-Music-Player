@@ -33,6 +33,21 @@ describe('PlaybackEngine', () => {
     expect(active()!.src).toBe('/s/local:L1');
   });
 
+  it('hands URLs an attached stream player takes to it, and lets go when the element moves on', async () => {
+    const attached: string[] = []; const released: string[] = [];
+    const e = new PlaybackEngine(() => new FakeAudio(), (t) => (t.providerId === 'sc' ? `/sc/${t.sourceId}.m3u8` : `/s/${t.id}`), {
+      attachStream: (_el, u) => (u.endsWith('.m3u8') ? (attached.push(u), () => { released.push(u); }) : null),
+    });
+    e.load(tr('A', 'sc'), { autoplay: false });
+    expect(attached).toEqual(['/sc/A.m3u8']);
+    expect(FakeAudio.all.some((a) => a.src === '/sc/A.m3u8')).toBe(false); // the element's own src isn't used
+    e.preload(tr('B', 'sc'));
+    expect(attached).toEqual(['/sc/A.m3u8', '/sc/B.m3u8']);
+    e.load(tr('L1'), { autoplay: false });
+    expect(released).toContain('/sc/A.m3u8');
+    expect(FakeAudio.all.some((a) => a.src === '/s/local:L1')).toBe(true);
+  });
+
   it('swaps to the preloaded element for gapless transitions (no reload)', async () => {
     engine.load(tr('L1'));
     engine.preload(tr('S2'));

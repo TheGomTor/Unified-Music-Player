@@ -1,0 +1,54 @@
+import type { AudioLike, EngineOptions } from './engine';
+import { logWarn } from '../log/errorLog';
+
+/**
+ * HLS lists (SoundCloud's AAC streams, served same-origin by the phone at /_ump_sc_/<id>.m3u8) played in our own
+ * <audio> through hls.js (Media Source Extensions), so EQ, crossfade, levelling and the visualizer still work.
+ * hls.js is loaded only when needed (Tunebridge 2's SoundCloud), and started early so it's ready before the first song.
+ */
+import type HlsType from 'hls.js';
+
+// The light build (no subtitles/DRM) has no type file of its own; it's the same API as the full one.
+type HlsModule = { default: typeof HlsType };
+let mod: Promise<HlsModule> | null = null;
+
+export function preloadHls(): Promise<HlsModule> {
+  // @ts-expect-error: 'hls.js/light' ships without its own .d.ts (types come from 'hls.js' above)
+  mod ??= import('hls.js/light') as Promise<HlsModule>;
+  return mod;
+}
+
+export const isHlsUrl = (url: string) => /\.m3u8$/i.test(url.split(/[?#]/)[0]);
+
+/** The engine's attachStream for HLS lists. */
+export function hlsAttacher(): NonNullable<EngineOptions['attachStream']> {
+  return (el: AudioLike, url: string) => {
+    if (!isHlsUrl(url) || typeof HTMLMediaElement === 'undefined' || !(el instanceof HTMLMediaElement)) return null;
+    let gone = false;
+    let hls: HlsType | null = null;
+    const fail = (why: string) => {
+      if (gone) return;
+      logWarn('playback', `HLS stream: ${why}`, url);
+      hls?.destroy(); hls = null;
+      // A real media error on the element, so the player skips the song like any other that fails.
+      el.src = 'about:invalid#hls-failed';
+      el.load();
+    };
+    void preloadHls().then(({ default: Hls }) => {
+      if (gone) return;
+      if (!Hls.isSupported()) {
+        // No Media Source Extensions: let the element try the list itself.
+        el.src = url; el.load();
+        return;
+      }
+      // A start position set before the stream was attached (resuming a song) is kept.
+      const startAt = el.currentTime > 0 ? el.currentTime : -1;
+      const h = new Hls({ startPosition: startAt, maxBufferLength: 30, enableWorker: true });
+      hls = h;
+      h.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) fail(`${d.type}: ${d.details}`); });
+      h.attachMedia(el);
+      h.loadSource(url);
+    }, (e: Error) => fail(`couldn't load the HLS player (${e.message})`));
+    return () => { gone = true; hls?.destroy(); hls = null; };
+  };
+}

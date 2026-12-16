@@ -45,6 +45,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String ONEDRIVE_PREFIX = "/_ump_onedrive_/";
     static final String ONEDRIVE_ART_PREFIX = "/_ump_onedrive_art_/";
     static final String SOUNDCLOUD_PREFIX = "/_ump_sc_/";
+    static final String SOUNDCLOUD_SEG_PREFIX = "/_ump_scseg_/";
+    private static final Pattern SC_PART = Pattern.compile("^(\\d{1,20})/(\\d{1,6})$");
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
@@ -73,7 +75,11 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (path.startsWith(DRIVE_PREFIX)) return serveDrive(path.substring(DRIVE_PREFIX.length()), request);
             if (path.startsWith(ONEDRIVE_ART_PREFIX)) return serveOneDriveArt(Uri.decode(path.substring(ONEDRIVE_ART_PREFIX.length())));
             if (path.startsWith(ONEDRIVE_PREFIX)) return serveOneDrive(Uri.decode(path.substring(ONEDRIVE_PREFIX.length())), request);
-            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_PREFIX)) return serveSoundCloud(path.substring(SOUNDCLOUD_PREFIX.length()), request);
+            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_PREFIX)) {
+                String rest = path.substring(SOUNDCLOUD_PREFIX.length());
+                return rest.endsWith(".m3u8") ? serveSoundCloudList(rest.substring(0, rest.length() - 5)) : serveSoundCloud(rest, request);
+            }
+            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_SEG_PREFIX)) return serveSoundCloudPart(path.substring(SOUNDCLOUD_SEG_PREFIX.length()), request);
         }
         return super.shouldInterceptRequest(view, request);
     }
@@ -199,6 +205,36 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     }
 
     /** A SoundCloud song (Tunebridge 2): its current stream, passed through (see SoundCloudAccess). */
+    /** A SoundCloud song's HLS list for the page's player (hls.js), with its addresses pointing back here. */
+    private WebResourceResponse serveSoundCloudList(String id) {
+        if (!SoundCloudAccess.TRACK_ID.matcher(id).matches()) return status(404, "Not Found");
+        try {
+            String text = SoundCloudAccess.playlist(bridge.getContext(), id, false);
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "no-store");
+            return new WebResourceResponse("application/vnd.apple.mpegurl", "UTF-8", 200, "OK", h, new ByteArrayInputStream(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("opening the song", e).getMessage());
+            return status(502, "Bad Gateway");
+        }
+    }
+
+    /** One part of a SoundCloud song's HLS list. */
+    private WebResourceResponse serveSoundCloudPart(String rest, WebResourceRequest request) {
+        Matcher m = SC_PART.matcher(rest);
+        if (!m.matches()) return status(404, "Not Found");
+        String id = m.group(1);
+        try {
+            java.net.HttpURLConnection c = SoundCloudAccess.part(bridge.getContext(), id, Integer.parseInt(m.group(2)), header(request, "Range"));
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) SoundCloudAccess.failed(id, "playing the stream: SoundCloud answered " + code);
+            return proxied(c);
+        } catch (Exception e) {
+            SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("playing the stream", e).getMessage());
+            return status(502, "Bad Gateway");
+        }
+    }
+
     private WebResourceResponse serveSoundCloud(String id, WebResourceRequest request) {
         if (!SoundCloudAccess.TRACK_ID.matcher(id).matches()) return status(404, "Not Found");
         Object o;

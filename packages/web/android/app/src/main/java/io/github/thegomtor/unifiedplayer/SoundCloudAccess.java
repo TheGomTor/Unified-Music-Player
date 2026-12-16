@@ -47,9 +47,18 @@ final class SoundCloudAccess {
     private static final Map<String, Resolved> cache = new HashMap<>();
 
     private static final class Resolved {
-        final String url; final boolean hls; final long at;
-        Resolved(String url, boolean hls) { this.url = url; this.hls = hls; this.at = System.currentTimeMillis(); }
+        final String url; final boolean hls; final long at; final long durationMs;
+        Resolved(String url, boolean hls, long durationMs) { this.url = url; this.hls = hls; this.durationMs = durationMs; this.at = System.currentTimeMillis(); }
     }
+
+    /** A song's stream list as handed to the page: the real addresses of its parts, by number. */
+    private static final class Parts {
+        final List<String> urls; final long at;
+        Parts(List<String> urls) { this.urls = urls; this.at = System.currentTimeMillis(); }
+    }
+    private static final Map<String, Parts> parts = new java.util.LinkedHashMap<String, Parts>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Parts> e) { return size() > 12; }
+    };
 
     private SoundCloudAccess() {}
 
@@ -197,26 +206,126 @@ final class SoundCloudAccess {
         return hls;
     }
 
-    private static Resolved resolve(Context ctx, String id, boolean fresh) throws Exception {
+    private static Resolved resolve(Context ctx, String id, boolean fresh) throws Exception { return resolve(ctx, id, fresh, false); }
+
+    /** The song's stream address: its MP3 (the old single-stream proxy) or, for the page's HLS player, the best HLS list. */
+    private static Resolved resolve(Context ctx, String id, boolean fresh, boolean forHls) throws Exception {
+        String key = forHls ? id + ":hls" : id;
         synchronized (cache) {
-            Resolved r = cache.get(id);
+            Resolved r = cache.get(key);
             if (!fresh && r != null && System.currentTimeMillis() - r.at < KEEP_MS) return r;
         }
         JSONObject track;
         try { track = api(ctx, "/tracks/" + id); } catch (Exception e) { throw step("looking up the song", e); }
         if ("SNIP".equals(track.optString("policy")) || "BLOCK".equals(track.optString("policy"))) throw new IOException("Go+ or blocked song");
         JSONObject media = track.optJSONObject("media");
-        JSONObject t = pick(media == null ? null : media.optJSONArray("transcodings"));
-        if (t == null) throw new IOException("No full MP3 stream; SoundCloud offers: " + formats(media == null ? null : media.optJSONArray("transcodings")));
+        JSONArray offered = media == null ? null : media.optJSONArray("transcodings");
+        JSONObject t = forHls ? pickHls(offered) : pick(offered);
+        if (t == null) throw new IOException("No full stream we can play; SoundCloud offers: " + formats(offered));
         String auth = track.optString("track_authorization");
         String q = t.optString("url") + (auth.isEmpty() ? "" : (t.optString("url").contains("?") ? "&" : "?") + "track_authorization=" + URLEncoder.encode(auth, "UTF-8"));
         String url;
-        try { url = api(ctx, q).optString("url"); } catch (Exception e) { throw step("asking for the stream address (" + f0(t) + "; offered: " + formats(media.optJSONArray("transcodings")) + ")", e); }
+        try { url = api(ctx, q).optString("url"); } catch (Exception e) { throw step("asking for the stream address (" + f0(t) + "; offered: " + formats(offered) + ")", e); }
         if (url.isEmpty()) throw new IOException("No stream address");
         JSONObject f = t.optJSONObject("format");
-        Resolved r = new Resolved(url, f != null && "hls".equals(f.optString("protocol")));
-        synchronized (cache) { cache.put(id, r); }
+        Resolved r = new Resolved(url, f != null && "hls".equals(f.optString("protocol")), track.optLong("duration"));
+        synchronized (cache) { cache.put(key, r); }
         return r;
+    }
+
+    /**
+     * For the page's HLS player: SoundCloud's AAC stream (160 kbit/s first), else MP3 over HLS, else the progressive MP3;
+     * never a preview or an encrypted stream.
+     */
+    private static JSONObject pickHls(JSONArray list) {
+        JSONObject aac = null, aacBest = null, mp3Hls = null, mp3 = null;
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject t = list.optJSONObject(i);
+            if (t == null || t.optBoolean("snipped") || t.optString("url").isEmpty()) continue;
+            JSONObject f = t.optJSONObject("format");
+            String mime = f == null ? "" : f.optString("mime_type").toLowerCase();
+            String proto = f == null ? "" : f.optString("protocol");
+            String preset = t.optString("preset").toLowerCase();
+            boolean isMp3 = mime.matches("audio/mpeg\\s*(;.*)?") || preset.matches("(.*_)?mp3(_.*)?");
+            boolean isAac = mime.startsWith("audio/mp4") && (mime.contains("mp4a") || preset.startsWith("aac"));
+            if ("hls".equals(proto) && isAac) {
+                if (aac == null) aac = t;
+                if (aacBest == null && preset.contains("160")) aacBest = t;
+            } else if ("hls".equals(proto) && isMp3 && mp3Hls == null) mp3Hls = t;
+            else if ("progressive".equals(proto) && isMp3 && mp3 == null) mp3 = t;
+        }
+        return aacBest != null ? aacBest : aac != null ? aac : mp3Hls != null ? mp3Hls : mp3;
+    }
+
+    /**
+     * The song's HLS list for the page's player, with every address (parts and the AAC header part) replaced by
+     * /_ump_scseg_/<id>/<n>, so the page never sees SoundCloud's addresses and everything stays same-origin.
+     */
+    static String playlist(Context ctx, String id, boolean fresh) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Resolved r = resolve(ctx, id, fresh || attempt > 0, true);
+            if (!r.hls) {
+                // Only a progressive MP3: one part, the old single-stream proxy.
+                double secs = Math.max(1, r.durationMs / 1000.0);
+                synchronized (parts) { parts.remove(id); }
+                return "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-TARGETDURATION:" + (long) Math.ceil(secs)
+                    + "\n#EXTINF:" + secs + ",\n" + MediaWebViewClient.SOUNDCLOUD_PREFIX + id + "\n#EXT-X-ENDLIST\n";
+            }
+            String text;
+            try { text = getText(r.url); } catch (HttpError e) {
+                if (attempt == 0 && (e.code == 401 || e.code == 403 || e.code == 404 || e.code == 410)) continue;
+                throw step("reading the stream list", e);
+            } catch (IOException e) { throw step("reading the stream list", e); }
+            List<String> urls = new ArrayList<>();
+            String out = rewrite(id, r.url, text, urls);
+            if (urls.isEmpty()) throw new IOException("reading the stream list: it was empty");
+            synchronized (parts) { parts.put(id, new Parts(urls)); }
+            return out;
+        }
+        throw new IOException("reading the stream list: refused twice");
+    }
+
+    /** An HLS list with its parts' addresses (collected into urls, in order) replaced by /_ump_scseg_/<id>/<n>. */
+    static String rewrite(String id, String listUrl, String text, List<String> urls) throws IOException {
+        URL base = new URL(listUrl);
+        StringBuilder out = new StringBuilder();
+        Matcher uri = Pattern.compile("URI=\"([^\"]+)\"").matcher("");
+        for (String raw : text.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            if (line.startsWith("#EXT-X-KEY") && !line.contains("METHOD=NONE")) throw new IOException("the stream is encrypted");
+            if (line.startsWith("#EXT-X-MAP")) {
+                uri.reset(line);
+                if (uri.find()) {
+                    urls.add(new URL(base, uri.group(1)).toString());
+                    line = line.substring(0, uri.start(1)) + MediaWebViewClient.SOUNDCLOUD_SEG_PREFIX + id + "/" + (urls.size() - 1) + line.substring(uri.end(1));
+                }
+            } else if (!line.startsWith("#")) {
+                urls.add(new URL(base, line).toString());
+                line = MediaWebViewClient.SOUNDCLOUD_SEG_PREFIX + id + "/" + (urls.size() - 1);
+            }
+            out.append(line).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** One part of a song's HLS list (with Range passed on); an expired address gets a fresh list once. */
+    static HttpURLConnection part(Context ctx, String id, int n, String range) throws Exception {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            Parts p;
+            synchronized (parts) { p = parts.get(id); }
+            if (p == null || attempt > 0) {
+                playlist(ctx, id, attempt > 0);
+                synchronized (parts) { p = parts.get(id); }
+            }
+            if (p == null || n < 0 || n >= p.urls.size()) throw new IOException("playing the stream: no part " + n);
+            HttpURLConnection c = conn(p.urls.get(n));
+            if (range != null) c.setRequestProperty("Range", range);
+            int code = c.getResponseCode();
+            if (attempt == 0 && (code == 401 || code == 403 || code == 404 || code == 410)) { c.disconnect(); continue; }
+            return c;
+        }
+        throw new IOException("playing the stream: refused twice");
     }
 
     /** A progressive MP3 connection (the caller passes it on with its own Range answer), or null for HLS. */
