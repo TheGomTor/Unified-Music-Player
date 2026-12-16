@@ -268,7 +268,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
                 + " bytes " + mime + (asked != null ? ", the page asked " + asked : "") + ", SoundCloud answered " + code);
             return new WebResourceResponse(mime, null, out, out == 206 ? "Partial Content" : "OK", h, new ByteArrayInputStream(body));
         } catch (Exception | Error e) {
-            SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("playing the stream", e).getMessage());
+            Exception x = e instanceof Exception ? (Exception) e : new IOException(e.getClass().getSimpleName() + ": " + e.getMessage());
+            SoundCloudAccess.failed(id, x instanceof IOException && x.getMessage() != null && x.getMessage().contains(": ") ? x.getMessage() : SoundCloudAccess.step("playing the stream", x).getMessage());
             return status(502, "Bad Gateway");
         }
     }
