@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.59 (build #265)
+- Settings: a closed **Advanced** group near the bottom holds Album art, Lyrics, Artist info, Background playback, Storage and Error log, so everyday settings stay up front. Links to those cards open the group by themselves.
+
 ## 1.3.57 (build #263)
 - **Plain-language errors**: messages on screen say what happened and what to do (e.g. "Your Jellyfin sign-in has ended… Sign in again in Settings", "Can't reach Deezer right now") instead of codes like "HTTP 401"; a **Sign in again** button opens the right Settings card. The exact message still goes in the error log.
 - Songs that fail to play say why, by source (phone file moved or unsupported, own server unreachable, streaming service wouldn't play it, station not broadcasting).

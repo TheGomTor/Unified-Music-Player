@@ -12,7 +12,10 @@ function scrollToCard(id: string) {
   let tries = 0;
   const go = () => {
     const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    // A card inside a closed group (Settings › Advanced): open the group first, then scroll once it shows.
+    const group = el?.parentElement?.closest<HTMLElement>('[data-fold-group]')?.dataset.foldGroup;
+    if (el && group && el.offsetParent === null) { setFoldOpen(group, true); requestAnimationFrame(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' })); }
+    else if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
     else if (++tries < 20) setTimeout(go, 100);
   };
   requestAnimationFrame(go);

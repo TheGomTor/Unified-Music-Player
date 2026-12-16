@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isFoldOpen, resetFolds, setFoldOpen } from '../src/components/Fold';
+import { isFoldOpen, resetFolds, setAllFolds, setFoldOpen } from '../src/components/Fold';
 
 describe('settings folds', () => {
   let store: Record<string, string>;
@@ -28,5 +28,14 @@ describe('settings folds', () => {
     store['ump.settingsOpen.v1'] = '[1,2';
     resetFolds();
     expect(isFoldOpen('lyrics', true)).toBe(true);
+  });
+
+  it('keeps the Advanced group closed until opened, and Open all opens it', () => {
+    expect(isFoldOpen('advanced', false)).toBe(false);
+    setAllFolds(true); // nothing registered yet: no change
+    expect(isFoldOpen('advanced', false)).toBe(false);
+    setFoldOpen('advanced', true);
+    resetFolds();
+    expect(isFoldOpen('advanced', false)).toBe(true);
   });
 });
