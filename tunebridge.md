@@ -745,7 +745,7 @@ packages/
 3. [done] Artist page extras (see "Artist info").
 4. [done] Visualizer (see "Visualizer").
 5. [done] Similar music after a search (Deezer related artists; see "Similar music").
-6. [built, testing] SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped (see "SoundCloud").
+6. [done] SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped (see "SoundCloud").
 7. Apple Music through Apple's official MusicKit (**Tunebridge 2 only**, after SoundCloud is tested): search, library and playlists,
    full songs for subscribers if MusicKit's player works in the WebView (tested first, like Spotify's in-app test). Needs an Apple
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
