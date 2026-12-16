@@ -58,6 +58,19 @@ export function searchTerms(input: string): string[] {
 
 interface Indexed { entry: CatalogEntry; words: string[][] }
 
+/** Whether two entries hold the same values (so storing the new one changes nothing). */
+function sameEntry(a: CatalogEntry, b: CatalogEntry): boolean {
+  const ka = Object.keys(a) as (keyof CatalogEntry)[];
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) {
+    const x = a[k], y = b[k];
+    if (x === y) continue;
+    if (x && y && typeof x === 'object' && typeof y === 'object' && JSON.stringify(x) === JSON.stringify(y)) continue;
+    return false;
+  }
+  return true;
+}
+
 const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
 
 export function compareTracks(a: Track, b: Track): number {
@@ -102,7 +115,20 @@ export class CatalogStore {
     return { ...r, id: `${r.providerId}:${r.sourceId}`, hasArtwork: r.hasArtwork ?? Boolean(r.artworkRef) };
   }
 
+  /** Providers whose songs changed since the last `takeChanged()`, so a save can write only those. */
+  private changed = new Set<string>();
+
+  /** Providers changed since the last call (and forgets them). */
+  takeChanged(): string[] { const out = [...this.changed]; this.changed.clear(); return out; }
+  /** Mark providers changed again (a save of them failed). */
+  markChanged(ids: Iterable<string>) { for (const id of ids) this.changed.add(id); }
+  /** Every provider with songs in the store. */
+  providerIds(): string[] { const out = new Set<string>(); for (const { entry } of this.byId.values()) out.add(entry.providerId); return [...out]; }
+
   private put(e: CatalogEntry) {
+    const old = this.byId.get(e.id)?.entry;
+    if (old && sameEntry(old, e)) return;
+    this.changed.add(e.providerId);
     const words = FIELDS.map(([f]) => {
       const v = e[f];
       return typeof v === 'string' ? searchTerms(v) : [];
@@ -120,7 +146,7 @@ export class CatalogStore {
     }));
     let added = 0, updated = 0, removed = 0;
     for (const [id, ix] of [...this.byId]) {
-      if (ix.entry.providerId === providerId && !incoming.has(id)) { this.byId.delete(id); removed++; }
+      if (ix.entry.providerId === providerId && !incoming.has(id)) { this.byId.delete(id); removed++; this.changed.add(providerId); }
     }
     for (const [id, e] of incoming) {
       if (e.providerId !== providerId) throw new Error(`record ${id} does not belong to provider ${providerId}`);
@@ -134,7 +160,10 @@ export class CatalogStore {
   /** Forget songs entirely (deleted for good). Returns how many were in the store. */
   remove(ids: Iterable<string>): number {
     let n = 0;
-    for (const id of ids) if (this.byId.delete(id)) n++;
+    for (const id of ids) {
+      const ix = this.byId.get(id);
+      if (ix && this.byId.delete(id)) { n++; this.changed.add(ix.entry.providerId); }
+    }
     if (n) this.sorted = null;
     return n;
   }

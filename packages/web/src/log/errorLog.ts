@@ -3,7 +3,7 @@
  * device (localStorage) so they can be shared from Settings › Error log. Only the last MAX_ENTRIES are kept.
  * Messages are scrubbed of tokens, keys and e-mail addresses before they're stored.
  */
-export type LogLevel = 'error' | 'warn';
+export type LogLevel = 'error' | 'warn' | 'info';
 export interface LogEntry { at: string; level: LogLevel; area: string; message: string; detail?: string }
 
 export const LOG_KEY = 'ump.errorLog.v1';
@@ -68,6 +68,8 @@ function add(level: LogLevel, area: string, message: unknown, detail?: unknown) 
 
 export const logError = (area: string, message: unknown, detail?: unknown) => add('error', area, message, detail);
 export const logWarn = (area: string, message: unknown, detail?: unknown) => add('warn', area, message, detail);
+/** Something worth knowing that isn't a problem (e.g. how long the library took to load). */
+export const logInfo = (area: string, message: unknown, detail?: unknown) => add('info', area, message, detail);
 
 export function getLog(): readonly LogEntry[] { return load(); }
 export function clearLog() { entries = []; save(); }
@@ -78,7 +80,7 @@ export function formatLog(header: string[]): string {
   const list = [...load()].reverse();
   const lines = [...header, `${list.length} entries (newest first)`, ''];
   for (const e of list) {
-    lines.push(`${e.at}  ${e.level === 'error' ? 'ERROR' : 'WARN '}  [${e.area}]  ${e.message}`);
+    lines.push(`${e.at}  ${e.level === 'error' ? 'ERROR' : e.level === 'warn' ? 'WARN ' : 'INFO '}  [${e.area}]  ${e.message}`);
     if (e.detail) lines.push(...e.detail.split('\n').map((l) => `    ${l}`));
   }
   return lines.join('\n');

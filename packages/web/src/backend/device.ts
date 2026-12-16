@@ -19,7 +19,7 @@ import { GoogleDriveService, type CloudFolderService } from './drive';
 import { OneDriveService } from './onedrive';
 import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
-import { logError } from '../log/errorLog';
+import { logError, logInfo } from '../log/errorLog';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
 export interface NativeAudioTrack {
@@ -150,7 +150,8 @@ export interface DeviceDeps {
   artMinIntervalMs?: number;
 }
 
-const K = { catalog: 'catalog.v1', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
+const CATALOG_PREFIX = 'catalog.v2.';
+const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
 const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'plex', 'gdrive', 'onedrive']);
@@ -325,9 +326,22 @@ export class DeviceBackend implements Backend {
   private now() { return (this.deps.now ?? Date.now)(); }
   private isoNow() { return new Date(this.now()).toISOString(); }
 
+  /** The library as saved: one entry list per source (older versions kept one list for everything, `catalog.v1`). */
+  private async loadCatalogEntries(): Promise<{ entries: CatalogEntry[]; legacy: boolean }> {
+    const kv = this.deps.kv;
+    const providers = await kv.get<string[]>(K.catalogProviders);
+    if (providers) {
+      this.savedProviders = [...providers].sort();
+      const lists = await Promise.all(providers.map((p) => kv.get<CatalogEntry[]>(CATALOG_PREFIX + p)));
+      return { entries: lists.flatMap((l) => l ?? []), legacy: false };
+    }
+    return { entries: (await kv.get<CatalogEntry[]>(K.catalog)) ?? [], legacy: true };
+  }
+
   private async load() {
-    const [entries, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf, plex] = await Promise.all([
-      this.deps.kv.get<CatalogEntry[]>(K.catalog),
+    const t0 = Date.now();
+    const [{ entries, legacy }, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf, plex] = await Promise.all([
+      this.loadCatalogEntries(),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
       this.deps.kv.get<RemovedSnapshot[]>(K.removed),
@@ -347,7 +361,14 @@ export class DeviceBackend implements Backend {
     this.smartStore = new SmartStore(smart);
     if (this.smartStore.seed(this.isoNow())) await this.deps.kv.set(K.smart, this.smartStore.toJSON());
     this.tagOriginals = new Map(tagOriginals ?? []);
-    this.catalog = new CatalogStore(entries ?? []);
+    this.catalog = new CatalogStore(entries);
+    if (legacy) {
+      // First start after the update: save it the new way (every source), then drop the old single list.
+      if (entries.length) await this.persistCatalog();
+      else this.catalog.takeChanged();
+      await this.deps.kv.delete(K.catalog);
+    } else this.catalog.takeChanged();
+    logInfo('library', `Loaded ${entries.length} songs in ${Date.now() - t0} ms${legacy ? ' (moved to per-source saving)' : ''}`);
     await this.art.load();
     await this.lyricsStore.load();
     await this.artistInfoStore.load();
@@ -448,7 +469,42 @@ export class DeviceBackend implements Backend {
     await this.deps.kv.set(K.plex, this.plexCfg);
   }
 
-  private persistCatalog() { return this.deps.kv.set(K.catalog, this.catalog.toJSON()); }
+  /**
+   * Saves the library one source at a time (kv `catalog.v2.<provider>` + the list `catalog.v2.providers`), and only the
+   * sources whose songs changed since the last save, instead of the whole library every time.
+   */
+  private persistCatalog() {
+    const next = this.catalogSave.then(() => this.saveChangedProviders());
+    this.catalogSave = next.catch(() => {});
+    return next;
+  }
+  private catalogSave: Promise<void> = Promise.resolve();
+  private savedProviders: string[] = [];
+  private async saveChangedProviders() {
+    const changed = this.catalog.takeChanged();
+    if (!changed.length) return;
+    const t0 = Date.now();
+    const kv = this.deps.kv;
+    const providers = this.catalog.providerIds().sort();
+    let songs = 0;
+    try {
+      for (const p of changed) {
+        const entries = this.catalog.providerEntries(p);
+        songs += entries.length;
+        if (entries.length) await kv.set(CATALOG_PREFIX + p, entries);
+        else await kv.delete(CATALOG_PREFIX + p);
+      }
+      if (providers.join('|') !== this.savedProviders.join('|')) {
+        await kv.set(K.catalogProviders, providers);
+        this.savedProviders = providers;
+      }
+    } catch (e) {
+      // Not saved: mark them changed again so the next save tries them.
+      this.catalog.markChanged(changed);
+      throw e;
+    }
+    logInfo('library', `Saved ${changed.length} of ${providers.length} sources (${songs} songs) in ${Date.now() - t0} ms`);
+  }
   private persistPlaylists() { return this.deps.kv.set(K.playlists, this.playlistStore.toJSON()); }
 
   // ---------- library ----------

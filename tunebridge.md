@@ -343,7 +343,7 @@ packages/
   (OFL), nothing loads from the internet. The start-up splash stays dark. When adding UI, use the CSS variables (`--bg`,
   `--surface*`, `--text`, `--muted`, `--line`) rather than fixed dark colours, or add a Daylight rule in themes.css.
 - **Error log** (`web/src/log/errorLog.ts`, `log/setup.ts`, `components/ErrorLogCard.tsx`, Settings › Error log): errors and
-  warnings kept on the device (localStorage `ump.errorLog.v1`, last 500; the same message within 10 s is counted as `(×n)`).
+  warnings (and a few notes, level `info`, e.g. library load/save times) kept on the device (localStorage `ump.errorLog.v1`, last 500; the same message within 10 s is counted as `(×n)`).
   Logged: failed songs (`controller.onError`, also the quiet skips at start-up), player notices (warnings), sync failures
   (`DeviceBackend.sync`), Spotify/Google sign-in and token renewal, picked imports, cover-art downloads, Settings actions that
   fail, page loads and streaming searches, toasts starting "Couldn't/Can't/Something went wrong", Spotify reconnects, the phone
@@ -372,7 +372,10 @@ packages/
 - **No server on the phone.** `web/src/backend/index.ts` picks `DeviceBackend` (`backend/device.ts`) when running
   natively (or with `?device` in a browser for previewing) and `HttpBackend` otherwise. All UI code talks to the
   `Backend` interface only. DeviceBackend uses core's `CatalogStore` (parity-tested against the SQLite repo in
-  `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer (only with `?device&demo` in a browser or `demo: true` in tests), persisting to IndexedDB.
+  `server/test/catalog-parity.test.ts`), `PlaylistStore`, `SubsonicClient` and demo synthesizer (only with `?device&demo` in a browser or `demo: true` in tests), persisting to IndexedDB. The library is saved one source at a time (kv `catalog.v2.<provider>` + the list `catalog.v2.providers`), and only
+  the sources whose songs changed (`CatalogStore.takeChanged`; an upsert that changes nothing isn't a change); the single list
+  `catalog.v1` of older versions is moved over at the first start. Load and save times go in the error log as notes (level `info`,
+  `logInfo`, area "library").
 - **Native code** (`android/app/src/main/java/io/github/thegomtor/unifiedplayer/`):
   `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
   READ_EXTERNAL_STORAGE; **Added folders** (`FolderLibrary.java`; Settings › Sources › Add a folder, `AddedFolders` in
@@ -751,7 +754,7 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
-Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
+Then performance: [testing] saving the library (only what changed, see "No server on the phone"), long lists (virtualized), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
 
