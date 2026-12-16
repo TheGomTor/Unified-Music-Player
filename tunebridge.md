@@ -722,7 +722,7 @@ packages/
 2. [done] Radio: song on air + reconnect when a station drops (see "Radio & Podcasts").
 3. [done] Artist page extras (see "Artist info").
 4. [done] Visualizer (see "Visualizer").
-5. [built, testing] Similar music after a search (Deezer related artists; see "Similar music").
+5. [done] Similar music after a search (Deezer related artists; see "Similar music").
 6. SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped.
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app.
