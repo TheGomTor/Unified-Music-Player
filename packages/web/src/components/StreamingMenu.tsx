@@ -18,6 +18,7 @@ const INFO: Record<StreamingService, { label: string; icon: IconName; to: () => 
   spotify: { label: 'Spotify', icon: 'spotify', to: href.spotify },
   tidal: { label: 'TIDAL', icon: 'tidal', to: href.tidal },
   soundcloud: { label: 'SoundCloud', icon: 'soundcloud', to: href.soundcloud },
+  audius: { label: 'Audius', icon: 'audius', to: href.audius },
 };
 
 export function lightOf(on: boolean, configured: boolean): StreamingLight {
@@ -32,8 +33,8 @@ export function overallLight(lights: StreamingLight[]): StreamingLight {
 /** Every streaming service this app has (none on the computer), with its light. */
 export function useStreamingStatus(): StreamingEntry[] {
   const c = useStreamingConfigured();
-  const on = { youtube: useStreamingOn('youtube'), spotify: useStreamingOn('spotify'), tidal: useStreamingOn('tidal'), soundcloud: useStreamingOn('soundcloud') };
-  const has = { youtube: Boolean(backend.youtube), spotify: Boolean(backend.spotify), tidal: Boolean(backend.tidal), soundcloud: Boolean(backend.soundcloud) };
+  const on = { youtube: useStreamingOn('youtube'), spotify: useStreamingOn('spotify'), tidal: useStreamingOn('tidal'), soundcloud: useStreamingOn('soundcloud'), audius: useStreamingOn('audius') };
+  const has = { youtube: Boolean(backend.youtube), spotify: Boolean(backend.spotify), tidal: Boolean(backend.tidal), soundcloud: Boolean(backend.soundcloud), audius: Boolean(backend.audius) };
   return (Object.keys(INFO) as StreamingService[]).filter((s) => has[s]).map((s) => ({
     service: s, label: INFO[s].label, icon: INFO[s].icon, light: lightOf(on[s], c[s]), to: INFO[s].to(),
   }));

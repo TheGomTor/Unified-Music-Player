@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { youtubeToTrack, type SoundCloudPlaylist, type SpotifyAlbum, type TidalAlbum, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
+import { youtubeToTrack, type SoundCloudPlaylist, type AudiusPlaylist, type SpotifyAlbum, type TidalAlbum, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
 import { usePlayer } from '../player/PlayerContext';
 import { showSpotify } from '../spotify/SpotifyView';
@@ -7,6 +7,7 @@ import { showTidal } from '../tidal/TidalView';
 import { useStreamingSetup } from './useStreaming';
 import { showYouTube } from '../youtube/YouTubeView';
 import { showSoundCloud, SoundCloudPlaylistCard } from '../soundcloud/SoundCloudView';
+import { showAudius, AudiusPlaylistCard } from '../audius/AudiusView';
 import { href } from '../ui/router';
 import { Shelf } from './Cards';
 import { TrackList } from './TrackList';
@@ -23,7 +24,8 @@ interface YouTubeHits {
 
 /** Kept outside the component so going back to Search doesn't search (and spend YouTube quota) again. */
 interface SoundCloudHits { query: string; songs: Track[]; next: number | null; playlists: SoundCloudPlaylist[]; playlistsNext: number | null; error: string | null }
-const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHits | null, tidal: null as TidalHits | null, soundcloud: null as SoundCloudHits | null };
+interface AudiusHits { query: string; songs: Track[]; next: number | null; playlists: AudiusPlaylist[]; playlistsNext: number | null; error: string | null }
+const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHits | null, tidal: null as TidalHits | null, soundcloud: null as SoundCloudHits | null, audius: null as AudiusHits | null };
 
 /**
  * Spotify, TIDAL and YouTube sections of the Search page. They search only when `query` changes, which the
@@ -67,6 +69,22 @@ export function StreamingSearch({ query }: { query: string }) {
     return () => { live = false; };
   }, [query, sc, scReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const au = backend.audius;
+  const [audius, setAudius] = useState(memory.audius);
+  const [auBusy, setAuBusy] = useState(false);
+  useEffect(() => { memory.audius = audius; }, [audius]);
+  const auReady = on.audius;
+  useEffect(() => {
+    if (!query || !au || !auReady || audius?.query === query) return;
+    let live = true;
+    setAuBusy(true);
+    Promise.all([au.searchTracks(query), au.searchPlaylists(query).catch(() => null)]).then(
+      ([s, p]) => { if (live) setAudius({ query, songs: s.items, next: s.next, playlists: p?.items ?? [], playlistsNext: p?.next ?? null, error: null }); },
+      (e) => { logError('audius', `Search failed: ${(e as Error).message}`); if (live) setAudius({ query, songs: [], next: null, playlists: [], playlistsNext: null, error: (e as Error).message }); },
+    ).finally(() => { if (live) setAuBusy(false); });
+    return () => { live = false; };
+  }, [query, au, auReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [spotify, setSpotify] = useState(memory.spotify);
   const [youtube, setYoutube] = useState(memory.youtube);
   const [busy, setBusy] = useState({ spotify: false, youtube: false });
@@ -98,11 +116,12 @@ export function StreamingSearch({ query }: { query: string }) {
   }, [query, yt, ytKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only services that are set up get a section (and are mentioned at all).
-  const names = [spReady && 'Spotify', tdReady && 'TIDAL', scReady && 'SoundCloud', ytKey && 'YouTube'].filter(Boolean);
+  const names = [auReady && 'Audius', spReady && 'Spotify', tdReady && 'TIDAL', scReady && 'SoundCloud', ytKey && 'YouTube'].filter(Boolean);
   if (!names.length) return null;
   if (!query) return <p className="muted small pad">Press Search to also search {names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}.</p>;
   return (
     <>
+      {auReady && <AudiusSection query={query} hits={audius?.query === query ? audius : null} busy={auBusy} />}
       {spReady && <SpotifySection query={query} hits={spotify?.query === query ? spotify : null} busy={busy.spotify} />}
       {tdReady && <TidalSection query={query} hits={tidal?.query === query ? tidal : null} busy={tdBusy} />}
       {scReady && <SoundCloudSection query={query} hits={soundcloud?.query === query ? soundcloud : null} busy={scBusy} />}
@@ -160,6 +179,27 @@ function SoundCloudSection({ query, hits, busy }: { query: string; hits: SoundCl
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.playlists.length > 0 && (
         <Shelf title="SoundCloud playlists">{hits.playlists.map((p) => <SoundCloudPlaylistCard key={p.id} p={p} />)}</Shelf>
+      )}
+    </section>
+  );
+}
+
+function AudiusSection({ query, hits, busy }: { query: string; hits: AudiusHits | null; busy: boolean }) {
+  const player = usePlayer();
+  const open = () => {
+    if (hits) showAudius({ query, songs: { items: hits.songs, next: hits.next }, playlists: { items: hits.playlists, next: hits.playlistsNext } });
+    location.hash = href.audius();
+  };
+  const songs = hits?.songs.slice(0, SONGS) ?? [];
+  return (
+    <section className="stream-results" aria-label="Audius results">
+      <Head title="Audius" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
+      {busy && <p className="muted small">Searching Audius…</p>}
+      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits && !hits.error && !hits.songs.length && !hits.playlists.length && <p className="muted small">No Audius results for “{query}”.</p>}
+      {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
+      {hits && hits.playlists.length > 0 && (
+        <Shelf title="Audius playlists">{hits.playlists.map((p) => <AudiusPlaylistCard key={p.id} p={p} />)}</Shelf>
       )}
     </section>
   );

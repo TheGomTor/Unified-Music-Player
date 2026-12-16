@@ -46,6 +46,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String ONEDRIVE_ART_PREFIX = "/_ump_onedrive_art_/";
     static final String SOUNDCLOUD_PREFIX = "/_ump_sc_/";
     static final String SOUNDCLOUD_SEG_PREFIX = "/_ump_scseg_/";
+    static final String AUDIUS_PREFIX = "/_ump_audius_/";
+    private static final Pattern AUDIUS_ID = Pattern.compile("^[A-Za-z0-9]{1,24}$");
     private static final Pattern SC_PART = Pattern.compile("^(\\d{1,20})/(\\d{1,6})$");
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
@@ -79,6 +81,7 @@ public class MediaWebViewClient extends BridgeWebViewClient {
                 String rest = path.substring(SOUNDCLOUD_PREFIX.length());
                 return rest.endsWith(".m3u8") ? serveSoundCloudList(rest.substring(0, rest.length() - 5)) : serveSoundCloud(rest, request);
             }
+            if (path.startsWith(AUDIUS_PREFIX)) return serveAudius(path.substring(AUDIUS_PREFIX.length()), request);
             if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_SEG_PREFIX)) return serveSoundCloudPart(path.substring(SOUNDCLOUD_SEG_PREFIX.length()), request);
         }
         return super.shouldInterceptRequest(view, request);
@@ -300,6 +303,27 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (code != 200 && code != 206) SoundCloudAccess.failed(id, "playing the stream: SoundCloud answered " + code);
         } catch (IOException ignored) { /* proxied says so */ }
         return proxied(c);
+    }
+
+    /**
+     * An Audius song (both editions): the free public API's stream address, which redirects to the file on an Audius
+     * content node, passed through with Range so seeking works and the page's Web Audio sound (EQ, visualizer) applies.
+     */
+    private WebResourceResponse serveAudius(String id, WebResourceRequest request) {
+        if (!AUDIUS_ID.matcher(id).matches()) return status(404, "Not Found");
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(
+                "https://api.audius.co/v1/tracks/" + id + "/stream?app_name=Tunebridge").openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("Accept-Encoding", "identity");
+            String range = header(request, "Range");
+            if (range != null) c.setRequestProperty("Range", range);
+            return proxied(c);
+        } catch (IOException | RuntimeException e) {
+            return status(502, "Bad Gateway");
+        }
     }
 
     /** Passes a cloud file's answer (200/206 with its length and range) on to the WebView. */

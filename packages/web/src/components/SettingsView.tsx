@@ -73,6 +73,7 @@ export function SettingsView() {
       {nativeCar && !HIDE_UNUSED_SOURCES && <CarCard />}
 
       <h3 className="settings-group">Streaming services</h3>
+      {backend.audius && <AudiusCard />}
       {backend.youtube && <YouTubeCard />}
       {backend.spotify && <SpotifyCard />}
       {backend.tidal && <TidalCard />}
@@ -690,6 +691,18 @@ function ServiceFold({ title, service, configured, status, loading, as, onSubmit
 }
 
 /** SoundCloud (Tunebridge 2): nothing to set up; a public profile link lets its likes and playlists be imported. */
+function AudiusCard() {
+  return (
+    <ServiceFold title="Audius" service="audius" configured status="Ready">
+      <p className="muted small">
+        Audius is a free, open music platform. Search it from Search or the Streaming menu, no account needed. Every song
+        anyone can stream is a full song (ones for sale or for supporters only are left out), and they play in Tunebridge's
+        own player, so the EQ, crossfade and visualizer work. Like a song or add it to a playlist to keep it in your library.
+      </p>
+    </ServiceFold>
+  );
+}
+
 function SoundCloudCard() {
   const sc = backend.soundcloud!;
   const [st, setSt] = useState<SoundCloudStatus | null>(null);

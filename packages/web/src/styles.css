@@ -556,6 +556,7 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .pl-source.soundcloud { background: #ff5500; }
 .sc-cover { display: grid; place-items: center; object-fit: cover; aspect-ratio: 1; border-radius: 8px; background: linear-gradient(135deg, #ff7a1a, #ff3300); color: #fff; }
 .sc-cover.round { border-radius: 999px; }
+.au-cover { background: linear-gradient(135deg, #cc0fe0, #7e1bcc); }
 .eyebrow svg { vertical-align: -2px; }
 
 /* Settings › Error log */

@@ -501,6 +501,15 @@ packages/
   the volume. Settings › TIDAL › **Full songs in TIDAL's player (test)**: the key with Copy and steps, then a test that plays a song
   (a saved TIDAL song, else a search, else a TIDAL example) and passes past 32 s (a ≤35 s duration means a preview), logged; then the
   switch `ump.tidalEmbed.v1` (`ump.tidalEmbedTested.v1`). With it off TIDAL songs use the SDK player (previews).
+- **Audius (both editions)** (`core/src/audius.ts` `AudiusClient`, `audiusPlayable`, `audiusToTrack`; `backend/audius.ts` `AudiusService`
+  = `backend.audius`; `audius/AudiusView.tsx`): Audius's free public API (`api.audius.co/v1`, `app_name=Tunebridge`, no key or
+  sign-in; allowed by its terms). Only songs anyone can stream in full: deleted, not streamable and gated songs (`stream_conditions`,
+  e.g. pay or follow to unlock) are left out. `#/audius` (Songs / Playlists / Artists search, Load more), `#/audius/playlist/<id>`,
+  `#/audius/user/<id>`, and an Audius section first in unified Search (submitted queries). Songs (`audius:<id>`, cover on
+  `Track.artworkUrl`) are saved like SoundCloud's (like, playlist, queue save); no profile import. **Playback in our own player**:
+  `streamUrl` = `/_ump_audius_/<id>`, which `MediaWebViewClient` (every edition) answers by opening `/tracks/<id>/stream`, following its
+  redirect and passing Range through, so seeking, EQ, crossfade, levelling and the visualizer work. On/off switch `ump.streamingOn.v1`
+  `audius`; Settings card always "Ready". Placeholder covers are purple (`.au-cover`).
 - **SoundCloud (Tunebridge 2 only)** (`core/src/soundcloud.ts` `SoundCloudClient`, `findSoundCloudClientId`, `soundCloudPlayable`,
   `soundCloudToTrack`, `cleanSoundCloudLink`; `backend/soundcloud.ts` `SoundCloudService` = `backend.soundcloud`;
   `soundcloud/SoundCloudView.tsx`; `SoundCloudAccess.java`, `SoundCloudPlugin.java`; flag `SOUNDCLOUD_ENABLED` = personal edition):
@@ -757,6 +766,7 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
+Then more services (both editions, one chunk each): [testing] Audius, Mixcloud, Emby, Funkwhale.
 Then performance: [done] saving the library (only what changed, see "No server on the phone"), long lists (virtualized), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
@@ -925,6 +935,8 @@ See `.env.example`. Summary:
   off/Wi-Fi only, older copy when offline.
 - `core/test/similar.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (similar music): exact-name
   match, mixing top songs, Deezer errors, cache, off/Wi-Fi only.
+- `core/test/audius.test.ts`, `web/test/device-backend.test.ts` (Audius): gated/unstreamable songs left out, paging, playlists with
+  left-out counts, errors, stream address through the proxy, saved songs keep their cover, off when not wanted.
 - `core/test/soundcloud.test.ts`, `web/test/device-backend.test.ts` (SoundCloud): client ID found in the site's scripts and again
   when refused, Go+/previews/opus-only left out, playlists with bare song ids in order, profile links and likes paging, saved
   songs keep their cover, stream address, picked profile import, off in 1.x.
