@@ -312,6 +312,9 @@ export class PlayerController {
     if (currentItem(this.queue)?.uid === uid || this.visibleOnly(currentItem(this.queue)?.track)) this.engine.pause();
   }
 
+  /** The song that plays next, as far as is known now (for fetching its cover early). */
+  upNext(): Track | null { return this.nextPlayable(); }
+
   /** The next track to preload: while hidden, YouTube songs will be skipped, so look past them. */
   private nextPlayable(): Track | null {
     if (this.queue.ended) return null;

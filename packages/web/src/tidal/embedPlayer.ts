@@ -1,7 +1,7 @@
 import { isTidalTrack, type Track } from '@ump/core';
 import type { ExternalEvents, ExternalPlayer } from '../player/engine';
 import type { NostrKey } from './nostr';
-import { logWarn } from '../log/errorLog';
+import { logInfo, logWarn } from '../log/errorLog';
 
 export const TIDAL_EMBED_ORIGIN = 'https://embed.tidal.com';
 const ON_KEY = 'ump.tidalEmbed.v1';
@@ -139,6 +139,14 @@ export class TidalEmbedPlayer implements ExternalPlayer {
   readonly canSeek = false;
   private host: HTMLDivElement | null = null;
   private frame: HTMLIFrameElement | null = null;
+  /** A second, unseen player that loads the next TIDAL song ahead of time, so it starts without a page load. */
+  private standby: HTMLIFrameElement | null = null;
+  private standbyId: string | null = null;
+  private standbyReady = false;
+  /** When the song was asked for, and whether it came from the standby player (for a timing note in the log). */
+  private loadedAt = 0;
+  private fromStandby = false;
+  private startNoted = false;
   private events: ExternalEvents | null = null;
   private id: string | null = null;
   private stage: HTMLElement | null = null;
@@ -212,8 +220,40 @@ export class TidalEmbedPlayer implements ExternalPlayer {
     this.ensureHost();
     this.lastStep = '';
     this.heardFrame = false;
-    if (this.frame) this.frame.src = `${TIDAL_EMBED_ORIGIN}/tracks/${encodeURIComponent(track.sourceId)}?disableAnalytics=true`;
+    this.loadedAt = Date.now();
+    this.startNoted = false;
+    this.fromStandby = false;
+    if (this.standby && this.standbyId === track.sourceId) {
+      // Already loaded by prepare(): swap the players; the old one is emptied.
+      const old = this.frame;
+      this.frame = this.standby;
+      this.standby = old;
+      this.ready = this.standbyReady;
+      this.heardFrame = this.standbyReady;
+      this.fromStandby = true;
+      this.standbyId = null;
+      this.standbyReady = false;
+      this.styleFrames();
+      if (old) old.src = 'about:blank';
+      if (opts.autoplay && this.ready) this.send('play');
+    } else if (this.frame) this.frame.src = embedUrl(track.sourceId);
     if (opts.autoplay) this.watchStart();
+  }
+
+  /** The engine calls this when a TIDAL song is next: load it in the standby player, paused and out of sight. */
+  prepare(track: Track) {
+    if (!this.handles(track) || track.sourceId === this.id || track.sourceId === this.standbyId) return;
+    this.ensureHost();
+    if (!this.standby) return;
+    this.standbyId = track.sourceId;
+    this.standbyReady = false;
+    this.standby.src = embedUrl(track.sourceId);
+  }
+
+  private styleFrames() {
+    const shown = 'position:absolute;inset:0;width:100%;height:100%;border:0';
+    if (this.frame) this.frame.style.cssText = shown;
+    if (this.standby) this.standby.style.cssText = `${shown};opacity:0;pointer-events:none;z-index:-1`;
   }
 
   /** A song asked to play that hasn't started within 30 s fails with the reason, so the queue moves on. */
@@ -269,21 +309,33 @@ export class TidalEmbedPlayer implements ExternalPlayer {
     const host = document.createElement('div');
     host.className = this.visible ? 'yt-host tidal-host shown' : 'yt-host tidal-host';
     host.style.visibility = 'hidden';
-    const f = document.createElement('iframe');
-    f.allow = 'autoplay; encrypted-media';
-    f.title = 'TIDAL player';
-    f.style.cssText = 'width:100%;height:100%;border:0';
-    host.appendChild(f);
+    const make = (title: string) => {
+      const f = document.createElement('iframe');
+      f.allow = 'autoplay; encrypted-media';
+      f.title = title;
+      host.appendChild(f);
+      return f;
+    };
+    this.frame = make('TIDAL player');
+    // The Settings test's player only plays the one song it's asked for.
+    this.standby = this.visible ? null : make('TIDAL player (next song)');
     document.body.appendChild(host);
     this.host = host;
-    this.frame = f;
+    this.styleFrames();
     return host;
   }
 
   private onMessage(e: MessageEvent) {
-    if (e.origin !== TIDAL_EMBED_ORIGIN || !this.frame || e.source !== this.frame.contentWindow) return;
+    if (e.origin !== TIDAL_EMBED_ORIGIN || !this.frame) return;
     const d = e.data as Record<string, unknown> | null;
     if (!d || d.ump !== 'tidal-embed') return;
+    if (this.standby && e.source === this.standby.contentWindow) {
+      // The standby player only signs in (so the next song starts signed in) and says when it's ready.
+      if (d.type === 'nostr') void this.answerNostr(d, this.standby);
+      else if (d.type === 'ready') this.standbyReady = true;
+      return;
+    }
+    if (e.source !== this.frame.contentWindow) return;
     this.heardFrame = true;
     if (d.type === 'stage') {
       const step = String(d.step ?? '');
@@ -291,7 +343,7 @@ export class TidalEmbedPlayer implements ExternalPlayer {
       if (step === 'no-play-button' || step === 'no-media' || step === 'start-not-signed-in') logWarn('tidal', `Embed: ${step}`);
       return;
     }
-    if (d.type === 'nostr') { void this.answerNostr(d); return; }
+    if (d.type === 'nostr') { void this.answerNostr(d, this.frame); return; }
     if (d.type === 'login') {
       this.onLogin?.({ state: d.state === 'error' ? 'error' : 'pressing', message: typeof d.message === 'string' ? d.message : undefined });
       if (d.state === 'error') this.onNotice?.(`TIDAL sign-in: ${String(d.message ?? 'refused')}`);
@@ -314,15 +366,22 @@ export class TidalEmbedPlayer implements ExternalPlayer {
       this.events.ended();
       return;
     }
-    if (!paused) { this.heard = Math.max(this.heard, currentTime); this.clearStart(); }
+    if (!paused) {
+      this.heard = Math.max(this.heard, currentTime);
+      this.clearStart();
+      if (!this.startNoted && currentTime > 0) {
+        this.startNoted = true;
+        logInfo('tidal', `Song started in ${((Date.now() - this.loadedAt) / 1000).toFixed(1)} s (${this.fromStandby ? 'loaded ahead' : 'loaded when asked'})`);
+      }
+    }
     const status = d.event === 'waiting' ? 'loading' : paused ? (this.wantPlay && d.event !== 'pause' ? 'loading' : 'paused') : 'playing';
     // A pause pressed inside TIDAL's player counts as the user's pause.
     if (d.event === 'pause' && this.wantPlay && currentTime > 0) this.wantPlay = false;
     this.events.state({ status, currentTime, ...(duration > 0 ? { duration } : {}) });
   }
 
-  private async answerNostr(d: Record<string, unknown>) {
-    const reply = (m: Record<string, unknown>) => this.frame?.contentWindow?.postMessage({ ump: 'tidal-embed-reply', id: d.id, ...m }, TIDAL_EMBED_ORIGIN);
+  private async answerNostr(d: Record<string, unknown>, frame: HTMLIFrameElement | null) {
+    const reply = (m: Record<string, unknown>) => frame?.contentWindow?.postMessage({ ump: 'tidal-embed-reply', id: d.id, ...m }, TIDAL_EMBED_ORIGIN);
     try {
       if (d.method === 'getPublicKey') reply({ result: (await this.key.publicKey()).hex });
       else if (d.method === 'signEvent') reply({ result: await this.key.signLogin(d.params) });
@@ -330,3 +389,5 @@ export class TidalEmbedPlayer implements ExternalPlayer {
     } catch (err) { reply({ error: err instanceof Error ? err.message : String(err) }); }
   }
 }
+
+const embedUrl = (id: string) => `${TIDAL_EMBED_ORIGIN}/tracks/${encodeURIComponent(id)}?disableAnalytics=true`;

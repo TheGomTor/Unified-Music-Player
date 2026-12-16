@@ -1,6 +1,6 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
 import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, ArtistInfoAnswer, SimilarAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
-import type { SoundCloudPage, SoundCloudPlaylist, SoundCloudUser } from '@ump/core';
+import type { SoundCloudPage, SoundCloudPlaylist, SoundCloudUser, AudiusPage, AudiusPlaylist, AudiusUser } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
@@ -41,6 +41,17 @@ export interface PlaylistImporter {
   importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped?: { name: string; reason: string }[] }>;
   /** Fetches an imported playlist again (app playlist id + the service's playlist id from its `source`). */
   updatePlaylist(appId: number, remoteId: string): Promise<void>;
+}
+
+/** Audius (both editions): search, playlists/albums and artists through its free public API; no sign-in. */
+export interface AudiusSource {
+  searchTracks(q: string, offset?: number): Promise<AudiusPage<Track>>;
+  searchPlaylists(q: string, offset?: number): Promise<AudiusPage<AudiusPlaylist>>;
+  searchUsers(q: string, offset?: number): Promise<AudiusPage<AudiusUser>>;
+  playlist(id: string): Promise<{ playlist: AudiusPlaylist; tracks: Track[]; leftOut: number }>;
+  user(id: string): Promise<AudiusUser>;
+  userTracks(id: string, offset?: number): Promise<AudiusPage<Track>>;
+  userPlaylists(id: string): Promise<AudiusPlaylist[]>;
 }
 
 /** SoundCloud (Tunebridge 2 only): search, playlists, artists and a picked import of a public profile; no sign-in. */
@@ -382,6 +393,8 @@ export interface Backend {
   youtubeAccount?: YouTubeAccountSource;
   /** Only on-device, Tunebridge 2: SoundCloud. */
   soundcloud?: SoundCloudSource;
+  /** Only on-device: Audius. */
+  audius?: AudiusSource;
 }
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */

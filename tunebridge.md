@@ -87,6 +87,7 @@ packages/
   albums of that genre (all songs if there's no genre or none of its songs have a cover). Four covers make a 2×2 mosaic,
   1–3 show the first one, none falls back to the coloured name tile. Recomputed from the songs every time (the `art`
   field of `PlaylistSummary` on both backends; the playlist page computes it from its entries), so nothing is stored.
+- **Covers early:** `usePrefetchCovers` (PlayerContext) fetches the current and next song's big cover (`controller.upNext()`), and Now Playing's cover loads eagerly.
 - **Albums and artists** are grouped by `core/browse.ts` (album artist, falling back to artist; case- and
   accent-insensitive) on both backends, so the server and the phone agree. "Recently added" uses `added_at`, kept
   across syncs; its **Clear** (Home) asks: "Just clear the list" (only albums added after that moment show, localStorage
@@ -322,6 +323,12 @@ packages/
   a stop function) routes the playing element through `WebAudioSound` like a sound setting would (`wantsGraph`), and
   `readSpectrum`/`readWave` read the per-element analyser (before volume and fades). Drawing runs only while it's on screen and
   stops on `visibilitychange`/`umphidden` (Tunebridge 2 keeps the page "visible"); routing stays once made, which sounds the same.
+- **Long lists** (`ui/virtual.ts` `useWindowedRows`, `visibleRange`; used by `components/TrackList.tsx`, so every song list):
+  from 80 rows on, only the rows near the screen are drawn (12 above and below), with padding standing in for the rest, so big
+  lists open and scroll fast and only those rows re-render on each player tick. It follows whatever scrolls around the list
+  (`.main`, a sheet, or the page) and measures a drawn row's height (`data-vrow`), so looks with other row sizes work. Behaviour
+  is unchanged (swipes, menu, Select). Lists of 500+ songs note their first draw time in the error log (area "lists", at most
+  once a minute).
 - **Media-session service (Android):** sending "playing" starts `@capgo/capacitor-media-session`'s foreground service,
   and "none" before it reached `startForeground` crashes the app on Android 12+ (ForegroundServiceDidNotStartInTimeException).
   So `player/mediaSession.ts` holds back "none" for 3 s after "playing" (`createPlaybackStateGate`), a loaded song that
@@ -497,10 +504,19 @@ packages/
   messages. Messages: frame → page `{ump:'tidal-embed', type: ready|media|login|nostr}`, page → frame `tidal-embed-cmd` /
   `tidal-embed-reply`, both checked by origin and source. The embed plays out of sight: only the song's cover shows (Now Playing and the mini player). Its
   `.yt-host.tidal-host` follows a stage like YouTube's (`useStagePlayer` in Player.tsx; in Now Playing `TidalHiddenStage`, the whole
-  screen) and is fully transparent with taps passing through (`opacity: 0`), so it keeps playing unseen; only the Settings test shows it (`visible`, class `shown`). It can't seek (`ExternalPlayer.canSeek = false`, `engine.canSeek`, scrubber disabled) or set
+  screen) and is fully transparent with taps passing through (`opacity: 0`), so it keeps playing unseen; only the Settings test shows it (`visible`, class `shown`). A second, unseen embed (`standby`) loads the next TIDAL song when the engine calls `prepare()`, signs in there too, and `load()` swaps to it instead of loading a page (the old one goes to about:blank); each start is logged (`Song started in N s`, loaded ahead / when asked). It can't seek (`ExternalPlayer.canSeek = false`, `engine.canSeek`, scrubber disabled) or set
   the volume. Settings › TIDAL › **Full songs in TIDAL's player (test)**: the key with Copy and steps, then a test that plays a song
   (a saved TIDAL song, else a search, else a TIDAL example) and passes past 32 s (a ≤35 s duration means a preview), logged; then the
   switch `ump.tidalEmbed.v1` (`ump.tidalEmbedTested.v1`). With it off TIDAL songs use the SDK player (previews).
+- **Audius (both editions)** (`core/src/audius.ts` `AudiusClient`, `audiusPlayable`, `audiusToTrack`; `backend/audius.ts` `AudiusService`
+  = `backend.audius`; `audius/AudiusView.tsx`): Audius's free public API (`api.audius.co/v1`, `app_name=Tunebridge`, no key or
+  sign-in; allowed by its terms). Only songs anyone can stream in full: deleted, not streamable and gated songs (`stream_conditions`,
+  e.g. pay or follow to unlock) are left out. `#/audius` (Songs / Playlists / Artists search, Load more), `#/audius/playlist/<id>`,
+  `#/audius/user/<id>`, and an Audius section first in unified Search (submitted queries). Songs (`audius:<id>`, cover on
+  `Track.artworkUrl`) are saved like SoundCloud's (like, playlist, queue save); no profile import. **Playback in our own player**:
+  `streamUrl` = `/_ump_audius_/<id>`, which `MediaWebViewClient` (every edition) answers by opening `/tracks/<id>/stream`, following its
+  redirect and passing Range through, so seeking, EQ, crossfade, levelling and the visualizer work. On/off switch `ump.streamingOn.v1`
+  `audius`; Settings card always "Ready". Placeholder covers are purple (`.au-cover`).
 - **SoundCloud (Tunebridge 2 only)** (`core/src/soundcloud.ts` `SoundCloudClient`, `findSoundCloudClientId`, `soundCloudPlayable`,
   `soundCloudToTrack`, `cleanSoundCloudLink`; `backend/soundcloud.ts` `SoundCloudService` = `backend.soundcloud`;
   `soundcloud/SoundCloudView.tsx`; `SoundCloudAccess.java`, `SoundCloudPlugin.java`; flag `SOUNDCLOUD_ENABLED` = personal edition):
@@ -540,8 +556,8 @@ packages/
   browser and comes back to `unifiedplayer://tidal-callback` (intent-filter; `authResult` event). The SDK stores the tokens
   encrypted and refreshes them; JS only asks `token()` for a current one (plus the user id). `TidalAuth` is one instance per
   process, so a changed client ID needs an app restart (`restartNeeded`). **API**: `openapi.tidal.com/v2` (JSON:API,
-  cursor paging); calls go through the plugin's `request()` (no CORS in the WebView; only that host). Search = search ids,
-  then `/tracks?filter[id]&include=artists,albums` and `/albums?filter[id]&include=artists,coverArt` (batches of 20).
+  cursor paging); calls go through the plugin's `request()` (no CORS in the WebView; only that host). Search = search ids (songs show before albums in unified Search),
+  then `/tracks?filter[id]&include=artists,albums,albums.coverArt` (batches in parallel; without `albums.coverArt` after a 400, then the albums' covers) and `/albums?filter[id]&include=artists,coverArt` (batches of 20).
   **Playback**: TIDAL's player (ExoPlayer) inside the app, so TIDAL songs mix in the one queue and keep playing with the
   screen off; `tidal/externalPlayer.ts` mirrors `playerState` (polled every 500 ms while playing), `ended` and
   `playerError` (TIDAL's error code is shown in the notice). The player is set to stereo AAC 320 (`immersiveAudio = false`, quality HIGH; the SDK defaults to Dolby Atmos + LOW). On a server error (code `0:<status>:…`) the plugin requests `/trackManifests/{id}` itself and adds TIDAL's own reason, which the SDK drops. An `ended` before any position was heard counts as a failure, not the end of the song. Without a subscription, or on TIDAL's basic client access tier (THIRD_PARTY; previewReason HIGHER_ACCESS_TIER, the user's case with a paid plan), TIDAL plays 30-second previews; the plugin also reports a preview without a reason; `preview` in the state triggers a notice
@@ -729,7 +745,7 @@ packages/
   services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
   as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
   set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
-  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). **Open all / Close all** at the top. Closed
+  that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). The Streaming services cards and the Streaming menu sheet are in alphabetical order (Radio & Podcasts last in the sheet). **Open all / Close all** at the top. Closed
   bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
   the service's card before scrolling to it (`setFoldOpen`).
 - **About Tunebridge** (`components/AboutCard.tsx`, last card in Settings › Backup & help, closed by default): the app's version and
@@ -757,7 +773,8 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
-Then performance: [done] saving the library (only what changed, see "No server on the phone"), long lists (virtualized), YouTube quality test, storage + battery.
+Then more services (both editions, one chunk each): [done] Audius; then Mixcloud, Emby, Funkwhale.
+Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
 
@@ -925,6 +942,8 @@ See `.env.example`. Summary:
   off/Wi-Fi only, older copy when offline.
 - `core/test/similar.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (similar music): exact-name
   match, mixing top songs, Deezer errors, cache, off/Wi-Fi only.
+- `core/test/audius.test.ts`, `web/test/device-backend.test.ts` (Audius): gated/unstreamable songs left out, paging, playlists with
+  left-out counts, errors, stream address through the proxy, saved songs keep their cover, off when not wanted.
 - `core/test/soundcloud.test.ts`, `web/test/device-backend.test.ts` (SoundCloud): client ID found in the site's scripts and again
   when refused, Go+/previews/opus-only left out, playlists with bare song ids in order, profile links and likes paging, saved
   songs keep their cover, stream address, picked profile import, off in 1.x.

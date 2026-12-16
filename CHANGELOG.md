@@ -5,6 +5,15 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.35 (build #241)
+- **Audius**: search songs, playlists and artists (Streaming › Audius and in Search), save and like them, and play full songs in
+  Tunebridge's own player (seeking, EQ, crossfade, visualizer). Free, nothing to set up; locked songs are left out.
+- Streaming services in Settings and the Streaming menu are in alphabetical order.
+- Long song lists (Songs, Liked, big playlists and albums) only draw the rows on screen, so they open and scroll quickly.
+- TIDAL (Tunebridge 2): the next TIDAL song loads ahead in a hidden player so it starts sooner; TIDAL search shows songs first
+  and needs one request less. Each TIDAL start time goes in the error log.
+- Covers of the playing and next song are fetched early, so Now Playing shows them at once.
+
 ## 1.3.30 (build #236)
 - SoundCloud (Tunebridge 2 only): songs SoundCloud now sends only as AAC play again, in the app's own player (EQ, crossfade, visualizer and skipping forward work). The error log says at which step a SoundCloud song failed.
 
