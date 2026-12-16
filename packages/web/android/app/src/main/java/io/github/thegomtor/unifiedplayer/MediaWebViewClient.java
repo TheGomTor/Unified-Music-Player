@@ -228,10 +228,39 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             String n = m.group(2);
             java.net.HttpURLConnection c = SoundCloudAccess.part(bridge.getContext(), id, Integer.parseInt(n), header(request, "Range"));
             int code = c.getResponseCode();
-            if (code != 200 && code != 206) SoundCloudAccess.failed(id, "playing the stream: part " + n + ", SoundCloud answered " + code);
-            WebResourceResponse r = proxied(c);
-            if ((code == 200 || code == 206) && r.getStatusCode() != code) SoundCloudAccess.failed(id, "playing the stream: part " + n + " couldn't be passed on");
-            return r;
+            if (code != 200 && code != 206) {
+                SoundCloudAccess.failed(id, "playing the stream: part " + n + ", SoundCloud answered " + code);
+                c.disconnect();
+                return status(code == 404 ? 404 : code == 403 ? 403 : 502, "SoundCloud Error");
+            }
+            // Read whole (parts are a few hundred KB) and handed over with its exact length: a part streamed straight
+            // through broke off for the page's player with no answer.
+            String cr = c.getHeaderField("Content-Range");
+            String mime = c.getContentType();
+            byte[] body;
+            try (java.io.InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream(256 * 1024);
+                byte[] chunk = new byte[64 * 1024];
+                int k;
+                while ((k = in.read(chunk)) != -1) {
+                    buf.write(chunk, 0, k);
+                    if (buf.size() > 32 * 1024 * 1024) throw new IOException("part too big");
+                }
+                body = buf.toByteArray();
+            } catch (IOException e) {
+                SoundCloudAccess.failed(id, SoundCloudAccess.step("playing the stream: reading part " + n, e).getMessage());
+                return status(502, "Bad Gateway");
+            } finally {
+                c.disconnect();
+            }
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "no-store");
+            h.put("Content-Length", String.valueOf(body.length));
+            if (code == 206 && cr != null) h.put("Content-Range", cr);
+            if (mime == null || !(mime.startsWith("audio/") || mime.startsWith("video/"))) mime = "audio/mp4";
+            int semi = mime.indexOf(';');
+            if (semi > 0) mime = mime.substring(0, semi).trim();
+            return new WebResourceResponse(mime, null, code, code == 206 ? "Partial Content" : "OK", h, new ByteArrayInputStream(body));
         } catch (Exception e) {
             SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("playing the stream", e).getMessage());
             return status(502, "Bad Gateway");
