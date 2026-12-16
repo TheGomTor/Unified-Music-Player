@@ -121,6 +121,11 @@ export interface EngineOptions {
   /** Timer for crossfade steps (tests pass a fake). */
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (id: unknown) => void;
+  /**
+   * Plays a URL the element can't play by itself (e.g. an HLS list through hls.js): returns how to let go of it, or
+   * null to set the element's src as usual.
+   */
+  attachStream?: (el: AudioLike, url: string) => (() => void) | null;
 }
 
 const defaultSameOrigin = (url: string) => {
@@ -193,12 +198,15 @@ export class PlaybackEngine {
   private silentSince: number | null = null;
   /** "ended" was already reported for this load (skip silence / crossfade report it early). */
   private endedSent = false;
-  private opts: Required<Omit<EngineOptions, 'processor' | 'externalEffects'>> & Pick<EngineOptions, 'processor' | 'externalEffects'>;
+  private opts: Required<Omit<EngineOptions, 'processor' | 'externalEffects' | 'attachStream'>> & Pick<EngineOptions, 'processor' | 'externalEffects' | 'attachStream'>;
+  /** Elements playing through attachStream, and how to let go. */
+  private streams = new Map<AudioLike, () => void>();
 
   constructor(private createAudio: () => AudioLike, private urlFor: (t: Track) => string = (t) => `/api/tracks/${encodeURIComponent(t.id)}/stream`, opts: EngineOptions = {}) {
     this.opts = {
       processor: opts.processor,
       externalEffects: opts.externalEffects,
+      attachStream: opts.attachStream,
       sameOrigin: opts.sameOrigin ?? defaultSameOrigin,
       now: opts.now ?? (() => Date.now()),
       setInterval: opts.setInterval ?? ((fn, ms) => setInterval(fn, ms)),
@@ -488,9 +496,8 @@ export class PlaybackEngine {
       const url = this.liveUrl(track);
       this.elementFor('active', url);
       this.fades.delete(this.active);
-      this.active.src = url;
       this.active.preload = 'auto';
-      this.active.load();
+      this.setSource(this.active, url);
       if (this._state.status === 'error') return;
     }
     this.updateVolume(this.active);
@@ -535,9 +542,8 @@ export class PlaybackEngine {
     this.elementFor('standby', url);
     this.fades.delete(this.standby);
     this.standby.preload = 'auto';
-    this.standby.src = url;
+    this.setSource(this.standby, url);
     this.updateVolume(this.standby);
-    this.standby.load();
   }
 
   // ---------- crossfade & skip silence ----------
@@ -746,7 +752,22 @@ export class PlaybackEngine {
     }
   }
 
+  /** Points an element at a URL: through attachStream when it takes the URL, else the element's own src. */
+  private setSource(a: AudioLike, url: string) {
+    this.detachStream(a);
+    const release = this.opts.attachStream?.(a, url) ?? null;
+    if (release) { this.streams.set(a, release); return; }
+    a.src = url;
+    a.load();
+  }
+
+  private detachStream(a: AudioLike) {
+    const release = this.streams.get(a);
+    if (release) { this.streams.delete(a); release(); }
+  }
+
   private clearSlot(a: AudioLike) {
+    this.detachStream(a);
     a.pause();
     a.removeAttribute('src');
     a.load();

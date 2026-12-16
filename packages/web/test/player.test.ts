@@ -33,6 +33,21 @@ describe('PlaybackEngine', () => {
     expect(active()!.src).toBe('/s/local:L1');
   });
 
+  it('hands URLs an attached stream player takes to it, and lets go when the element moves on', async () => {
+    const attached: string[] = []; const released: string[] = [];
+    const e = new PlaybackEngine(() => new FakeAudio(), (t) => (t.providerId === 'sc' ? `/sc/${t.sourceId}.m3u8` : `/s/${t.id}`), {
+      attachStream: (_el, u) => (u.endsWith('.m3u8') ? (attached.push(u), () => { released.push(u); }) : null),
+    });
+    e.load(tr('A', 'sc'), { autoplay: false });
+    expect(attached).toEqual(['/sc/A.m3u8']);
+    expect(FakeAudio.all.some((a) => a.src === '/sc/A.m3u8')).toBe(false); // the element's own src isn't used
+    e.preload(tr('B', 'sc'));
+    expect(attached).toEqual(['/sc/A.m3u8', '/sc/B.m3u8']);
+    e.load(tr('L1'), { autoplay: false });
+    expect(released).toContain('/sc/A.m3u8');
+    expect(FakeAudio.all.some((a) => a.src === '/s/local:L1')).toBe(true);
+  });
+
   it('swaps to the preloaded element for gapless transitions (no reload)', async () => {
     engine.load(tr('L1'));
     engine.preload(tr('S2'));
@@ -161,6 +176,19 @@ describe('PlayerController', () => {
     await flush();
     expect(player.getSnapshot().current!.id).toBe('local:L3');
     expect(player.getSnapshot().notice).toMatch(/Skipped "S2"/);
+  });
+
+  it('asks the source of a failed song why, and logs the answer', async () => {
+    const { getLog } = await import('../src/log/errorLog');
+    const asked: string[] = [];
+    player.explainError = (id) => { asked.push(id); return Promise.resolve(id === 'mock:S2' ? { area: 'soundcloud', reason: 'asking for the stream address: SoundCloud answered 403' } : null); };
+    FakeAudio.failing.add('/s/mock:S2');
+    player.playTracks(mixed());
+    await flush();
+    active()!.end();
+    await flush();
+    expect(asked).toContain('mock:S2');
+    expect(getLog().some((e) => e.area === 'soundcloud' && /S2: asking for the stream address: SoundCloud answered 403/.test(e.message))).toBe(true);
   });
 
   it('stops skipping when every track fails', async () => {
@@ -835,5 +863,25 @@ describe('restoring the saved song waits for the library', () => {
     c.play();
     release(); await ready; await Promise.resolve();
     expect(loads).toEqual([{ id: 'local:1', autoplay: true }]);
+  });
+});
+
+import { describeHlsError } from '../src/player/hlsStream';
+describe('HLS stream errors', () => {
+  it('say which part failed and what the phone answered', () => {
+    expect(describeHlsError({ type: 'networkError', details: 'fragLoadError', frag: { url: 'https://localhost/_ump_scseg_/7/3', sn: 3 }, response: { code: 502, text: 'Bad Gateway' } }))
+      .toBe('networkError: fragLoadError · part 3 · answered 502 Bad Gateway');
+    expect(describeHlsError({ type: 'networkError', details: 'fragLoadError', frag: { url: '/_ump_scseg_/7/0', sn: 'initSegment' }, response: { code: 0 } }))
+      .toBe('networkError: fragLoadError · start part 0 · no answer (connection failed)');
+  });
+});
+
+import { probePart } from '../src/player/hlsStream';
+describe('HLS part probe', () => {
+  it('reports what a part request got, or why it failed', async () => {
+    const ok = (async () => new Response(new Uint8Array(5), { status: 200, headers: { 'content-type': 'audio/mp4', 'content-length': '5' } })) as unknown as typeof fetch;
+    expect(await probePart('/x', ok)).toBe('200 audio/mp4, 5 bytes (said 5)');
+    const bad = (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    expect(await probePart('/x', bad)).toBe('failed: TypeError: Failed to fetch');
   });
 });

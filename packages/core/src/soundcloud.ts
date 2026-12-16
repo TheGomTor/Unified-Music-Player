@@ -69,14 +69,21 @@ export function soundCloudArt(url: string | null | undefined, size = 't500x500')
 
 /** The transcoding Tunebridge plays: a full (not snipped) MP3, progressive first, then MP3 over HLS. */
 export function pickTranscoding(t: SoundCloudRawTrack): SoundCloudTranscoding | null {
+  // Never a preview, and only plain HLS/progressive (not the encrypted streams).
   const list = (t.media?.transcodings ?? []).filter((x) => x.url && !x.snipped);
-  const mp3 = (x: SoundCloudTranscoding) => /mpeg|mp3/i.test(x.format?.mime_type ?? '') || /mp3/i.test(x.preset ?? '');
-  return list.find((x) => x.format?.protocol === 'progressive' && mp3(x))
-    ?? list.find((x) => x.format?.protocol === 'hls' && mp3(x))
+  // MP3 is "audio/mpeg"; "audio/mpegurl" is an HLS playlist type (SoundCloud's adaptive stream), not MP3.
+  const mp3 = (x: SoundCloudTranscoding) => /^audio\/mpeg\s*(;|$)/i.test(x.format?.mime_type ?? '') || /(^|_)mp3(_|$)/i.test(x.preset ?? '');
+  const aac = (x: SoundCloudTranscoding) => /^audio\/mp4/i.test(x.format?.mime_type ?? '') && (/mp4a/i.test(x.format?.mime_type ?? '') || /^aac/i.test(x.preset ?? ''));
+  const hls = (x: SoundCloudTranscoding) => x.format?.protocol === 'hls';
+  // The phone plays these through hls.js: the AAC stream first (160 kbit/s), then MP3 over HLS, then the progressive MP3.
+  return list.find((x) => hls(x) && aac(x) && /160/.test(x.preset ?? ''))
+    ?? list.find((x) => hls(x) && aac(x))
+    ?? list.find((x) => hls(x) && mp3(x))
+    ?? list.find((x) => x.format?.protocol === 'progressive' && mp3(x))
     ?? null;
 }
 
-/** Whether anyone can hear the whole song in our player: not Go+ only, not a preview, not blocked, with a full MP3. */
+/** Whether anyone can hear the whole song in our player: not Go+ only, not a preview, not blocked, with a full AAC or MP3 stream. */
 export function soundCloudPlayable(t: SoundCloudRawTrack): boolean {
   if (t.policy === 'SNIP' || t.policy === 'BLOCK') return false;
   if (t.streamable === false) return false;

@@ -285,4 +285,8 @@ export interface RadioNative {
 export const nativeRadio: RadioNative | null = Capacitor.isNativePlatform() ? registerPlugin<RadioNative>('Radio') : null;
 
 /** SoundCloud songs' stream proxy (SoundCloudPlugin.java, Tunebridge 2): takes the client ID the page found. */
-export const nativeSoundCloud = registerPlugin<{ setClientId(o: { id: string }): Promise<{ ok: boolean }> }>('SoundCloud');
+export const nativeSoundCloud = registerPlugin<{
+  setClientId(o: { id: string }): Promise<{ ok: boolean }>;
+  /** Why the stream proxy couldn't play a song (asked once; then forgotten). */
+  lastError(o: { id: string }): Promise<{ reason?: string | null }>;
+}>('SoundCloud');

@@ -45,6 +45,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     static final String ONEDRIVE_PREFIX = "/_ump_onedrive_/";
     static final String ONEDRIVE_ART_PREFIX = "/_ump_onedrive_art_/";
     static final String SOUNDCLOUD_PREFIX = "/_ump_sc_/";
+    static final String SOUNDCLOUD_SEG_PREFIX = "/_ump_scseg_/";
+    private static final Pattern SC_PART = Pattern.compile("^(\\d{1,20})/(\\d{1,6})$");
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
@@ -73,7 +75,11 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (path.startsWith(DRIVE_PREFIX)) return serveDrive(path.substring(DRIVE_PREFIX.length()), request);
             if (path.startsWith(ONEDRIVE_ART_PREFIX)) return serveOneDriveArt(Uri.decode(path.substring(ONEDRIVE_ART_PREFIX.length())));
             if (path.startsWith(ONEDRIVE_PREFIX)) return serveOneDrive(Uri.decode(path.substring(ONEDRIVE_PREFIX.length())), request);
-            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_PREFIX)) return serveSoundCloud(path.substring(SOUNDCLOUD_PREFIX.length()), request);
+            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_PREFIX)) {
+                String rest = path.substring(SOUNDCLOUD_PREFIX.length());
+                return rest.endsWith(".m3u8") ? serveSoundCloudList(rest.substring(0, rest.length() - 5)) : serveSoundCloud(rest, request);
+            }
+            if (BuildConfig.YT_BACKGROUND && path.startsWith(SOUNDCLOUD_SEG_PREFIX)) return serveSoundCloudPart(path.substring(SOUNDCLOUD_SEG_PREFIX.length()), request);
         }
         return super.shouldInterceptRequest(view, request);
     }
@@ -199,14 +205,85 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     }
 
     /** A SoundCloud song (Tunebridge 2): its current stream, passed through (see SoundCloudAccess). */
+    /** A SoundCloud song's HLS list for the page's player (hls.js), with its addresses pointing back here. */
+    private WebResourceResponse serveSoundCloudList(String id) {
+        if (!SoundCloudAccess.TRACK_ID.matcher(id).matches()) return status(404, "Not Found");
+        try {
+            String text = SoundCloudAccess.playlist(bridge.getContext(), id, false);
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "no-store");
+            return new WebResourceResponse("application/vnd.apple.mpegurl", "UTF-8", 200, "OK", h, new ByteArrayInputStream(text.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("opening the song", e).getMessage());
+            return status(502, "Bad Gateway");
+        }
+    }
+
+    /** One part of a SoundCloud song's HLS list. */
+    private WebResourceResponse serveSoundCloudPart(String rest, WebResourceRequest request) {
+        Matcher m = SC_PART.matcher(rest);
+        if (!m.matches()) return status(404, "Not Found");
+        String id = m.group(1);
+        SoundCloudAccess.served(id, SoundCloudAccess.shape(id) + "; part " + m.group(2) + " was asked for" + (header(request, "Range") != null ? " (" + header(request, "Range") + ")" : "") + " and not handed over");
+        try {
+            String n = m.group(2);
+            java.net.HttpURLConnection c = SoundCloudAccess.part(bridge.getContext(), id, Integer.parseInt(n), header(request, "Range"));
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) {
+                SoundCloudAccess.failed(id, "playing the stream: part " + n + ", SoundCloud answered " + code);
+                c.disconnect();
+                return status(code == 404 ? 404 : code == 403 ? 403 : 502, "SoundCloud Error");
+            }
+            // Read whole (parts are a few hundred KB) and handed over with its exact length: a part streamed straight
+            // through broke off for the page's player with no answer.
+            String cr = c.getHeaderField("Content-Range");
+            String mime = c.getContentType();
+            byte[] body;
+            try (java.io.InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream(256 * 1024);
+                byte[] chunk = new byte[64 * 1024];
+                int k;
+                while ((k = in.read(chunk)) != -1) {
+                    buf.write(chunk, 0, k);
+                    if (buf.size() > 32 * 1024 * 1024) throw new IOException("part too big");
+                }
+                body = buf.toByteArray();
+            } catch (IOException e) {
+                SoundCloudAccess.failed(id, SoundCloudAccess.step("playing the stream: reading part " + n, e).getMessage());
+                return status(502, "Bad Gateway");
+            } finally {
+                c.disconnect();
+            }
+            Map<String, String> h = new HashMap<>();
+            h.put("Cache-Control", "no-store");
+            h.put("Content-Length", String.valueOf(body.length));
+            // The page asked for the whole part (byte ranges of the list are the phone's own): always a plain 200.
+            String asked = header(request, "Range");
+            int out = asked != null && code == 206 ? 206 : 200;
+            if (out == 206 && cr != null) h.put("Content-Range", cr);
+            if (mime == null || !(mime.startsWith("audio/") || mime.startsWith("video/"))) mime = "audio/mp4";
+            int semi = mime.indexOf(';');
+            if (semi > 0) mime = mime.substring(0, semi).trim();
+            SoundCloudAccess.served(id, SoundCloudAccess.shape(id) + "; last part handed over: part " + n + ", " + body.length
+                + " bytes " + mime + (asked != null ? ", the page asked " + asked : "") + ", SoundCloud answered " + code);
+            return new WebResourceResponse(mime, null, out, out == 206 ? "Partial Content" : "OK", h, new ByteArrayInputStream(body));
+        } catch (Exception | Error e) {
+            Exception x = e instanceof Exception ? (Exception) e : new IOException(e.getClass().getSimpleName() + ": " + e.getMessage());
+            SoundCloudAccess.failed(id, x instanceof IOException && x.getMessage() != null && x.getMessage().contains(": ") ? x.getMessage() : SoundCloudAccess.step("playing the stream", x).getMessage());
+            return status(502, "Bad Gateway");
+        }
+    }
+
     private WebResourceResponse serveSoundCloud(String id, WebResourceRequest request) {
         if (!SoundCloudAccess.TRACK_ID.matcher(id).matches()) return status(404, "Not Found");
         Object o;
         try {
             o = SoundCloudAccess.open(bridge.getContext(), id, header(request, "Range"));
         } catch (Exception e) {
+            SoundCloudAccess.failed(id, e instanceof IOException && e.getMessage() != null && e.getMessage().contains(": ") ? e.getMessage() : SoundCloudAccess.step("opening the song", e).getMessage());
             return status(502, "Bad Gateway");
         }
+        if (o == null) { SoundCloudAccess.failed(id, "the stream was refused twice"); return status(403, "Forbidden"); }
         if (o instanceof SoundCloudAccess.Hls) {
             SoundCloudAccess.Hls h = (SoundCloudAccess.Hls) o;
             Map<String, String> hd = new HashMap<>();
@@ -217,7 +294,12 @@ public class MediaWebViewClient extends BridgeWebViewClient {
             if (partial) hd.put("Content-Range", "bytes " + h.start + "-" + (h.length - 1) + "/" + h.length);
             return new WebResourceResponse("audio/mpeg", null, partial ? 206 : 200, partial ? "Partial Content" : "OK", hd, h.stream);
         }
-        return proxied((java.net.HttpURLConnection) o);
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) o;
+        try {
+            int code = c.getResponseCode();
+            if (code != 200 && code != 206) SoundCloudAccess.failed(id, "playing the stream: SoundCloud answered " + code);
+        } catch (IOException ignored) { /* proxied says so */ }
+        return proxied(c);
     }
 
     /** Passes a cloud file's answer (200/206 with its length and range) on to the WebView. */

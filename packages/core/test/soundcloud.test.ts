@@ -106,8 +106,18 @@ describe('soundcloud', () => {
     const t = soundCloudToTrack(track(1, { publisher_metadata: { artist: 'Real Artist', album_title: 'Real Album' }, genre: 'House' }));
     expect(t).toMatchObject({ id: 'soundcloud:1', artist: 'Real Artist', album: 'Real Album', year: 2021, durationSec: 200, genre: 'House', artworkUrl: 'https://i1.sndcdn.com/artworks-1-t500x500.jpg' });
     expect(soundCloudArt(null)).toBeNull();
-    expect(pickTranscoding(track(1, { media: { transcodings: [mp3('hls'), mp3('progressive')] } }))?.format?.protocol).toBe('progressive');
+    expect(pickTranscoding(track(1, { media: { transcodings: [mp3('hls'), mp3('progressive')] } }))?.format?.protocol).toBe('hls'); // played through hls.js now
     expect(soundCloudPlayable(track(1, { duration: 30000, full_duration: 200000 }))).toBe(false);
     expect(soundCloudPlayable(track(1, { media: { transcodings: [{ url: 'x', format: { protocol: 'hls', mime_type: 'audio/ogg; codecs="opus"' } }] } }))).toBe(false);
+    // "audio/mpegurl" is an HLS playlist type (adaptive AAC), not MP3.
+    const abr = { url: 'https://sc.test/media/abr', format: { protocol: 'hls', mime_type: 'audio/mpegurl' }, preset: 'abr_sq' };
+    expect(soundCloudPlayable(track(1, { media: { transcodings: [abr] } }))).toBe(false);
+    expect(pickTranscoding(track(1, { media: { transcodings: [abr, mp3('hls')] } }))?.url).toBe('https://sc.test/media/hls');
+    expect(pickTranscoding(track(1, { media: { transcodings: [{ url: 'y', format: { protocol: 'hls', mime_type: 'audio/mpeg; codecs=mp3' } }] } }))?.url).toBe('y');
+    // SoundCloud's AAC streams (what most songs come in now): playable, 160 kbit/s first, over MP3.
+    const aac = (preset: string) => ({ url: `https://sc.test/media/${preset}`, preset, format: { protocol: 'hls', mime_type: 'audio/mp4; codecs="mp4a.40.2"' } });
+    expect(soundCloudPlayable(track(1, { media: { transcodings: [aac('aac_96k'), abr] } }))).toBe(true);
+    expect(pickTranscoding(track(1, { media: { transcodings: [mp3('progressive'), aac('aac_96k'), aac('aac_160k'), abr] } }))?.url).toBe('https://sc.test/media/aac_160k');
+    expect(soundCloudPlayable(track(1, { media: { transcodings: [{ ...aac('aac_160k'), snipped: true }] } }))).toBe(false);
   });
 });

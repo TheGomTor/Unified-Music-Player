@@ -1527,7 +1527,7 @@ describe('SoundCloud on the phone (Tunebridge 2)', () => {
     const page = await b.soundcloud!.searchTracks('wave');
     expect(page.items.map((t) => t.id)).toEqual(['soundcloud:1']);
     expect(f.ids).toEqual([ID]);
-    expect(b.streamUrl(page.items[0])).toBe('/_ump_sc_/1');
+    expect(b.streamUrl(page.items[0])).toBe('/_ump_sc_/1.m3u8');
     await b.saveTracks!(page.items);
     await b.setTracksLiked(['soundcloud:1'], true);
     const saved = (await b.tracks({ provider: 'soundcloud' })).tracks;

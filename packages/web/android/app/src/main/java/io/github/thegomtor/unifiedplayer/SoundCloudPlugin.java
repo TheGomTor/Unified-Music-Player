@@ -16,4 +16,13 @@ public class SoundCloudPlugin extends Plugin {
         r.put("ok", BuildConfig.YT_BACKGROUND);
         call.resolve(r);
     }
+
+    /** Why the phone's stream proxy couldn't play a song (then forgotten), or nothing. */
+    @PluginMethod
+    public void lastError(PluginCall call) {
+        String id = call.getString("id", "");
+        JSObject r = new JSObject();
+        r.put("reason", BuildConfig.YT_BACKGROUND ? SoundCloudAccess.lastError(id) : null);
+        call.resolve(r);
+    }
 }

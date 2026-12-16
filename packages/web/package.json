@@ -22,6 +22,7 @@
     "@scure/base": "^2.5.1",
     "@ump/core": "*",
     "capacitor-secure-storage-plugin": "^0.15.0",
+    "hls.js": "^1.7.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

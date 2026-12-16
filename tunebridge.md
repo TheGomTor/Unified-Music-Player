@@ -512,13 +512,16 @@ packages/
   `#/soundcloud/playlist/<id>` (albums get track numbers and an album heart; "N songs left out" note), `#/soundcloud/user/<id>`
   (uploads + playlists); a SoundCloud section in unified Search (5 songs + playlists, "See all" via `showSoundCloud`). Songs
   (`soundcloud:<id>`, cover on `Track.artworkUrl` → catalog `artworkRef`) are saved like YouTube songs (like, playlist, queue
-  save). **Playback in our own player**: `streamUrl` = `/_ump_sc_/<id>`, which `MediaWebViewClient` (personal builds only)
-  answers through `SoundCloudAccess`: looks up the song (`/tracks/<id>`), picks the full MP3 transcoding (progressive first,
-  then HLS), asks it for the short-lived address (with `track_authorization`; kept 8 min, fetched again on 401/403/404/410)
-  and passes it through with Range; MP3 over HLS is joined segment by segment with a length estimated at 128 kbit/s
-  (a Range start picks the segment by time, the stream is cut/zero-padded to exactly the declared length), so seeking lands
-  close. The page hands the client ID over (`SoundCloudPlugin.setClientId`, prefs `soundcloud`), and Java can find it itself.
-  Same origin, so EQ, crossfade, levelling and the visualizer work; not castable. **Profile import**: Settings › SoundCloud ›
+  save). **Playback in our own player**: `streamUrl` = `/_ump_sc_/<id>.m3u8`, an HLS list that `MediaWebViewClient` (personal builds only)
+  answers through `SoundCloudAccess`: looks up the song (`/tracks/<id>`), picks a full stream (core `pickTranscoding` / Java `pickHls`:
+  HLS AAC 160k, then any HLS AAC, then HLS MP3, then progressive MP3; SoundCloud now serves many songs as AAC only), asks it for
+  the short-lived address (with `track_authorization`; kept 8 min, fetched again on 401/403/404/410), fetches the list (encrypted
+  lists refused) and rewrites every segment and `#EXT-X-MAP` to `/_ump_scseg_/<id>/<n>`, each read whole on the phone and handed over as a plain 200 with its exact length (byte ranges in the list, `#EXT-X-BYTERANGE` / a start part's BYTERANGE, are taken out and asked for by the phone itself, so the page never sends Range; after a failure the log gets the list's shape and the last part handed over, `served`; the list is
+  fetched again once if a part is refused). A progressive-only song gets a one-segment list pointing at `/_ump_sc_/<id>`. The page
+  plays the list with hls.js (`player/hlsStream.ts` `hlsAttacher`, the light build loaded on demand, only in Tunebridge 2, with its `FetchLoader`: the WebView failed hls.js's default XHRs for intercepted parts with status 0 while fetch got them whole) through
+  the engine's `attachStream` hook (`setSource`/`detachStream`; a fatal hls.js error marks the element failed so the queue moves on),
+  so seeking works. The page hands the client ID over (`SoundCloudPlugin.setClientId`, prefs `soundcloud`), and Java can find it itself.
+  Same origin, so EQ, crossfade, levelling and the visualizer work; not castable. When the proxy can't play a song it keeps the reason with the step (looking up the song / asking for the stream address / reading the stream list / playing the stream; no addresses or client ID), and the player asks for it after the failure (`controller.explainError` → `SoundCloudService.playbackError` → `SoundCloudPlugin.lastError`) and logs it under "soundcloud". **Profile import**: Settings › SoundCloud ›
   profile link (`resolveProfile`, kv `settings.soundcloud.v1` {profile, import state}) → **Choose what to import** (public
   liked songs via `/users/<id>/track_likes`, playlists): the shared `PlaylistImport` with `source.service = 'soundcloud'`
   (orange mark, "Update from SoundCloud" on the playlist page). The on/off switch (`ump.streamingOn.v1` `soundcloud`) hides

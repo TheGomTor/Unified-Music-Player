@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.30 (build #236)
+- SoundCloud (Tunebridge 2 only): songs SoundCloud now sends only as AAC play again, in the app's own player (EQ, crossfade, visualizer and skipping forward work). The error log says at which step a SoundCloud song failed.
+
 ## 1.3.20 (build #226)
 - Settings: the two YouTube cards are one **YouTube** card, with **Search and playback** (API key) and **Your playlists**
   (Sign in with Google, Choose what to import); its line shows both, e.g. "API key saved · Signed in as …".
