@@ -38,8 +38,10 @@ automatically).
 ## Part 3: Sign in from Tunebridge
 
 1. Open Tunebridge and tap the **Streaming** button at the bottom.
-2. Tap **Spotify**. Settings opens at the Spotify card.
-3. Paste the Client ID into **Client ID** and tap **Save client ID**.
+2. Tap **Spotify**. Settings opens at the Spotify card, with four numbered steps (steps 1 and 2 are Part 1 of this
+   guide, with **Copy** buttons for the Redirect URI, package name and SHA1).
+3. In step 3, paste the Client ID into **Client ID**. Under the box it says **Looks right**, or what's wrong (for
+   example "Too short: copy the whole Client ID"). Tap **Save client ID**: the first three steps get a tick.
 4. Tap **Sign in to Spotify**. Spotify's own login page opens: log in and tap **Agree**.
 5. You're taken back to Tunebridge. (If the Spotify app asks to allow Tunebridge the first time a Spotify song plays, tap **Agree**.)
 
@@ -52,7 +54,7 @@ automatically).
 
 - **"INVALID_CLIENT: Invalid redirect URI":** the Redirect URI in Part 1 has a typo. It must be exactly
   `unifiedplayer://spotify-callback`, with no space at the end.
-- **"User not registered in the Developer Dashboard" or sign-in fails for one person:** they're missing from User
+- **"Spotify won't let this account use the app yet"**, **"User not registered in the Developer Dashboard"** or sign-in fails for one person: they're missing from User
   Management, or the email isn't the one on their Spotify account (Spotify app › Settings › Account shows it).
 - **Songs don't play or "Couldn't connect to Spotify":** open the Spotify app once and make sure you're signed in,
   then try again. Playing chosen songs needs Spotify Premium.

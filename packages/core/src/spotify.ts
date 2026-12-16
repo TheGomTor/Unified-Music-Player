@@ -146,6 +146,7 @@ export class SpotifyClient {
       try { msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? ''; } catch { /* not JSON */ }
       if (res.status === 401) throw new SpotifyError('Your Spotify sign-in expired. Connect again in Settings.', 401);
       if (res.status === 403 && /scope/i.test(msg)) throw new SpotifyError(SPOTIFY_REAUTH_MESSAGE, 403, true);
+      if (res.status === 403 && isSpotifyNotAdded(msg)) throw new SpotifyError(SPOTIFY_NOT_ADDED_MESSAGE, 403);
       if (res.status === 403) throw new SpotifyError(msg ? `Spotify refused: ${msg}` : 'Spotify refused the request (is your account added to the app in the Spotify dashboard?)', 403);
       if (res.status === 429) throw new SpotifyError('Spotify says too many requests. Try again in a minute.', 429);
       throw new SpotifyError(msg || `Spotify error ${res.status}`, res.status);
@@ -243,6 +244,41 @@ export class SpotifyClient {
 // ---------- sign-in (Authorization Code with PKCE; no client secret) ----------
 
 export const SPOTIFY_REDIRECT_URI = 'unifiedplayer://spotify-callback';
+
+/** Shown when Spotify refuses an account that isn't in the app's User Management (development mode, max 25 people). */
+export const SPOTIFY_NOT_ADDED_MESSAGE =
+  "Spotify won't let this account use the app yet. In the Spotify dashboard, open your Tunebridge app › User Management and add your name and the email address of your Spotify account (up to 25 people), then sign in again.";
+
+/** Spotify's wording when an account isn't added to a development-mode app. */
+export function isSpotifyNotAdded(message: string): boolean {
+  return /not (been )?registered|developer dashboard|user management|not.*allowlist/i.test(message);
+}
+
+export interface ClientIdCheck {
+  /** The ID with spaces and invisible characters taken out (what would be saved). */
+  clean: string;
+  ok: boolean;
+  /** A plain sentence on what's wrong, or null when it's fine (or still empty). */
+  problem: string | null;
+}
+
+/**
+ * Checks a pasted Spotify client ID as it's typed: removes spaces/line breaks/invisible characters, picks the ID out of
+ * a longer paste ("Client ID 1234…"), and says plainly what's wrong otherwise.
+ */
+export function checkSpotifyClientId(raw: string): ClientIdCheck {
+  const squeezed = raw.replace(/[\s\u200b-\u200d\ufeff]+/g, '');
+  if (!squeezed) return { clean: '', ok: false, problem: null };
+  const found = raw.match(/\b[0-9a-f]{32}\b/i);
+  if (/^[0-9a-f]{32}$/i.test(squeezed)) return { clean: squeezed.toLowerCase(), ok: true, problem: null };
+  if (found && !/^[0-9a-f]+$/i.test(squeezed)) return { clean: found[0].toLowerCase(), ok: true, problem: null };
+  if (/:\/\//.test(squeezed)) return { clean: squeezed, ok: false, problem: "That's a web or redirect address, not the Client ID. In the dashboard, open your app's Settings and copy the code under Client ID." };
+  if (/^[0-9a-f]+$/i.test(squeezed)) {
+    if (squeezed.length < 32) return { clean: squeezed, ok: false, problem: `Too short: ${squeezed.length} of 32 characters. Copy the whole Client ID.` };
+    return { clean: squeezed, ok: false, problem: `Too long: ${squeezed.length} characters instead of 32. Copy only the Client ID.` };
+  }
+  return { clean: squeezed, ok: false, problem: 'A Client ID has only the numbers 0–9 and the letters a–f. Copy it from your app\'s Settings in the Spotify dashboard.' };
+}
 
 export function spotifyAuthorizeUrl(o: { clientId: string; redirectUri: string; challenge: string; state: string; scopes?: string[] }): string {
   const u = new URL('https://accounts.spotify.com/authorize');

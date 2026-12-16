@@ -1,5 +1,5 @@
 import {
-  SpotifyClient, SpotifyError, spotifyAuthorizeUrl, spotifyTokenRequest, SPOTIFY_REDIRECT_URI, SPOTIFY_REAUTH_MESSAGE, missingSpotifyScopes, SPOTIFY_SCOPES, SPOTIFY_PLAYBACK_SCOPES, hasSpotifyPlaybackScopes,
+  SpotifyClient, SpotifyError, spotifyAuthorizeUrl, checkSpotifyClientId, isSpotifyNotAdded, SPOTIFY_NOT_ADDED_MESSAGE, spotifyTokenRequest, SPOTIFY_REDIRECT_URI, SPOTIFY_REAUTH_MESSAGE, missingSpotifyScopes, SPOTIFY_SCOPES, SPOTIFY_PLAYBACK_SCOPES, hasSpotifyPlaybackScopes,
   type SpotifyAlbum, type SpotifySong, type Track,
 } from '@ump/core';
 import type { SpotifySource, SpotifyStatus, SpotifyResults } from './types';
@@ -95,7 +95,13 @@ export class SpotifyService implements SpotifySource {
     await this.loaded;
     const installed = this.deps.native ? await this.deps.native.isInstalled().then((r) => r.installed, () => null) : null;
     if (this.signedIn && !this.user) {
-      try { const me = await this.client.me(); this.user = { name: me.name, premium: me.product ? me.product === 'premium' : null }; } catch { /* shown when used */ }
+      try { const me = await this.client.me(); this.user = { name: me.name, premium: me.product ? me.product === 'premium' : null }; } catch (e) {
+        // An account missing from the app's User Management: say so in the card instead of failing later.
+        if ((e as Error).message === SPOTIFY_NOT_ADDED_MESSAGE && this.signInError !== SPOTIFY_NOT_ADDED_MESSAGE) {
+          this.signInError = SPOTIFY_NOT_ADDED_MESSAGE;
+          logError('spotify', 'Signed in, but the account is not in the app\'s User Management');
+        }
+      }
     }
     return {
       clientId: this.clientId,
@@ -109,8 +115,9 @@ export class SpotifyService implements SpotifySource {
 
   async setClientId(id: string) {
     await this.loaded;
-    const clean = id.trim();
-    if (!/^[0-9a-f]{32}$/i.test(clean)) return { ok: false, message: 'A Spotify client ID is 32 letters and numbers (0-9, a-f). Copy it from your app in the Spotify dashboard.' };
+    const check = checkSpotifyClientId(id);
+    if (!check.ok) return { ok: false, message: check.problem ?? 'Paste the Client ID from your app in the Spotify dashboard.' };
+    const clean = check.clean;
     if (clean !== this.clientId) await this.forget();
     this.clientId = clean;
     await this.deps.kv.set(K.settings, { clientId: clean });
@@ -155,7 +162,7 @@ export class SpotifyService implements SpotifySource {
       this.emit();
     } catch (e) {
       logError('spotify', `Sign-in failed: ${(e as Error).message}`);
-      this.signInError = (e as Error).message;
+      this.signInError = isSpotifyNotAdded((e as Error).message) ? SPOTIFY_NOT_ADDED_MESSAGE : (e as Error).message;
       this.emit();
     }
   }

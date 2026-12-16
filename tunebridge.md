@@ -509,6 +509,12 @@ packages/
   "Connect the Spotify app" button: when Spotify songs play in the Spotify app, the connection is made by itself on the first one. Spotify documents the SDK for browsers, not app WebViews, and its developer terms may not allow it in a mobile app:
   check before phase 5. YouTube already needs no YouTube app (official IFrame player in the WebView; "Open in YouTube Music" is
   optional), so `android-youtube-player` (a native wrapper of the same IFrame API) isn't used.
+  **Guided setup** (`spotify/SetupSteps.tsx`, phase 3): until signed in, Settings › Spotify shows four numbered steps: open the
+  dashboard (real browser, `data-external-browser`), create the app (Redirect URI, package and SHA1 with Copy buttons), paste the
+  Client ID (core `checkSpotifyClientId` checks as you type: spaces/invisible characters dropped, the ID picked out of a longer
+  paste, plain "Too short: N of 32", redirect address, wrong characters), sign in (with the User Management / 25-people note).
+  Saving ticks steps 1–3 and folds them (tap to reopen). An account missing from User Management (core `isSpotifyNotAdded`,
+  403 "not registered…") gets `SPOTIFY_NOT_ADDED_MESSAGE` with the steps to add it, from the token swap or the first `/me`.
   **One queue:** Spotify songs mix with every other source (the user chose this knowing Spotify's developer rules
   forbid mixing, which can get the client ID revoked). The engine calls `prepare()` when a Spotify song is next, which
   connects early (one connection at a time: `ensureConnected` shares a pending connect, and `SpotifyPlugin.connect` makes later
@@ -848,7 +854,7 @@ Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs
 
 ## Planned: phase 3 (started: chunks in this order, each its own APK)
 1. [done] First-run setup assistant (see "First-run setup assistant").
-2. Guided Spotify setup. 3. Plain-language errors. 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
+2. [testing] Guided Spotify setup (see "Spotify": guided setup). 3. Plain-language errors. 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
 
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
 Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a

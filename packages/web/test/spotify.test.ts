@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Track } from '@ump/core';
+import { SPOTIFY_NOT_ADDED_MESSAGE } from '@ump/core';
 import { PlaybackEngine } from '../src/player/engine';
 import { PlayerController } from '../src/player/controller';
 import { SpotifyExternalPlayer } from '../src/spotify/externalPlayer';
@@ -192,6 +193,9 @@ describe('SpotifyService: sign-in and library import', () => {
   it('checks the client ID, signs in with PKCE and keeps only the refresh token, in secure storage', async () => {
     const { b, secrets } = setup();
     expect((await b.spotify.setClientId('nope')).ok).toBe(false);
+    expect((await b.spotify.setClientId('0123456789abcdef')).message).toMatch(/Too short/);
+    expect((await b.spotify.setClientId(' 0123456789ABCDEF 0123456789abcdef\n')).ok).toBe(true);
+    expect((await b.spotify.status()).clientId).toBe('0123456789abcdef0123456789abcdef');
     expect((await b.spotify.setClientId('0123456789abcdef0123456789abcdef')).ok).toBe(true);
     await b.spotify.signIn();
     const auth = new URL(native.log.find((l) => l.startsWith('auth '))!.slice(5));
@@ -204,6 +208,18 @@ describe('SpotifyService: sign-in and library import', () => {
     await b.spotify.signIn();
     await b.spotify.completeSignIn('unifiedplayer://spotify-callback?code=C&state=forged');
     expect((await b.spotify.status()).sync.error).toMatch(/didn't match/);
+  });
+
+  it('says how to add the account when Spotify refuses it (not in User Management)', async () => {
+    const { b } = setup();
+    await b.spotify.setClientId('0123456789abcdef0123456789abcdef');
+    await b.spotify.signIn();
+    const state = new URL(native.log.filter((l) => l.startsWith('auth ')).at(-1)!.slice(5)).searchParams.get('state');
+    await b.spotify.completeSignIn(`unifiedplayer://spotify-callback?code=C&state=${state}`);
+    (b.spotify as unknown as { client: { me: () => Promise<never> } }).client.me = async () => { throw new Error(SPOTIFY_NOT_ADDED_MESSAGE); };
+    const st = await b.spotify.status();
+    expect(st.sync.error).toBe(SPOTIFY_NOT_ADDED_MESSAGE);
+    expect(st.sync.error).toMatch(/User Management/);
   });
 
   it('asks for a new sign-in when the saved one lacks a permission this version needs', async () => {

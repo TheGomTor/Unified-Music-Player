@@ -12,6 +12,7 @@ import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSetting
 import { nativeCar, nativePlayback } from '../backend/native';
 import { useCarConnected } from '../player/car';
 import { useAppData } from '../AppData';
+import { SpotifySetupSteps } from '../spotify/SetupSteps';
 import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { PageHead, plural } from '../pages/shared';
 import { forgetLyrics } from './lyricsCache';
@@ -831,14 +832,17 @@ function SpotifyCard() {
   const sp = backend.spotify!;
   const st = useSpotifyStatus();
   const inApp = useSpotifyInApp();
-  const [id, setId] = useState('');
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const act = async (fn: () => Promise<{ ok: boolean; message: string } | void>) => {
     setBusy(true); setResult(null);
     try { const r = await fn(); if (r) { setResult(r); if (!r.ok) logError('settings', r.message); } } catch (e) { logError('settings', e); setResult({ ok: false, message: (e as Error).message }); } finally { setBusy(false); }
   };
-  const saveId = (e: FormEvent) => { e.preventDefault(); void act(async () => { const r = await sp.setClientId(id); if (r.ok) setId(''); return r; }); };
+  const saveId = async (clean: string) => {
+    let ok = false;
+    await act(async () => { const r = await sp.setClientId(clean); ok = r.ok; return r; });
+    return ok;
+  };
   const signOut = () => {
     if (!window.confirm('Sign out of Spotify on this phone? Songs and playlists you imported stay.')) return;
     void act(async () => { await sp.signOut(); toast('Signed out of Spotify'); });
@@ -851,17 +855,16 @@ function SpotifyCard() {
         Spotify app (Spotify Premium) in the background, with the screen off too, and mix with all your other songs.
       </p>
       <GuideLink id="spotify" />
-      <form onSubmit={saveId}>
-        <label>Client ID<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={st?.clientId ? `${st.clientId.slice(0, 6)}… (saved — paste a new one to replace)` : '32 letters and numbers'} value={id} onChange={(e) => setId(e.target.value)} required /></label>
-        <div className="actions-row"><button className="pill" type="submit" disabled={busy || !id.trim()}>Save client ID</button></div>
-      </form>
-      {st?.clientId && (
+      {!st?.signedIn && (
+        <SpotifySetupSteps savedId={st?.clientId ?? null} busy={busy} onSave={saveId}
+          onSignIn={() => void act(async () => { await sp.signIn(); })} />
+      )}
+      {st?.signedIn && (
         <>
-          <p className="small">{st.signedIn ? <>Signed in{st.user ? <> as <b>{st.user}</b></> : null}{st.premium === false ? ' · Spotify Premium is needed to play songs' : ''}</> : 'Not signed in'}</p>
+          <p className="small">Signed in{st.user ? <> as <b>{st.user}</b></> : null}{st.premium === false ? ' · Spotify Premium is needed to play songs' : ''}</p>
           <div className="actions-row">
-            {!st.signedIn && <button className="pill accent" disabled={busy} onClick={() => void act(async () => { await sp.signIn(); })}>Sign in to Spotify</button>}
             {st.appInstalled === false && !inApp && <button className="pill" onClick={() => void sp.openStore()}>Install Spotify</button>}
-            {st.signedIn && <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>}
+            <button className="pill danger" disabled={busy} onClick={signOut}>Sign out</button>
           </div>
         </>
       )}
