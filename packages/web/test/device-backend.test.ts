@@ -1687,6 +1687,20 @@ describe('Audius on the phone (both editions)', () => {
   });
 });
 
+describe('Streaming covers after a restart', () => {
+  it('a TIDAL or Spotify song restored from the saved queue keeps the cover it carries', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.ready;
+    const base = { kind: 'streaming' as const, title: 'Billie Jean', artist: 'Michael Jackson', album: 'Thriller', albumArtist: null, trackNo: null, discNo: null, year: null, genre: null, durationSec: 293, format: null, hasArtwork: false };
+    const tidal = { ...base, id: 'tidal:1', providerId: 'tidal', sourceId: '1', artworkUrl: 'https://resources.tidal.com/c/640.jpg' };
+    const spotify = { ...base, id: 'spotify:a', providerId: 'spotify', sourceId: 'a', artworkUrl: 'https://i.scdn.co/image/x' };
+    expect(b.artworkUrl(tidal)).toBe('https://resources.tidal.com/c/640.jpg');
+    expect(b.artworkUrl(spotify)).toBe('https://i.scdn.co/image/x');
+    expect(b.artworkUrl({ ...tidal, artworkUrl: undefined })).toBeNull();
+  });
+});
+
 describe('Mixcloud on the phone (both editions)', () => {
   const pics = { extra_large: 'https://mc.test/xl.jpg' };
   const raw = (slug: string, extra: Record<string, unknown> = {}) => ({ key: `/dj-sam/${slug}/`, name: `Set ${slug}`, audio_length: 3600, pictures: pics, user: { username: 'dj-sam', name: 'DJ Sam' }, ...extra });

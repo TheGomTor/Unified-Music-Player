@@ -88,6 +88,8 @@ packages/
   1–3 show the first one, none falls back to the coloured name tile. Recomputed from the songs every time (the `art`
   field of `PlaylistSummary` on both backends; the playlist page computes it from its entries), so nothing is stored.
 - **Covers early:** `usePrefetchCovers` (PlayerContext) fetches the current and next song's big cover (`controller.upNext()`), and Now Playing's cover loads eagerly.
+  Spotify and TIDAL results also put their cover on the song (`Track.artworkUrl`, set in `remember()`), so a queue restored after
+  the app was closed still shows it (`artworkUrl` falls back to it; the services' cover maps only live for the session).
 - **Albums and artists** are grouped by `core/browse.ts` (album artist, falling back to artist; case- and
   accent-insensitive) on both backends, so the server and the phone agree. "Recently added" uses `added_at`, kept
   across syncs; its **Clear** (Home) asks: "Just clear the list" (only albums added after that moment show, localStorage
@@ -428,7 +430,7 @@ packages/
   picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
   API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
   Tunebridge 2 also hides the Settings cards its owner doesn't use (`HIDE_UNUSED_SOURCES` in `backend/features.ts`):
-  Subsonic / Navidrome, Google Drive, OneDrive, Plex, Jellyfin and Android Auto. Only the cards; code and saved set-up stay.
+  Subsonic / Navidrome, Google Drive, OneDrive, Plex, Jellyfin, Emby and Android Auto. Only the cards; code and saved set-up stay.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list; every song is read, up to
   `YOUTUBE_PLAYLIST_MAX` = 5,000, 2 quota units per 50 songs, also for picked imports from the user's account) via the YouTube Data API v3 with the
@@ -664,7 +666,7 @@ packages/
   `/Items/{id}/Images/Primary`. A failed sync keeps the previous catalog. Sign out ends the session on the server
   (`/Sessions/Logout`), forgets the token and removes its songs (playlists keep them as unavailable). Delete for good keeps them
   hidden, like Subsonic (`SERVER_PROVIDERS`).
-- **Emby** (phone only, both editions, shown in Tunebridge 2 too; Settings › Streaming services › Emby): Emby speaks Jellyfin's API
+- **Emby** (phone only, both editions; its card is hidden in Tunebridge 2 (`HIDE_UNUSED_SOURCES`); Settings › Streaming services › Emby): Emby speaks Jellyfin's API
   (Jellyfin began as a copy of it), so it reuses `JellyfinClient` with `label: 'Emby'` and the same sign-in form (`JellyfinForm kind`).
   `embyServerInfo` tries the typed address, then `<address>/emby` (Emby's API is often only there behind a proxy) and keeps the one
   that answered; a server whose public info says `ProductName` Jellyfin is sent to the Jellyfin card. API calls also send

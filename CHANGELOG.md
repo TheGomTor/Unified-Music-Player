@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.42 (build #248)
+- Fixed: a TIDAL or Spotify song still in the queue after the app was closed came back without its cover.
+
 ## 1.3.39 (build #245)
 - **Emby**: sign in to your Emby server in Settings › Streaming services › Emby (like Jellyfin: the password is sent once, only the sign-in is kept). Its music joins your library, streams in original quality and can be cast. An address that only answers under /emby is found by itself.
 

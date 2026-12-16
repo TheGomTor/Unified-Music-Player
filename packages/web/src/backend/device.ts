@@ -1064,7 +1064,7 @@ export class DeviceBackend implements Backend {
         const { artworkUrl: _a, url: _u, ...plain } = rest;
         this.catalog.upsert({ ...plain, artworkRef: art, hasArtwork: Boolean(art) }, now);
       } else {
-        const art = (isTidalTrack(t) ? this.tidal?.artworkFor(t.id) : this.spotify.artworkFor(t.id)) ?? this.catalog.get(t.id)?.artworkRef ?? null;
+        const art = (isTidalTrack(t) ? this.tidal?.artworkFor(t.id) : this.spotify.artworkFor(t.id)) ?? t.artworkUrl ?? this.catalog.get(t.id)?.artworkRef ?? null;
         this.catalog.upsert({ ...rest, artworkRef: art, hasArtwork: Boolean(art) }, now);
       }
       if (reAdd && this.removed.delete(t.id)) unhidden = true; // saving it again is a manual re-add
@@ -1343,8 +1343,8 @@ export class DeviceBackend implements Backend {
   artworkUrl(t: Track, size = 300): string | null {
     if (t.providerId === 'radio' || t.providerId === 'podcast') return t.artworkUrl ?? null;
     if (isYouTubeTrack(t)) return youtubeThumbnail(t.sourceId);
-    if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id);
-    if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal?.artworkFor(t.id) ?? null;
+    if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id) ?? t.artworkUrl ?? null;
+    if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal?.artworkFor(t.id) ?? t.artworkUrl ?? null;
     if (isSoundCloudTrack(t) || isAudiusTrack(t) || isMixcloudTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? t.artworkUrl ?? null;
     if (!t.hasArtwork) return null;
     const e = this.catalog.get(t.id);
