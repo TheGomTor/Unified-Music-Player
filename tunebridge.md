@@ -746,8 +746,15 @@ packages/
 4. [done] Visualizer (see "Visualizer").
 5. [done] Similar music after a search (Deezer related artists; see "Similar music").
 6. [built, testing] SoundCloud via the website's public client ID, **Tunebridge 2 only**, Go+ songs skipped (see "SoundCloud").
+7. Apple Music through Apple's official MusicKit (**Tunebridge 2 only**, after SoundCloud is tested): search, library and playlists,
+   full songs for subscribers if MusicKit's player works in the WebView (tested first, like Spotify's in-app test). Needs an Apple
+   Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
+8. Deezer (**Tunebridge 2 only**): free search + public playlist/profile import (Deezer no longer registers new apps, so no
+   sign-in), full songs only if Deezer's embed player plays them while signed in (tested first, like the TIDAL embed), else
+   30-second previews. The user has Deezer Premium.
 Then performance: saving the library (only what changed), long lists (virtualized), YouTube quality test, storage + battery.
-Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app.
+Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
+(no public API or player; full songs would mean getting around its DRM).
 
 ## Planned: phase 3 (not started; the user decides when to build it)
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
