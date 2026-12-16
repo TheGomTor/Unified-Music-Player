@@ -873,3 +873,7 @@ button.link { background: none; border: 0; padding: 4px 0; color: var(--accent);
 .vis-ring-art .art { width: 100%; height: 100%; border-radius: 50%; }
 .vis-styles { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 @media (max-width: 420px) { .np-foot-label { display: none; } }
+
+/* A small heading inside a Settings card (e.g. the YouTube card's two parts). */
+.fold-sub { margin: 14px 0 6px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.fold-sub:first-child { margin-top: 0; }

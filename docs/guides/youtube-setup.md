@@ -57,7 +57,7 @@ Tunebridge. Nothing is added until you pick it. Videos that aren't music are lef
 
 **If the person who gave you Tunebridge has set this up for you:**
 
-1. Open **⚙ Settings**, scroll to **YouTube playlists** and tap **Sign in with Google**.
+1. Open **⚙ Settings**, open **YouTube** under Streaming services and, under **Your playlists**, tap **Sign in with Google**.
 2. Choose your Google account.
 3. Google may show **"Google hasn't verified this app"**. That's normal for a personal app: tap **Continue**.
 4. Tap **Allow** (or tick the YouTube box, then **Continue**).

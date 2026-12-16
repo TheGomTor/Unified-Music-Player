@@ -73,8 +73,7 @@ export function SettingsView() {
       {nativeCar && !HIDE_UNUSED_SOURCES && <CarCard />}
 
       <h3 className="settings-group">Streaming services</h3>
-      {backend.youtube && <YouTubeKeyForm />}
-      {backend.youtubeAccount && <YouTubeAccountCard />}
+      {backend.youtube && <YouTubeCard />}
       {backend.spotify && <SpotifyCard />}
       {backend.tidal && <TidalCard />}
       {backend.soundcloud && <SoundCloudCard />}
@@ -570,7 +569,7 @@ function JellyfinForm({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-function YouTubeKeyForm() {
+function YouTubeCard() {
   const { toast } = useAppData();
   const yt = backend.youtube!;
   const [hasKey, setHasKey] = useState<boolean | null>(null);
@@ -595,16 +594,25 @@ function YouTubeKeyForm() {
     toast('YouTube API key removed');
   };
 
+  const account = useYouTubeAccountStatus();
+  const accountLine = account && (account.signedIn ? (account.name ? `Signed in as ${account.name}` : 'Signed in') : 'Not signed in');
   return (
-    <ServiceFold as="form" onSubmit={submit} title="YouTube Music" service="youtube" configured={Boolean(hasKey)} status="API key saved" loading={hasKey === null}>
-      <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
-      <GuideLink id="youtube" />
-      <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
-      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
-      <div className="actions-row">
-        <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
-        {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
-      </div>
+    <ServiceFold title="YouTube" service="youtube" configured={Boolean(hasKey)} status={['API key saved', accountLine].filter(Boolean).join(' · ')} loading={hasKey === null}>
+      <h4 className="fold-sub">Search and playback</h4>
+      <form onSubmit={submit}>
+        <p className="muted small">Search uses your own free YouTube Data API key (about 100 searches a day). It's stored in Android's encrypted keystore. Search on the <a href="#/youtube">YouTube Music</a> page, then play YouTube songs on their own or mixed with your music. They play in YouTube's own player on the Now Playing screen and are skipped while the app is in the background — that's YouTube's rule for apps like this.</p>
+        <GuideLink id="youtube" />
+        <label>API key<input autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={hasKey ? '•••••••• (saved — paste a new one to replace)' : 'AIza…'} value={key} onChange={(e) => setKey(e.target.value)} required /></label>
+        {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+        <div className="actions-row">
+          <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Testing key…' : hasKey ? 'Replace & test' : 'Save & test'}</button>
+          {hasKey && <button className="pill danger" type="button" onClick={remove} disabled={busy}>Remove key</button>}
+        </div>
+      </form>
+      {backend.youtubeAccount && <>
+        <h4 className="fold-sub">Your playlists</h4>
+        <YouTubePlaylistsSection />
+      </>}
     </ServiceFold>
   );
 }
@@ -623,8 +631,8 @@ export function useYouTubeAccountStatus(): YouTubeAccountStatus | null {
   return st;
 }
 
-/** Sign in with Google: pick YouTube playlists and liked music to import (search keeps using the API key). */
-function YouTubeAccountCard() {
+/** Sign in with Google (inside the YouTube card): pick YouTube playlists and liked music to import (search keeps using the API key). */
+function YouTubePlaylistsSection() {
   const { toast } = useAppData();
   const ya = backend.youtubeAccount!;
   const st = useYouTubeAccountStatus();
@@ -640,7 +648,7 @@ function YouTubeAccountCard() {
   };
   if (!st) return null;
   return (
-    <Fold id="youtube-account" title="YouTube playlists" status={st.signedIn ? (st.name ? `Signed in as ${st.name}` : 'Signed in') : 'Not signed in'} defaultOpen={st.signedIn}>
+    <div>
       <p className="muted small">Sign in with Google to import your own YouTube playlists and liked music. You choose which ones; nothing is imported automatically. The guide's Part 4 shows the one-time Google Cloud setup this needs.</p>
       <p className="small">{st.signedIn ? <>Signed in{st.name ? <> as <b>{st.name}</b></> : null}</> : 'Not signed in'}</p>
       <div className="actions-row">
@@ -651,7 +659,7 @@ function YouTubeAccountCard() {
       {st.signedIn && <ImportSection source={ya} service="YouTube" sync={st.sync} />}
       {st.sync.error && <div className="notice error">{st.sync.error}</div>}
       {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
-    </Fold>
+    </div>
   );
 }
 
