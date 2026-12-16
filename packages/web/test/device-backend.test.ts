@@ -1639,3 +1639,31 @@ describe('Audius on the phone (both editions)', () => {
     expect(b.streamUrl({ id: 'audius:Ab1', providerId: 'audius', sourceId: 'Ab1', kind: 'streaming', title: 'x', artist: 'y', album: 'z', durationSec: 1, hasArtwork: false })).toMatch(/^about:invalid/);
   });
 });
+
+describe('Mixcloud on the phone (both editions)', () => {
+  const pics = { extra_large: 'https://mc.test/xl.jpg' };
+  const raw = (slug: string, extra: Record<string, unknown> = {}) => ({ key: `/dj-sam/${slug}/`, name: `Set ${slug}`, audio_length: 3600, pictures: pics, user: { username: 'dj-sam', name: 'DJ Sam' }, ...extra });
+  const fn = (async (input: string) => {
+    const u = new URL(input);
+    const body = u.pathname === '/search/' ? { data: [raw('one'), raw('select', { is_exclusive: true })] } : { data: [] };
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as unknown as typeof fetch;
+
+  it('searches mixes (Select ones left out), saves liked ones with their cover, and plays them in the widget', async () => {
+    const { deps } = makeDeps({ demo: false, fetch: fn, mixcloudBaseUrl: 'https://mc.test' });
+    const b = new DeviceBackend(deps);
+    const page = await b.mixcloud!.searchMixes('house');
+    expect(page.items.map((t) => t.id)).toEqual(['mixcloud:dj-sam~one']);
+    expect(b.streamUrl(page.items[0])).toMatch(/^about:invalid#plays-in-the-mixcloud-player/);
+    await b.saveTracks!(page.items);
+    await b.setTracksLiked(['mixcloud:dj-sam~one'], true);
+    const saved = (await b.tracks({ provider: 'mixcloud' })).tracks;
+    expect(saved.map((t) => [t.title, t.artist, t.durationSec])).toEqual([['Set one', 'DJ Sam', 3600]]);
+    expect(b.artworkUrl(saved[0])).toBe('https://mc.test/xl.jpg');
+  });
+
+  it('can be left out', () => {
+    const { deps } = makeDeps({ demo: false, mixcloud: false });
+    expect(new DeviceBackend(deps).mixcloud).toBeUndefined();
+  });
+});

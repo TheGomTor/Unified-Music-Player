@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { mainArtistOf, formatDuration, isRadioOrPodcast, isYouTubeTrack, nowShowing, playOrder, type Track } from '@ump/core';
-import { usePlayer, usePlayerState, useTidalEmbed, useYouTubePlayer } from '../player/PlayerContext';
+import { useMixcloudPlayer, usePlayer, usePlayerState, useTidalEmbed, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
 import { useBackLayer } from '../ui/layers';
@@ -100,8 +100,10 @@ export function Volume() {
 function useStagePlayer(t: Track | null | undefined) {
   const yt = useYouTubePlayer();
   const tidal = useTidalEmbed();
+  const mixcloud = useMixcloudPlayer();
   if (!t) return null;
   if (isYouTubeTrack(t)) return yt;
+  if (mixcloud?.handles(t)) return mixcloud;
   return tidal?.handles(t) ? tidal : null;
 }
 
@@ -194,7 +196,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const pip = usePip();
   const stagePlayer = useStagePlayer(s.current);
-  // TIDAL's player plays out of sight with the cover showing; YouTube's video replaces the cover.
+  // TIDAL's and Mixcloud's players play out of sight with the cover showing; YouTube's video replaces the cover.
   const hiddenStage = stagePlayer !== null && !!s.current && !isYouTubeTrack(s.current);
   const staged = stagePlayer !== null && !hiddenStage;
   useEffect(() => { if (pip) setPanel('cover'); }, [pip]);

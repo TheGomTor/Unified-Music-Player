@@ -4,7 +4,7 @@
  */
 import { SOUNDCLOUD_ENABLED, TIDAL_ENABLED } from './features';
 
-export type StreamingService = 'youtube' | 'spotify' | 'tidal' | 'soundcloud' | 'audius';
+export type StreamingService = 'youtube' | 'spotify' | 'tidal' | 'soundcloud' | 'audius' | 'mixcloud';
 
 const KEY = 'ump.streamingOn.v1';
 const listeners = new Set<() => void>();
@@ -31,5 +31,5 @@ export function subscribeStreamingOn(cb: () => void): () => void {
 
 /** Services switched off (their provider ids are the same: "youtube", "spotify", "tidal"). */
 export function streamingOff(): StreamingService[] {
-  return (['youtube', 'spotify', 'tidal', 'soundcloud', 'audius'] as StreamingService[]).filter((x) => !isStreamingOn(x));
+  return (['youtube', 'spotify', 'tidal', 'soundcloud', 'audius', 'mixcloud'] as StreamingService[]).filter((x) => !isStreamingOn(x));
 }

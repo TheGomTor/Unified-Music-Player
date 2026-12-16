@@ -31,6 +31,7 @@ import { SpotifyView } from './spotify/SpotifyView';
 import { TidalView } from './tidal/TidalView';
 import { SoundCloudView } from './soundcloud/SoundCloudView';
 import { AudiusView } from './audius/AudiusView';
+import { MixcloudView } from './mixcloud/MixcloudView';
 import { GuidePage } from './pages/Guide';
 import { overallLight, StreamingSheet, useStreamingStatus } from './components/StreamingMenu';
 
@@ -41,7 +42,7 @@ const BASE_TABS: Tab[] = [
   { key: 'search', label: 'Search', icon: 'search', to: href.search(), match: (r) => r.kind === 'search' },
   { key: 'library', label: 'Library', icon: 'library', to: href.library(), match: (r) => ['library', 'album', 'artist', 'playlist', 'smart'].includes(r.kind) },
 ];
-const isStreamingRoute = (r: Route) => r.kind === 'youtube' || r.kind === 'spotify' || r.kind === 'tidal' || r.kind === 'soundcloud' || r.kind === 'audius';
+const isStreamingRoute = (r: Route) => r.kind === 'youtube' || r.kind === 'spotify' || r.kind === 'tidal' || r.kind === 'soundcloud' || r.kind === 'audius' || r.kind === 'mixcloud';
 
 /**
  * One Streaming button in place of a tab per service: it opens the list of services with their lights.
@@ -88,6 +89,7 @@ function Page({ route }: { route: Route }) {
     case 'spotify': return <SpotifyView />;
     case 'tidal': return backend.tidal ? <TidalView /> : <Home />;
     case 'soundcloud': return backend.soundcloud ? <SoundCloudView playlist={route.playlist} user={route.user} /> : <Home />;
+    case 'mixcloud': return backend.mixcloud ? <MixcloudView user={route.user} /> : <Home />;
     case 'audius': return backend.audius ? <AudiusView playlist={route.playlist} user={route.user} /> : <Home />;
     case 'guide': if (route.id === 'tidal' && !backend.tidal) return <Home />; return <GuidePage key={route.id} id={route.id} />;
   }

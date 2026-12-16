@@ -346,8 +346,9 @@ export class PlaybackEngine {
     const ext = this.externalFor(track);
     if (ext) {
       const eq = !!ext.effectsTarget && !!this.opts.externalEffects?.supports(ext.effectsTarget);
-      // Crossfade: our songs fade out before it and in after it (its own sound can't be faded).
-      return { effects: false, eq, levelling: false, crossfade: true, speed: typeof ext.setSpeed === 'function', fade: ext.controlsVolume !== false };
+      // Crossfade only where the player's own song fades too (Spotify inside Tunebridge); YouTube, TIDAL and Mixcloud
+      // songs can't be faded, so the option isn't offered for them.
+      return { effects: false, eq, levelling: false, crossfade: ext.overlapEnd === true, speed: typeof ext.setSpeed === 'function', fade: ext.controlsVolume !== false };
     }
     const effects = this.opts.sameOrigin(this.urlFor(track));
     return { effects, eq: effects, levelling: effects || track.replayGainDb != null, crossfade: true, speed: true, fade: true };

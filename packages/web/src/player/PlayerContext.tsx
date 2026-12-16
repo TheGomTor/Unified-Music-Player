@@ -11,8 +11,9 @@ import { SpotifyExternalPlayer } from '../spotify/externalPlayer';
 import { SpotifyInAppPlayer, sharedSpotifyDriver } from '../spotify/webPlayer';
 import { TidalExternalPlayer } from '../tidal/externalPlayer';
 import { TidalEmbedPlayer, EMBED_FRAME_SCRIPT } from '../tidal/embedPlayer';
+import { MixcloudWidgetPlayer } from '../mixcloud/widgetPlayer';
 import { NostrKey } from '../tidal/nostr';
-import { isPodcastTrack, isRadioOrPodcast, isYouTubeTrack, nowShowing } from '@ump/core';
+import { isPodcastTrack, isMixcloudTrack, isRadioOrPodcast, isYouTubeTrack, nowShowing } from '@ump/core';
 import { connectOnAir } from '../radio/onAir';
 import { episodeResume, refreshFollowed, saveEpisodePosition } from '../radio/store';
 import { KeepScreenOn, ShowOverLockScreen } from './keepScreen';
@@ -28,9 +29,10 @@ import { CastPlayer, connectCast } from './cast';
 const Ctx = createContext<PlayerController | null>(null);
 const YtCtx = createContext<YouTubeExternalPlayer | null>(null);
 const TidalEmbedCtx = createContext<TidalEmbedPlayer | null>(null);
+const MixcloudCtx = createContext<MixcloudWidgetPlayer | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { controller, youtube, tidalEmbed } = useMemo(() => {
+  const { controller, youtube, tidalEmbed, mixcloud } = useMemo(() => {
     // Every source resolves to a plain URL via the backend (server stream route, Android
     // content URI, Subsonic stream URL or a synthesized demo blob), so the engine stays source-agnostic.
     // YouTube songs are the exception: YouTube's own visible player plays them.
@@ -68,6 +70,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       );
       engine.addExternalPlayer(tidalEmbed);
     }
+    // Mixcloud mixes play in Mixcloud's own widget player, out of sight (both editions).
+    const mixcloud = backend.mixcloud ? new MixcloudWidgetPlayer() : null;
+    if (mixcloud) engine.addExternalPlayer(mixcloud);
     // TIDAL songs play through TIDAL's player SDK inside the app (Android app only).
     if (nativeTidal && backend.tidal) engine.addExternalPlayer(new TidalExternalPlayer(nativeTidal, (msg) => controller.showNotice(msg)));
     // Casting: checked before every other player, but only takes songs while a device is connected.
@@ -88,10 +93,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     backend.recordings?.().then((r) => { if (r.hidden && r.ids.length) controller.removeTracks(r.ids); }, () => {});
     if (cast && nativeCast) { cast.onNotice = (msg) => controller.showNotice(msg); connectCast(nativeCast, cast, controller); }
     controller.setRadioSource((seeds, exclude, count) => backend.radio(seeds, exclude, count));
-    controller.resumeAt = (t) => (isPodcastTrack(t) ? episodeResume(t.id) : undefined);
+    // Podcast episodes and Mixcloud mixes start again where they were left.
+    controller.resumeAt = (t) => (isPodcastTrack(t) || isMixcloudTrack(t) ? episodeResume(t.id) : undefined);
     connectOnAir(controller, nativeRadio);
     subscribeStreamingOn(() => controller.setHiddenProviders(streamingOff()));
-    return { controller, youtube, tidalEmbed };
+    return { controller, youtube, tidalEmbed, mixcloud };
   }, []);
   useMediaSession(controller);
   useBackgroundPlayback(controller);
@@ -100,7 +106,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   usePodcastProgress(controller);
   useEffect(() => { void refreshFollowed(); }, []);
   usePictureInPicture(controller);
-  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}><TidalEmbedCtx.Provider value={tidalEmbed}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></TidalEmbedCtx.Provider></YtCtx.Provider></Ctx.Provider>;
+  return <Ctx.Provider value={controller}><YtCtx.Provider value={youtube}><TidalEmbedCtx.Provider value={tidalEmbed}><MixcloudCtx.Provider value={mixcloud}>{children}<KeepScreenOn controller={controller} /><ShowOverLockScreen controller={controller} /></MixcloudCtx.Provider></TidalEmbedCtx.Provider></YtCtx.Provider></Ctx.Provider>;
 }
 
 /** The YouTube player: Now Playing gives it a place to show the video (attach). */
@@ -112,6 +118,9 @@ export function useYouTubePlayer(): YouTubeExternalPlayer {
 
 /** TIDAL's embed player (Tunebridge 2), or null. */
 export function useTidalEmbed(): TidalEmbedPlayer | null { return useContext(TidalEmbedCtx); }
+
+/** Mixcloud's widget player, or null. */
+export function useMixcloudPlayer(): MixcloudWidgetPlayer | null { return useContext(MixcloudCtx); }
 
 export function usePlayer(): PlayerController {
   const c = useContext(Ctx);
@@ -148,11 +157,11 @@ function useBackgroundPlayback(c: PlayerController) {
   }, [status]);
 }
 
-/** Remember where a podcast episode was left: every 5 s while it plays, and when it pauses or changes. */
+/** Remember where a podcast episode or Mixcloud mix was left: every 5 s while it plays, and when it pauses or changes. */
 function usePodcastProgress(c: PlayerController) {
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
   const t = s.current;
-  const id = t && isPodcastTrack(t) ? t.id : null;
+  const id = t && (isPodcastTrack(t) || isMixcloudTrack(t)) ? t.id : null;
   const playing = s.engine.status === 'playing';
   useEffect(() => {
     if (!id) return;

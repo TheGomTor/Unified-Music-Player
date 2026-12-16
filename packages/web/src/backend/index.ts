@@ -45,6 +45,7 @@ function createBackend(): Backend {
     tidal: TIDAL_ENABLED,
     soundcloud: SOUNDCLOUD_ENABLED,
     audius: true,
+    mixcloud: true,
     soundCloudNative: native && SOUNDCLOUD_ENABLED ? nativeSoundCloud : null,
     youtubeHeaders: native ? { 'X-Android-Package': ANDROID_PACKAGE, 'X-Android-Cert': ANDROID_CERT_SHA1 } : undefined,
   });

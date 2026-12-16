@@ -1,6 +1,6 @@
 import type { TidalAlbum, SpotifyAlbum, ArtStatus, SongTags, YouTubeSearchPage, YouTubeAlbumPage, YouTubeAlbum, LikesState, LikedTrack, LikedAlbum, PlaylistEntry, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, BrowseSelection, AlbumSummary, ArtistSummary, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder } from '@ump/core';
 import type { DuplicateGroup, DuplicateMerge, TrackStats, TrackSort, ListenOutcome, LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, ArtistInfoAnswer, SimilarAnswer, SmartSummary, SmartDetail, SmartPlaylist, SmartPlaylistInput, BackupData, BackupResult, M3uEntry, ListenInfo, ListeningStats, StatsPeriod, YearRecap } from '@ump/core';
-import type { SoundCloudPage, SoundCloudPlaylist, SoundCloudUser, AudiusPage, AudiusPlaylist, AudiusUser } from '@ump/core';
+import type { SoundCloudPage, SoundCloudPlaylist, SoundCloudUser, AudiusPage, AudiusPlaylist, AudiusUser, MixcloudPage, MixcloudUser } from '@ump/core';
 import type { Track, Playlist, PlaylistSummary, ProviderInfo, TrackPage, LibraryStats, SourceFilter } from '@ump/core';
 
 export type { LyricsAnswer, LyricsCandidate, LyricsPick, Lyrics, TrackStats, TrackSort, ListenOutcome, TidalAlbum, SpotifyAlbum, SongTags, LikesState, YouTubeAlbum, YouTubeAlbumPage, TrackPage, LibraryStats, SourceFilter, YouTubeSearchPage, RemovedTrack, AlbumPage, ArtistPage, AlbumQuery, ArtistQuery, AlbumSummary, ArtistSummary, BrowseSelection, GenreSummary, GenreQuery, DecadeSummary, SongSelection, FolderView, MusicFolder, ListenInfo, ListeningStats, StatsPeriod, YearRecap };
@@ -41,6 +41,14 @@ export interface PlaylistImporter {
   importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped?: { name: string; reason: string }[] }>;
   /** Fetches an imported playlist again (app playlist id + the service's playlist id from its `source`). */
   updatePlaylist(appId: number, remoteId: string): Promise<void>;
+}
+
+/** Mixcloud (both editions): mix and DJ search and DJ uploads through its public API; mixes play in Mixcloud's widget. */
+export interface MixcloudSource {
+  searchMixes(q: string, offset?: number): Promise<MixcloudPage<Track>>;
+  searchUsers(q: string, offset?: number): Promise<MixcloudPage<MixcloudUser>>;
+  user(username: string): Promise<MixcloudUser>;
+  userMixes(username: string, offset?: number): Promise<MixcloudPage<Track>>;
 }
 
 /** Audius (both editions): search, playlists/albums and artists through its free public API; no sign-in. */
@@ -395,6 +403,8 @@ export interface Backend {
   soundcloud?: SoundCloudSource;
   /** Only on-device: Audius. */
   audius?: AudiusSource;
+  /** Only on-device: Mixcloud. */
+  mixcloud?: MixcloudSource;
 }
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */

@@ -95,6 +95,8 @@ export class ScrobbleManager implements ScrobbleSource {
   async add(t: { title: string; artist: string; album?: string | null; albumArtist?: string | null; durationSec?: number | null; providerId?: string }, startedAt: number) {
     await this.loaded;
     if (t.providerId === 'spotify' && !this.settings.includeSpotify) return;
+    // A Mixcloud mix is a whole DJ set, not one song: it counts in Your stats but isn't scrobbled.
+    if (t.providerId === 'mixcloud') return;
     const s = makeScrobble(t, startedAt, this.active(), t.providerId === 'youtube');
     if (!s) return;
     this.queue.push(s);

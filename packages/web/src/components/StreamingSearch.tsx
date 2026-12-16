@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { youtubeToTrack, type SoundCloudPlaylist, type AudiusPlaylist, type SpotifyAlbum, type TidalAlbum, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
+import { youtubeToTrack, type SoundCloudPlaylist, type AudiusPlaylist, type MixcloudUser, type SpotifyAlbum, type TidalAlbum, type Track, type YouTubeAlbum, type YouTubeVideo } from '@ump/core';
 import { backend } from '../backend';
 import { usePlayer } from '../player/PlayerContext';
 import { showSpotify } from '../spotify/SpotifyView';
@@ -8,6 +8,7 @@ import { useStreamingSetup } from './useStreaming';
 import { showYouTube } from '../youtube/YouTubeView';
 import { showSoundCloud, SoundCloudPlaylistCard } from '../soundcloud/SoundCloudView';
 import { showAudius, AudiusPlaylistCard } from '../audius/AudiusView';
+import { showMixcloud, MixcloudDjCard } from '../mixcloud/MixcloudView';
 import { href } from '../ui/router';
 import { Shelf } from './Cards';
 import { TrackList } from './TrackList';
@@ -24,8 +25,9 @@ interface YouTubeHits {
 
 /** Kept outside the component so going back to Search doesn't search (and spend YouTube quota) again. */
 interface SoundCloudHits { query: string; songs: Track[]; next: number | null; playlists: SoundCloudPlaylist[]; playlistsNext: number | null; error: string | null }
+interface MixcloudHits { query: string; mixes: Track[]; next: number | null; djs: MixcloudUser[]; djsNext: number | null; error: string | null }
 interface AudiusHits { query: string; songs: Track[]; next: number | null; playlists: AudiusPlaylist[]; playlistsNext: number | null; error: string | null }
-const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHits | null, tidal: null as TidalHits | null, soundcloud: null as SoundCloudHits | null, audius: null as AudiusHits | null };
+const memory = { spotify: null as SpotifyHits | null, youtube: null as YouTubeHits | null, tidal: null as TidalHits | null, soundcloud: null as SoundCloudHits | null, audius: null as AudiusHits | null, mixcloud: null as MixcloudHits | null };
 
 /**
  * Spotify, TIDAL and YouTube sections of the Search page. They search only when `query` changes, which the
@@ -92,6 +94,22 @@ export function StreamingSearch({ query }: { query: string }) {
     return () => { live = false; };
   }, [query, au, auReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const mc = backend.mixcloud;
+  const [mixcloud, setMixcloud] = useState(memory.mixcloud);
+  const [mcBusy, setMcBusy] = useState(false);
+  useEffect(() => { memory.mixcloud = mixcloud; }, [mixcloud]);
+  const mcReady = on.mixcloud;
+  useEffect(() => {
+    if (!query || !mc || !mcReady || mixcloud?.query === query) return;
+    let live = true;
+    setMcBusy(true);
+    Promise.all([mc.searchMixes(query), mc.searchUsers(query).catch(() => null)]).then(
+      ([m, u]) => { if (live) setMixcloud({ query, mixes: m.items, next: m.next, djs: u?.items ?? [], djsNext: u?.next ?? null, error: null }); },
+      (e) => { logError('mixcloud', `Search failed: ${(e as Error).message}`); if (live) setMixcloud({ query, mixes: [], next: null, djs: [], djsNext: null, error: (e as Error).message }); },
+    ).finally(() => { if (live) setMcBusy(false); });
+    return () => { live = false; };
+  }, [query, mc, mcReady]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [spotify, setSpotify] = useState(memory.spotify);
   const [youtube, setYoutube] = useState(memory.youtube);
   const [busy, setBusy] = useState({ spotify: false, youtube: false });
@@ -123,12 +141,13 @@ export function StreamingSearch({ query }: { query: string }) {
   }, [query, yt, ytKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Only services that are set up get a section (and are mentioned at all).
-  const names = [auReady && 'Audius', spReady && 'Spotify', tdReady && 'TIDAL', scReady && 'SoundCloud', ytKey && 'YouTube'].filter(Boolean);
+  const names = [auReady && 'Audius', mcReady && 'Mixcloud', spReady && 'Spotify', tdReady && 'TIDAL', scReady && 'SoundCloud', ytKey && 'YouTube'].filter(Boolean);
   if (!names.length) return null;
   if (!query) return <p className="muted small pad">Press Search to also search {names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}.</p>;
   return (
     <>
       {auReady && <AudiusSection query={query} hits={audius?.query === query ? audius : null} busy={auBusy} />}
+      {mcReady && <MixcloudSection query={query} hits={mixcloud?.query === query ? mixcloud : null} busy={mcBusy} />}
       {spReady && <SpotifySection query={query} hits={spotify?.query === query ? spotify : null} busy={busy.spotify} />}
       {tdReady && <TidalSection query={query} hits={tidal?.query === query ? tidal : null} busy={tdBusy} />}
       {scReady && <SoundCloudSection query={query} hits={soundcloud?.query === query ? soundcloud : null} busy={scBusy} />}
@@ -207,6 +226,27 @@ function AudiusSection({ query, hits, busy }: { query: string; hits: AudiusHits 
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.playlists.length > 0 && (
         <Shelf title="Audius playlists">{hits.playlists.map((p) => <AudiusPlaylistCard key={p.id} p={p} />)}</Shelf>
+      )}
+    </section>
+  );
+}
+
+function MixcloudSection({ query, hits, busy }: { query: string; hits: MixcloudHits | null; busy: boolean }) {
+  const player = usePlayer();
+  const open = () => {
+    if (hits) showMixcloud({ query, mixes: { items: hits.mixes, next: hits.next }, djs: { items: hits.djs, next: hits.djsNext } });
+    location.hash = href.mixcloud();
+  };
+  const mixes = hits?.mixes.slice(0, SONGS) ?? [];
+  return (
+    <section className="stream-results" aria-label="Mixcloud results">
+      <Head title="Mixcloud" onAll={hits && hits.mixes.length > SONGS ? () => open() : undefined} />
+      {busy && <p className="muted small">Searching Mixcloud…</p>}
+      {hits?.error && <div className="notice error">{hits.error}</div>}
+      {hits && !hits.error && !hits.mixes.length && !hits.djs.length && <p className="muted small">No Mixcloud results for “{query}”.</p>}
+      {mixes.length > 0 && <TrackList showLike items={mixes.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.mixes, i)} />}
+      {hits && hits.djs.length > 0 && (
+        <Shelf title="Mixcloud DJs & shows">{hits.djs.map((u) => <MixcloudDjCard key={u.username} u={u} />)}</Shelf>
       )}
     </section>
   );

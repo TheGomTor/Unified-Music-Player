@@ -238,8 +238,15 @@ describe('which sound options apply to a song', () => {
   it('gives YouTube speed and the sleep fade, and Spotify only the sleep timer (no phone equalizer)', () => {
     engine.addExternalPlayer(external('youtube:', { setSpeed() {}, effectsTarget: 'youtube' }));
     engine.addExternalPlayer({ ...external('spotify:'), controlsVolume: false, effectsTarget: 'spotify' });
-    expect(engine.soundSupport(tr('x', 'X', { id: 'youtube:v1' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: true, speed: true, fade: true });
-    expect(engine.soundSupport(tr('x', 'X', { id: 'spotify:t1' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: true, speed: false, fade: false });
+    expect(engine.soundSupport(tr('x', 'X', { id: 'youtube:v1' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: false, speed: true, fade: true });
+    expect(engine.soundSupport(tr('x', 'X', { id: 'spotify:t1' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: false, speed: false, fade: false });
+  });
+
+  it('offers crossfade only to players whose own song fades too, and nothing an embedded player can\'t do (Mixcloud, TIDAL)', () => {
+    engine.addExternalPlayer({ ...external('inapp:'), overlapEnd: true });
+    engine.addExternalPlayer(external('mixcloud:'));
+    expect(engine.soundSupport(tr('x', 'X', { id: 'inapp:1' })).crossfade).toBe(true);
+    expect(engine.soundSupport(tr('x', 'X', { id: 'mixcloud:a~b' }))).toEqual({ effects: false, eq: false, levelling: false, crossfade: false, speed: false, fade: true });
   });
 });
 
