@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, embyServerInfo, jellyfinSignIn, cleanJellyfinUrl, MEDIA_SERVER_LABEL, type MediaServerKind, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, funkwhaleToRecord, funkwhaleStreamUrl, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, embyServerInfo, jellyfinSignIn, cleanJellyfinUrl, MEDIA_SERVER_LABEL, type MediaServerKind, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack, isAudiusTrack, isMixcloudTrack,
 } from '@ump/core';
@@ -15,10 +15,11 @@ import { TidalService } from './tidal';
 import { SoundCloudService } from './soundcloud';
 import { AudiusService } from './audius';
 import { MixcloudService } from './mixcloud';
-import type { DriveNative, GoogleNative, OneDriveNative, SpotifyNative, TidalNative } from './native';
+import type { DriveNative, GoogleNative, OneDriveNative, FunkwhaleNative, SpotifyNative, TidalNative } from './native';
 import { YouTubeAccountService } from './youtubeAccount';
 import { GoogleDriveService, type CloudFolderService } from './drive';
 import { OneDriveService } from './onedrive';
+import { FunkwhaleService } from './funkwhale';
 import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
 import { logError, logInfo } from '../log/errorLog';
@@ -115,6 +116,9 @@ export interface DeviceDeps {
   driveMediaUrl?: (fileId: string) => string;
   /** OneDrive songs (OneDrivePlugin); without it there's no OneDrive source. */
   oneDriveNative?: OneDriveNative | null;
+  funkwhaleNative?: FunkwhaleNative | null;
+  /** Tests: open Funkwhale's sign-in page here instead of the browser. */
+  funkwhaleOpenUrl?: (url: string) => void;
   /** Tests: a fake Graph API and token (also turn the OneDrive source on without the native side). */
   oneDriveBaseUrl?: string;
   oneDriveToken?: () => Promise<string>;
@@ -163,7 +167,7 @@ const CATALOG_PREFIX = 'catalog.v2.';
 const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
-const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'emby', 'plex', 'gdrive', 'onedrive']);
+const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'emby', 'plex', 'gdrive', 'onedrive', 'funkwhale']);
 const PASSWORD_KEY = 'subsonic.password';
 /** Jellyfin's access token (Keystore only; the password is never kept). */
 const JELLYFIN_TOKEN_KEY = 'jellyfin.token';
@@ -271,6 +275,7 @@ export class DeviceBackend implements Backend {
   readonly youtubeAccount: YouTubeAccountService;
   readonly drive: GoogleDriveService | undefined;
   readonly onedrive: OneDriveService | undefined;
+  readonly funkwhale: FunkwhaleService;
   readonly tidal: TidalService | undefined;
   readonly soundcloud: SoundCloudService | undefined;
   readonly audius: AudiusService | undefined;
@@ -333,6 +338,11 @@ export class DeviceBackend implements Backend {
       kv: deps.kv, native: deps.oneDriveNative ?? null, fetch: deps.fetch, baseUrl: deps.oneDriveBaseUrl, testToken: deps.oneDriveToken,
       onSignOut: async () => { await this.ready; this.dropCloud('onedrive'); await this.persistCatalog(); this.emit(); },
     }) : undefined;
+    this.funkwhale = new FunkwhaleService({
+      kv: deps.kv, secrets: deps.secrets, native: deps.funkwhaleNative ?? null, fetch: deps.fetch, openUrl: deps.funkwhaleOpenUrl,
+      onSignedIn: () => { void this.refreshAll(); },
+      onSignOut: async () => { await this.ready; delete this.status.funkwhale; this.catalog.replaceProvider('funkwhale', []); await this.persistCatalog(); this.emit(); },
+    });
     this.soundcloud = deps.soundcloud ? new SoundCloudService({ kv: deps.kv, fetch: deps.fetch, baseUrl: deps.soundCloudBaseUrl, siteUrl: deps.soundCloudSiteUrl, native: deps.soundCloudNative ?? null, now: deps.now }) : undefined;
     this.soundcloud?.attach(importWriter);
     this.audius = deps.audius !== false ? new AudiusService({ fetch: deps.fetch, baseUrl: deps.audiusBaseUrl }) : undefined;
@@ -587,6 +597,10 @@ export class DeviceBackend implements Backend {
     if (this.plexCfg) list.push({ id: 'plex', kind: 'streaming', displayName: 'Plex', ...this.info('plex') });
     if (this.drive && await this.drive.active()) list.push({ id: 'gdrive', kind: 'streaming', displayName: 'Google Drive', ...this.info('gdrive') });
     if (this.onedrive && await this.onedrive.active()) list.push({ id: 'onedrive', kind: 'streaming', displayName: 'OneDrive', ...this.info('onedrive') });
+    if (await this.funkwhale.configured()) {
+      if (!(await this.funkwhale.active())) this.status.funkwhale = { available: false, message: 'Signed out — sign in again in Settings' };
+      list.push({ id: 'funkwhale', kind: 'streaming', displayName: 'Funkwhale', ...this.info('funkwhale') });
+    }
     return { providers: list, stats: this.catalog.stats(), refresh: structuredClone(this.refreshState) };
   }
 
@@ -615,6 +629,7 @@ export class DeviceBackend implements Backend {
       if (this.subsonicCfg) await this.sync('subsonic', () => this.syncSubsonic());
       for (const kind of MEDIA_SERVERS) if (this.mb[kind].cfg) await this.sync(kind, () => this.syncMediaServer(kind));
       if (this.plexCfg) await this.sync('plex', () => this.syncPlex());
+      if (await this.funkwhale.active()) await this.sync('funkwhale', () => this.syncFunkwhale());
       for (const [id, src] of [['gdrive', this.drive], ['onedrive', this.onedrive]] as const) {
         if (!src) continue;
         if (await src.active()) await this.sync(id, () => this.syncCloud(id, src));
@@ -706,6 +721,25 @@ export class DeviceBackend implements Backend {
   }
 
   /** No cloud folders any more (signed out or all removed): their songs leave; playlists keep them as unavailable. */
+  private async syncFunkwhale() {
+    const fw = this.funkwhale;
+    const records: CatalogInput[] = [];
+    try {
+      await fw.refreshListenToken();
+      const base = fw.serverUrl!;
+      for await (const t of fw.client().tracks()) {
+        const r = funkwhaleToRecord(base, t);
+        if (r) records.push(r);
+        if (records.length && records.length % 500 === 0) { this.refreshState.progress = { phase: 'syncing', processed: records.length, total: 0 }; this.emit(); }
+      }
+    } catch (e) {
+      this.status.funkwhale = { available: false, message: (e as Error).message };
+      throw e;
+    }
+    this.status.funkwhale = { available: true, message: `${records.length} songs on ${fw.serverName ?? 'Funkwhale'}` };
+    return this.catalog.replaceProvider('funkwhale', records, this.isoNow());
+  }
+
   private dropCloud(id: 'gdrive' | 'onedrive') {
     delete this.status[id];
     if (this.catalog.providerEntries(id).length) this.catalog.replaceProvider(id, []);
@@ -824,7 +858,7 @@ export class DeviceBackend implements Backend {
   // ---------- backup / M3U ----------
 
   /** Settings kept here (kv) that go in a backup: no keys, tokens or passwords (those stay in the Keystore). */
-  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.artistInfo.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.emby, K.plex, 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
+  private static BACKUP_KV = ['settings.lyrics.v1', 'settings.artistInfo.v1', 'settings.art.v1', 'settings.spotify.v1', 'settings.subsonic.v1', K.jellyfin, K.emby, K.plex, 'settings.funkwhale.v1', 'settings.tidal.v1', K.excludedFolders, K.hideRecordings];
 
   async exportBackup(): Promise<BackupData> {
     await this.ready;
@@ -1310,6 +1344,10 @@ export class DeviceBackend implements Backend {
       }
       case 'gdrive':
         return (this.deps.driveMediaUrl ?? ((id: string) => `/_ump_drive_/${encodeURIComponent(id)}`))(t.sourceId);
+      case 'funkwhale': {
+        const base = this.funkwhale.serverUrl, token = this.funkwhale.listenToken;
+        return e?.uri && base && token ? funkwhaleStreamUrl(base, e.uri, token) : 'about:invalid#funkwhale-signed-out';
+      }
       case 'onedrive':
         return (this.deps.oneDriveMediaUrl ?? ((id: string) => `/_ump_onedrive_/${encodeURIComponent(id)}`))(t.sourceId);
       case 'plex': {
@@ -1359,6 +1397,7 @@ export class DeviceBackend implements Backend {
       case 'jellyfin': case 'emby': return this.mb[t.providerId].client?.coverArtUrl(ref, size) ?? null;
       case 'gdrive': return `/_ump_drive_art_/${encodeURIComponent(ref)}`;
       case 'onedrive': return `/_ump_onedrive_art_/${encodeURIComponent(ref)}`;
+      case 'funkwhale': return /^https?:\/\//.test(ref) ? ref : null;
       case 'plex': {
         const sid = plexServerOf(t.sourceId);
         const uri = this.plexUriFor(sid);

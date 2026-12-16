@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Fold, setAllFolds, useAllFoldsOpen } from './Fold';
 import { ErrorLogCard } from './ErrorLogCard';
 import { AboutCard } from './AboutCard';
@@ -6,6 +6,7 @@ import { LookCard } from './LookCard';
 import { BackupCard } from './BackupCard';
 import { ScrobbleCard } from './ScrobbleCard';
 import { MusicFoldersCard } from '../pages/Folders';
+import type { FunkwhaleStatus } from '../backend/funkwhale';
 import { backend, type SubsonicSettings, type JellyfinSettings, type PlexSettings, type DriveStatus, type DriveSource } from '../backend';
 import { nativeCar, nativePlayback } from '../backend/native';
 import { useCarConnected } from '../player/car';
@@ -78,6 +79,7 @@ export function SettingsView() {
         ['Audius', backend.audius && <AudiusCard key="audius" />],
         ['Mixcloud', backend.mixcloud && <MixcloudCard key="mixcloud" />],
         ['Google Drive', !HIDE_UNUSED_SOURCES && backend.drive && <DriveCard key="gdrive" source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />],
+        ['Funkwhale', backend.funkwhale && <FunkwhaleCard key="funkwhale" onSignedIn={() => { toast('Funkwhale connected — syncing library…'); startRefresh(); }} />],
         ['Emby', !HIDE_UNUSED_SOURCES && backend.settings?.saveEmby && <JellyfinForm key="emby" kind="emby" onSaved={() => { toast('Emby connected — syncing library…'); startRefresh(); }} />],
         ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" kind="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
         ['OneDrive', !HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard key="onedrive" source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />],
@@ -526,6 +528,54 @@ const MEDIA_FORM = {
   jellyfin: { label: 'Jellyfin', example: 'https://jellyfin.example.com or 192.168.1.20:8096' },
   emby: { label: 'Emby', example: 'https://emby.example.com or 192.168.1.20:8096' },
 } as const;
+
+/** Funkwhale: sign in on the server's own page in the browser (no password in the app). */
+function FunkwhaleCard({ onSignedIn }: { onSignedIn: () => void }) {
+  const { toast } = useAppData();
+  const fw = backend.funkwhale!;
+  const [st, setSt] = useState<FunkwhaleStatus | null>(null);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const wasSignedIn = useRef<boolean | null>(null);
+  useEffect(() => {
+    const load = () => fw.status().then((s) => {
+      setSt(s);
+      if (s.url) setUrl((u) => u || s.url!);
+      if (wasSignedIn.current === false && s.signedIn) { setResult(null); onSignedIn(); }
+      wasSignedIn.current = s.signedIn;
+    });
+    void load();
+    return fw.subscribe(() => { void load(); });
+  }, []);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setResult(null);
+    try { setResult(await fw.signIn(url)); } finally { setBusy(false); }
+  };
+  const signOut = async () => {
+    if (!window.confirm('Sign out of Funkwhale? Its songs are removed from the library; playlists keep them as unavailable.')) return;
+    await fw.signOut();
+    setUrl(''); setResult(null);
+    toast('Signed out of Funkwhale');
+  };
+
+  const status = !st ? undefined : st.signedIn ? `Signed in${st.user ? ` as ${st.user}` : ''} · ${st.serverName ?? ''}` : st.url ? 'Signed out — sign in again' : 'Not set up';
+  return (
+    <Fold id="funkwhale" as="form" onSubmit={submit} title="Funkwhale" status={status} defaultOpen={Boolean(st?.url)}>
+      <p className="muted small">Play the music on a Funkwhale server: your own uploads, the libraries you follow and your favourites. You sign in on your server's own page in the browser, so your password never goes through Tunebridge; only the sign-in your server gives back is kept, in Android's encrypted keystore.</p>
+      <label>Server address<input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://open.audio" value={url} onChange={(e) => setUrl(e.target.value)} required /></label>
+      {st?.pending && <div className="notice">Waiting for you to sign in in the browser…</div>}
+      {st?.error && <div className="notice error">{st.error}</div>}
+      {result && <div className={`notice ${result.ok ? 'ok' : 'error'}`}>{result.message}</div>}
+      <div className="actions-row">
+        <button className="pill accent" type="submit" disabled={busy}>{busy ? 'Opening…' : st?.signedIn ? 'Sign in again' : 'Sign in with Funkwhale'}</button>
+        {st?.url && <button className="pill danger" type="button" onClick={signOut} disabled={busy}>Sign out</button>}
+      </div>
+    </Fold>
+  );
+}
 
 function JellyfinForm({ kind, onSaved }: { kind: 'jellyfin' | 'emby'; onSaved: () => void }) {
   const { toast } = useAppData();

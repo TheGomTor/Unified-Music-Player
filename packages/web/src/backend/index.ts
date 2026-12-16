@@ -4,7 +4,7 @@ import { HttpBackend } from './http';
 import { DeviceBackend } from './device';
 import { IndexedDbKV } from './kv';
 import { SOUNDCLOUD_ENABLED, TIDAL_ENABLED } from './features';
-import { isNativeApp, nativeGoogle, nativeDrive, nativeOneDrive, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal, nativeSoundCloud } from './native';
+import { isNativeApp, nativeGoogle, nativeDrive, nativeOneDrive, nativeFunkwhale, nativeMediaLibrary, nativeSecrets, nativeSpotify, nativeTidal, nativeSoundCloud } from './native';
 
 export * from './types';
 
@@ -41,6 +41,7 @@ function createBackend(): Backend {
     googleNative: native ? nativeGoogle : null,
     driveNative: native ? nativeDrive : null,
     oneDriveNative: native ? nativeOneDrive : null,
+    funkwhaleNative: native ? nativeFunkwhale : null,
     tidalNative: native && TIDAL_ENABLED ? nativeTidal : null,
     tidal: TIDAL_ENABLED,
     soundcloud: SOUNDCLOUD_ENABLED,

@@ -17,6 +17,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MediaLibraryPlugin.class);
         registerPlugin(PlaybackPlugin.class);
         registerPlugin(SpotifyPlugin.class);
+        registerPlugin(FunkwhalePlugin.class);
         registerPlugin(TidalPlugin.class);
         registerPlugin(GooglePlugin.class);
         registerPlugin(DrivePlugin.class);

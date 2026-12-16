@@ -161,6 +161,14 @@ const SpotifyPluginJs = registerPlugin<SpotifyNative>('Spotify');
 /** Only in the Android app (null in a browser). */
 export const nativeSpotify: SpotifyNative | null = Capacitor.isNativePlatform() ? SpotifyPluginJs : null;
 
+/** JS side of FunkwhalePlugin.java: opens the server's sign-in page and relays the redirect. */
+export interface FunkwhaleNative {
+  openAuth(o: { url: string }): Promise<void>;
+  addListener(event: 'authRedirect', cb: (d: { url: string }) => void): Promise<PluginListenerHandle>;
+}
+/** Only in the Android app (null in a browser). */
+export const nativeFunkwhale: FunkwhaleNative | null = Capacitor.isNativePlatform() ? registerPlugin<FunkwhaleNative>('Funkwhale') : null;
+
 /** JS side of TidalPlugin.kt: TIDAL's SDK for sign-in, the API token, API calls and playback. */
 export interface TidalPlayerState {
   id: string | null;
