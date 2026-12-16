@@ -38,3 +38,4 @@ export * from './podcast';
 export * from './soundcloud';
 export * from './audius';
 export * from './mixcloud';
+export * from './funkwhale';

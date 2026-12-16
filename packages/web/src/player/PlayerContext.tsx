@@ -180,7 +180,7 @@ function usePrefetchLyrics(c: PlayerController) {
   const t = s.current;
   const playing = s.engine.status === 'playing';
   useEffect(() => {
-    if (!t || !playing || isRadioOrPodcast(t)) return;
+    if (!t || !playing || isRadioOrPodcast(t) || isMixcloudTrack(t)) return;
     const timer = setTimeout(() => { void loadLyrics(t); }, 2000);
     return () => clearTimeout(timer);
   }, [t?.id, playing]);

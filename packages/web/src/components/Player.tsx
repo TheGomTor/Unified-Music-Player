@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { mainArtistOf, formatDuration, isRadioOrPodcast, isYouTubeTrack, nowShowing, playOrder, type Track } from '@ump/core';
+import { mainArtistOf, formatDuration, isMixcloudTrack, isRadioOrPodcast, isYouTubeTrack, nowShowing, playOrder, type Track } from '@ump/core';
 import { useMixcloudPlayer, usePlayer, usePlayerState, useTidalEmbed, useYouTubePlayer } from '../player/PlayerContext';
 import { useTrackMenu } from '../ui/TrackMenu';
 import { useDragDismiss } from '../ui/gestures';
@@ -261,7 +261,7 @@ export function NowPlaying({ open, onClose }: { open: boolean; onClose: () => vo
         <button className={`pill${s.sleep ? ' accent' : ''}`} onClick={() => setShowSound(true)} aria-label="Sound and sleep timer">
           <Icon name={s.sleep ? 'clock' : 'eq'} size={18} /> Sound
         </button>
-        {!isRadioOrPodcast(t) && <button className={`pill${panel === 'lyrics' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'lyrics' ? 'cover' : 'lyrics'))} aria-pressed={panel === 'lyrics'}>
+        {!isRadioOrPodcast(t) && !isMixcloudTrack(t) && <button className={`pill${panel === 'lyrics' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'lyrics' ? 'cover' : 'lyrics'))} aria-pressed={panel === 'lyrics'}>
           <Icon name="mic" size={18} /> Lyrics
         </button>}
         {canVisual && <button className={`pill${panel === 'visual' ? ' on' : ''}`} onClick={() => setPanel((p) => (p === 'visual' ? 'cover' : 'visual'))} aria-pressed={panel === 'visual'} aria-label="Visualizer">

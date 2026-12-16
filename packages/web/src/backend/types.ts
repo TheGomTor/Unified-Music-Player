@@ -409,6 +409,8 @@ export interface Backend {
   audius?: AudiusSource;
   /** Only on-device: Mixcloud. */
   mixcloud?: MixcloudSource;
+  /** Funkwhale (phone only): sign-in through the server's page; its songs join the library. */
+  funkwhale?: FunkwhaleSource;
 }
 
 /** A playlist entry as saved: id plus the title/artist shown if the song becomes unavailable. */
@@ -441,4 +443,12 @@ export interface ScrobbleSource {
   signOutListenBrainz(): Promise<void>;
   setIncludeSpotify(on: boolean): Promise<void>;
   flush(): Promise<void>;
+}
+
+/** Funkwhale sign-in for Settings (backend/funkwhale.ts). */
+export interface FunkwhaleSource {
+  status(): Promise<import('./funkwhale').FunkwhaleStatus>;
+  signIn(address: string): Promise<{ ok: boolean; message: string }>;
+  signOut(): Promise<void>;
+  subscribe(fn: () => void): () => void;
 }

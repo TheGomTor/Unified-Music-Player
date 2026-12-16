@@ -161,6 +161,14 @@ const SpotifyPluginJs = registerPlugin<SpotifyNative>('Spotify');
 /** Only in the Android app (null in a browser). */
 export const nativeSpotify: SpotifyNative | null = Capacitor.isNativePlatform() ? SpotifyPluginJs : null;
 
+/** JS side of FunkwhalePlugin.java: opens the server's sign-in page and relays the redirect. */
+export interface FunkwhaleNative {
+  openAuth(o: { url: string }): Promise<void>;
+  addListener(event: 'authRedirect', cb: (d: { url: string }) => void): Promise<PluginListenerHandle>;
+}
+/** Only in the Android app (null in a browser). */
+export const nativeFunkwhale: FunkwhaleNative | null = Capacitor.isNativePlatform() ? registerPlugin<FunkwhaleNative>('Funkwhale') : null;
+
 /** JS side of TidalPlugin.kt: TIDAL's SDK for sign-in, the API token, API calls and playback. */
 export interface TidalPlayerState {
   id: string | null;
@@ -290,3 +298,11 @@ export const nativeSoundCloud = registerPlugin<{
   /** Why the stream proxy couldn't play a song (asked once; then forgotten). */
   lastError(o: { id: string }): Promise<{ reason?: string | null }>;
 }>('SoundCloud');
+
+/** JS side of InAppBrowserPlugin.java: web pages shown over Tunebridge, so the app stays in front and music keeps playing. */
+export interface InAppBrowserNative {
+  open(options: { url: string }): Promise<void>;
+  close(): Promise<void>;
+}
+/** Only in the Android app (null in a browser). */
+export const nativeInAppBrowser: InAppBrowserNative | null = Capacitor.isNativePlatform() ? registerPlugin<InAppBrowserNative>('InAppBrowser') : null;

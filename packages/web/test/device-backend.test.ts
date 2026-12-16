@@ -4,6 +4,7 @@ import { DeviceBackend, nativeToRecord, type DeviceDeps, type NativeAudioTrack, 
 import { MemoryKV } from '../src/backend/kv';
 import { startFakeSubsonic } from '../../server/test/fake-subsonic';
 import { startFakeJellyfin } from './fake-jellyfin';
+import { startFakeFunkwhale } from './fake-funkwhale';
 import { startFakePlex } from './fake-plex';
 import { startFakeDrive, DRIVE_FOLDER_MIME, type FakeDriveFile } from './fake-drive';
 import { startFakeGraph, type FakeItem } from './fake-onedrive';
@@ -519,6 +520,86 @@ describe('DeviceBackend + Emby', () => {
       const b = new DeviceBackend(deps);
       expect(await b.settings.saveEmby!({ url: jf.url, user: jf.user, password: jf.password })).toMatchObject({ ok: false, message: /Jellyfin server/ });
     } finally { await jf.close(); }
+  });
+});
+
+describe('DeviceBackend + Funkwhale', () => {
+  let fake: Awaited<ReturnType<typeof startFakeFunkwhale>>;
+  beforeEach(async () => { fake = await startFakeFunkwhale(); });
+  afterEach(() => fake.close());
+
+  const signIn = async (b: DeviceBackend, opened: string[]) => {
+    const r = await b.funkwhale.signIn(fake.url);
+    expect(r).toMatchObject({ ok: true, message: /Home Whale/ });
+    const page = new URL(opened.at(-1)!);
+    fake.state.codeChallenge = page.searchParams.get('code_challenge')!;
+    await b.funkwhale.completeSignIn(`unifiedplayer://funkwhale-callback?code=good-code&state=${page.searchParams.get('state')}`);
+    await b.whenIdle();
+  };
+
+  it('signs in through the server page, keeps tokens only in the keystore and syncs songs and favourites', async () => {
+    const { deps, state } = makeDeps();
+    const opened: string[] = [];
+    const b = new DeviceBackend({ ...deps, funkwhaleOpenUrl: (u) => opened.push(u) });
+    expect(await b.funkwhale.signIn('ftp://x')).toMatchObject({ ok: false });
+    await signIn(b, opened);
+    expect(new URL(opened[0]).pathname).toBe('/authorize');
+    expect(fake.state.apps).toBe(1);
+    expect(await b.funkwhale.status()).toMatchObject({ signedIn: true, user: 'anna@whale.test', serverName: 'Home Whale', pending: false, error: null });
+    expect(state.secrets.get('funkwhale.refreshToken')).toBe('ref-1');
+    expect(state.secrets.get('funkwhale.listenToken')).toBe('listen-1');
+    const kvText = JSON.stringify([...(deps.kv as MemoryKV).data]);
+    expect(kvText).not.toContain('ref-1');
+    expect(kvText).not.toContain('csecret');
+
+    const { stats, providers } = await b.providers();
+    // 5 own songs (paged), favourite 2 is a duplicate, 9 is new, 10 can't be played.
+    expect(stats.byProvider.funkwhale).toBe(6);
+    expect(providers.find((p) => p.id === 'funkwhale')).toMatchObject({ available: true, status: '6 songs on Home Whale' });
+    const songs = (await b.tracks({ provider: 'funkwhale', limit: 50 })).tracks;
+    const t1 = songs.find((t) => t.sourceId === '1')!;
+    expect(t1).toMatchObject({ title: 'Track 1', artist: 'Ana & Bo', albumArtist: 'Ana', year: 2019, durationSec: 201, format: 'flac', genre: 'Jazz' });
+    expect(songs.find((t) => t.sourceId === '9')!.artist).toBe('Old Style');
+    expect(b.artworkUrl(t1)).toBe(`${fake.url}/media/a.jpg`);
+    const res = await fetch(b.streamUrl(t1), { headers: { range: 'bytes=0-3' } });
+    expect(res.status).toBe(206);
+    expect(await res.text()).toBe('fLaC');
+
+    // After a restart the songs still play, and a sync renews the access token with the refresh token.
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.funkwhale.status()).signedIn).toBe(true);
+    expect(new URL(b2.streamUrl(t1)).searchParams.get('token')).toBe('listen-1');
+    await b2.refreshAll();
+    expect(fake.state.tokenCalls).toEqual(['authorization_code', 'refresh_token']);
+
+    // Signing in again on the same server doesn't register the app twice.
+    await signIn(b, opened);
+    expect(fake.state.apps).toBe(1);
+
+    await b.funkwhale.signOut();
+    expect([...state.secrets.keys()].filter((k) => k.startsWith('funkwhale.'))).toEqual([]);
+    expect((await b.providers()).stats.byProvider.funkwhale).toBeUndefined();
+  });
+
+  it('a wrong or cancelled sign-in says why, and an ended sign-in keeps the songs', async () => {
+    const { deps } = makeDeps();
+    const opened: string[] = [];
+    const b = new DeviceBackend({ ...deps, funkwhaleOpenUrl: (u) => opened.push(u) });
+    await b.funkwhale.signIn(fake.url);
+    await b.funkwhale.completeSignIn('unifiedplayer://funkwhale-callback?error=access_denied');
+    expect(await b.funkwhale.status()).toMatchObject({ signedIn: false, error: /cancelled/ });
+    await b.funkwhale.signIn(fake.url);
+    await b.funkwhale.completeSignIn('unifiedplayer://funkwhale-callback?code=good-code&state=wrong');
+    expect((await b.funkwhale.status()).error).toMatch(/didn't match/);
+
+    await signIn(b, opened);
+    expect((await b.providers()).stats.byProvider.funkwhale).toBe(6);
+    fake.state.revoked = true;
+    const b2 = new DeviceBackend(deps);
+    await b2.refreshAll();
+    const { stats, providers } = await b2.providers();
+    expect(stats.byProvider.funkwhale).toBe(6);
+    expect(providers.find((p) => p.id === 'funkwhale')).toMatchObject({ available: false, status: /sign in again/ });
   });
 });
 

@@ -25,7 +25,7 @@ export class SpotifyExternalPlayer implements ExternalPlayer {
   /** Spotify is playing (or was asked to play) our song. */
   private started = false;
   private startAt = 0;
-  private last: { pos: number; at: number; paused: boolean; dur: number } | null = null;
+  protected last: { pos: number; at: number; paused: boolean; dur: number } | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private endedSent = false;
   private connected = false;

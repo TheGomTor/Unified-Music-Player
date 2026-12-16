@@ -135,7 +135,10 @@ export class SpotifyWebDriver implements SpotifyRemote {
         player.addListener('ready', ({ device_id }) => { clearTimeout(timer); resolve(device_id); });
       });
       player.addListener('playback_error', (e) => logWarn('spotify', `In-app player: ${e.message}`));
-      player.addListener('not_ready', () => { this.deviceId = null; for (const cb of this.disconnectCbs) cb(); });
+      player.addListener('not_ready', () => {
+        logWarn('spotify', `In-app player went offline${document.visibilityState === 'hidden' ? ' (page hidden)' : ''}`);
+        this.deviceId = null; for (const cb of this.disconnectCbs) cb();
+      });
       player.addListener('player_state_changed', (s) => {
         const st = toState(s);
         if (st) for (const cb of this.stateCbs) cb(st);
@@ -209,6 +212,28 @@ export class SpotifyInAppPlayer extends SpotifyExternalPlayer {
   }
   handles(t: Track) { return isSpotifyTrack(t) && this.enabled(); }
   setVolume(volume: number, muted: boolean) { void this.driver.setVolume(muted ? 0 : volume); }
+
+  // Finding out why Spotify stops when Tunebridge leaves the screen: note when the app was hidden and
+  // whether a pause was ours, and log a pause that came from elsewhere.
+  private pauseAskedAt = 0;
+  private hiddenAt: number | null = null;
+  private watching = false;
+  private watchVisibility() {
+    if (this.watching || typeof document === 'undefined') return;
+    this.watching = true;
+    document.addEventListener('umphidden', () => { this.hiddenAt = Date.now(); });
+    document.addEventListener('umpvisible', () => { this.hiddenAt = null; });
+  }
+  pause() { this.pauseAskedAt = Date.now(); super.pause(); }
+  onState(s: SpotifyPlayerState) {
+    this.watchVisibility();
+    const wasPlaying = this.last !== null && !this.last.paused;
+    super.onState(s);
+    if (wasPlaying && s.paused && Date.now() - this.pauseAskedAt > 3000 && s.positionMs > 0 && s.positionMs < s.durationMs - 3000) {
+      const where = this.hiddenAt !== null ? `${Math.round((Date.now() - this.hiddenAt) / 1000)} s after Tunebridge left the screen` : 'while Tunebridge was on screen';
+      logWarn('spotify', `In-app player: Spotify paused by itself at ${Math.round(s.positionMs / 1000)} s, ${where}`);
+    }
+  }
 }
 
 export interface InAppTestStep { label: string; ok: boolean; detail?: string }

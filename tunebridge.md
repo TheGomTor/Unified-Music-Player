@@ -402,6 +402,12 @@ packages/
 - **Android back** (`MainActivity`, AndroidX `OnBackPressedCallback`, so predictive back works too): goes back in the WebView's
   history while it can (overlays from `ui/layers.ts` and hash routes are history entries), else closes the app
   (`finishAndRemoveTask`). Capacitor's core has no back handling of its own.
+- **Links open inside Tunebridge** (`ui/inAppLinks.ts` `installInAppLinks`, `InAppBrowserPlugin.java`; phone only): a tap on a link
+  to another site (guides, artist pages, set-up steps) opens it in a page over the app (✕, the page title, "Open in browser ↗"; Back
+  goes back in the page, then closes it) instead of the phone's browser, so Tunebridge stays in front and the music doesn't stop.
+  Sign-in pages (Spotify, TIDAL, Funkwhale, OneDrive, Last.fm) still use the real browser through their own open calls; a link
+  with `data-external-browser` is left alone. In-app Spotify logs when Spotify pauses by itself or goes offline (area "spotify",
+  with how long after Tunebridge left the screen), to find why leaving the app can stop it.
 - **Closing stops the music** (`AppClose.java`): back on the first screen or swiping the app away in recent apps
   (`MainActivity.onDestroy` when finishing, and `CloseWatchService.onTaskRemoved`, a plain service with
   `stopWithTask="false"`) pauses Spotify if it's playing (`SpotifyPlugin.pauseForClose`, which takes the connection
@@ -430,7 +436,7 @@ packages/
   picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
   API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
   Tunebridge 2 also hides the Settings cards its owner doesn't use (`HIDE_UNUSED_SOURCES` in `backend/features.ts`):
-  Subsonic / Navidrome, Google Drive, OneDrive, Plex, Jellyfin, Emby and Android Auto. Only the cards; code and saved set-up stay.
+  Subsonic / Navidrome, Google Drive, OneDrive, Plex, Jellyfin, Emby, Funkwhale and Android Auto. Only the cards; code and saved set-up stay.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list; every song is read, up to
   `YOUTUBE_PLAYLIST_MAX` = 5,000, 2 quota units per 50 songs, also for picked imports from the user's account) via the YouTube Data API v3 with the
@@ -531,7 +537,8 @@ packages/
   checked) without loading Mixcloud's script into the app. It plays out of sight like TIDAL's embed (`.yt-host.tidal-host.mixcloud-host`,
   `useStagePlayer`), cover showing; seeking and volume work, EQ/crossfade/visualizer don't. A mix that doesn't load in 20 s fails;
   an end before anything was heard is an error. Mixes resume where they were left (the podcast spot store, `episodeResume` /
-  `usePodcastProgress`), count in stats and listening history, and aren't scrobbled (`ScrobbleManager.add`). Switch `ump.streamingOn.v1` `mixcloud`.
+  `usePodcastProgress`), count in stats and listening history, and aren't scrobbled (`ScrobbleManager.add`). No lyrics lookups for mixes (LRCLIB refuses hour-long
+  lengths): `loadLyrics` answers none, the prefetch skips them and Now Playing hides Lyrics. Switch `ump.streamingOn.v1` `mixcloud`.
 - **SoundCloud (Tunebridge 2 only)** (`core/src/soundcloud.ts` `SoundCloudClient`, `findSoundCloudClientId`, `soundCloudPlayable`,
   `soundCloudToTrack`, `cleanSoundCloudLink`; `backend/soundcloud.ts` `SoundCloudService` = `backend.soundcloud`;
   `soundcloud/SoundCloudView.tsx`; `SoundCloudAccess.java`, `SoundCloudPlugin.java`; flag `SOUNDCLOUD_ENABLED` = personal edition):
@@ -673,6 +680,21 @@ packages/
   `X-Emby-Token`. Songs are provider `emby` (`emby:<item id>`), token in the Keystore as `emby.token`, kv `settings.emby.v1` (in
   backups) and `emby.deviceId.v1`. In `DeviceBackend` both servers share `mb[kind]`, `connectMediaServer`, `syncMediaServer`,
   `saveMediaServer`, `removeMediaServer` (`MEDIA_SERVER` keys). Castable like Jellyfin; Delete for good keeps them hidden.
+- **Funkwhale** (phone only, both editions; its card is hidden in Tunebridge 2 (`HIDE_UNUSED_SOURCES`); `core/src/funkwhale.ts`, `backend/funkwhale.ts` `FunkwhaleService`
+  = `backend.funkwhale`, `FunkwhalePlugin.java`, Settings › Streaming services › Funkwhale `FunkwhaleCard`): a federated music server.
+  Sign-in is Funkwhale's OAuth for apps: the address is checked (`/api/v1/instance/nodeinfo/2.0/`, software funkwhale), Tunebridge
+  registers itself on that server once (`POST /api/v1/oauth/apps/`, scope `read`, redirect `unifiedplayer://funkwhale-callback`;
+  intent-filter, `FunkwhalePlugin` hands the redirect over as `authRedirect` and only opens `/authorize` addresses), the user signs in
+  on the server's own page in the browser (PKCE), and the code is swapped at `/api/v1/oauth/token/`. No password goes through the app.
+  Keystore only: `funkwhale.clientSecret`, `funkwhale.refreshToken`, `funkwhale.listenToken`; kv `settings.funkwhale.v1` {url,
+  serverName, user, clientId} (in backups) and `funkwhale.pending.v1` while the browser is open. Access tokens stay in memory and are
+  renewed with the refresh token; a refused renewal keeps the songs and asks to sign in again. Each sync reads `/api/v1/users/me/`
+  (the user's **listen token**, which audio addresses carry as `token=`), then the user's songs: `/api/v1/tracks/?scope=me&playable=true`,
+  `scope=subscribed` (libraries they follow; skipped on servers that refuse it) and `/api/v1/favorites/tracks/`, each song once, only
+  ones with an upload (`funkwhaleToRecord`; `artist_credit` (1.4+) or `artist`; catalog `uri` = the upload's listen address, cover =
+  album cover; max 50,000). `next` links to another host aren't followed. Songs (`funkwhale:<id>`) stream from
+  `<server><listen url>&token=<listen token>` (Range; castable). Sign out forgets everything and removes the songs; Delete for good
+  keeps them hidden (`SERVER_PROVIDERS`).
 - **Plex** (phone only; `core/src/plex.ts`: `plexCreatePin`, `plexCheckPin`, `plexAccount`, `plexServers`, `plexPickConnection`,
   `orderConnections`, `PlexServerClient`, `plexToRecord`; Settings › Streaming services › Plex, `PlexCard` in SettingsView): sign-in is
   Plex's PIN flow: "Sign in with Plex" shows a 4-character code (`POST plex.tv/api/v2/pins`) to enter at plex.tv/link, and the card
@@ -795,7 +817,7 @@ packages/
    Developer account ($99/year) for the MusicKit key; the user has an Apple Music subscription but not yet the developer account.
 8. [dropped] Deezer: the test (branch `deezer-test`, not merged; Deezer sign-in in our WebView + Deezer's official widget player) got only
    30-second previews while signed in with Deezer Premium, so Deezer isn't built (the user's choice). Deezer's free API stays for Similar music.
-Then more services (both editions, one chunk each): [done] Audius, [done] Mixcloud, [done] Emby; then Funkwhale.
+Then more services (both editions, one chunk each): [done] Audius, [done] Mixcloud, [done] Emby, [done] Funkwhale.
 Then performance: [done] saving the library (only what changed, see "No server on the phone"), [done] long lists (see "Long lists"), YouTube quality test, storage + battery.
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
@@ -953,6 +975,10 @@ See `.env.example`. Summary:
   sign-in with only the token kept, paging, song fields, Range streaming, restart, sign-out, outage keeps songs, backups without the token.
 - `core/test/jellyfin.test.ts` + `web/test/device-backend.test.ts` (Emby, `startFakeJellyfin({emby: true})`): the /emby address, its own
   token, X-Emby-Token, streaming and covers under /emby, sign-out, a Jellyfin server sent to the Jellyfin card.
+- `core/test/funkwhale.test.ts`, `web/test/device-backend.test.ts` (Funkwhale, against `web/test/fake-funkwhale.ts`): address
+  cleanup, sign-in page with PKCE, artist credits old and new, browser sign-in round trip, tokens only in the keystore, paging, favourites
+  without duplicates, Range streaming with the listen token, refresh after a restart, one app registration, cancelled/mismatched
+  sign-in, an ended sign-in keeps the songs, sign-out.
 - `core/test/plex.test.ts`, `web/test/device-backend.test.ts` (Plex, against `web/test/fake-plex.ts`): code sign-in, tokens only in
   the keystore, address order, library switches, Range streaming, restart, unreachable server keeps songs, expired code, sign-out.
 - `core/test/drive.test.ts`, `web/test/device-backend.test.ts` (Google Drive, against `web/test/fake-drive.ts`): audio detection, tag

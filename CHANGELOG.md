@@ -5,6 +5,14 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.46 (build #252)
+- **Funkwhale** (Settings › Streaming services › Funkwhale): sign in on your server's own page in the browser (no password in
+  the app); your songs, followed libraries and favourites join the library, stream in original quality and can be cast.
+- **Links open inside Tunebridge**: links to other sites (guides, artist pages, set-up steps) open in a page over the app, with
+  "Open in browser" if needed, so the music keeps playing. Sign-ins still use your browser.
+- In-app Spotify now notes in the error log when Spotify pauses by itself or goes offline.
+- Fixed: Mixcloud mixes no longer look up lyrics (LRCLIB refused them); the Lyrics button is hidden for mixes.
+
 ## 1.3.42 (build #248)
 - Fixed: a TIDAL or Spotify song still in the queue after the app was closed came back without its cover.
 

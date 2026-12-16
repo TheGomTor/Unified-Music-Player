@@ -1,4 +1,4 @@
-import type { LyricsAnswer, Track } from '@ump/core';
+import { isMixcloudTrack, type LyricsAnswer, type Track } from '@ump/core';
 import { backend } from '../backend';
 import { logWarn } from '../log/errorLog';
 
@@ -8,6 +8,8 @@ const cache = new Map<string, Promise<LyricsAnswer>>();
 export function loadLyrics(track: Track): Promise<LyricsAnswer> {
   const hit = cache.get(track.id);
   if (hit) return hit;
+  // A DJ mix is hours of many songs: there are no lyrics to find (LRCLIB refuses such lengths).
+  if (isMixcloudTrack(track)) return Promise.resolve({ lyrics: null, status: 'none' });
   const p = backend.lyrics(track).catch((e): LyricsAnswer => ({ lyrics: null, status: 'error', message: e instanceof Error ? e.message : String(e) }));
   cache.set(track.id, p);
   void p.then((a) => {
