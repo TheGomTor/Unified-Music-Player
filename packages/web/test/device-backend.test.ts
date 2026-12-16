@@ -1966,3 +1966,22 @@ describe('DeviceBackend storage', () => {
     expect((await b.storage!.usage()).caches).toBe(0);
   });
 });
+
+describe('DeviceBackend: Android restored its own backup onto another phone', () => {
+  it('drops Removed phone songs whose number now belongs to another song, so that song shows and nothing is deleted', async () => {
+    const asked: string[][] = [];
+    const { deps, state } = makeDeps({ demo: false });
+    deps.mediaLibrary = { ...deps.mediaLibrary!, deleteFiles: async (ids) => { asked.push(ids); return ids; } };
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await b.removeTracks(['local:1']);
+    // Same stored data, a phone where number 1 is another song.
+    state.rows = [row(1, { title: 'Not removed' }), row(2, { title: 'Déjà Vu', artist: 'Café Strings' })];
+    const other = new DeviceBackend(deps);
+    await other.refreshAll();
+    expect((await other.removedTracks()).tracks).toEqual([]);
+    expect((await other.tracks({ limit: 10 })).tracks.map((t) => t.title).sort()).toEqual(['Déjà Vu', 'Not removed']);
+    expect(await other.deleteRemoved('all')).toEqual({ deleted: 0, kept: 0 });
+    expect(asked).toEqual([]);
+  });
+});
