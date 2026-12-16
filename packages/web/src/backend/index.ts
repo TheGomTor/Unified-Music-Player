@@ -1,3 +1,4 @@
+import { setupPending } from '../setup/firstRun';
 import type { Backend } from './types';
 import { isStreamingOn, streamingOff, subscribeStreamingOn } from './streamingSwitch';
 import { HttpBackend } from './http';
@@ -56,7 +57,8 @@ function createBackend(): Backend {
   backend.setHiddenProviders(streamingOff());
   subscribeStreamingOn(() => backend.setHiddenProviders(streamingOff()));
   // Pick up new/removed songs on every launch (like the server's SCAN_ON_START).
-  backend.ready.then(() => backend.refreshAll()).catch(() => {});
+  // On a first start the setup assistant asks for music access first, so the scan waits for it.
+  if (!setupPending()) backend.ready.then(() => backend.refreshAll()).catch(() => {});
   // Spotify and YouTube import only what the user picks (Settings › Import). TIDAL (paused) still keeps its favourites up to date.
   backend.tidal?.status().then((s) => {
     if (s.signedIn && isStreamingOn('tidal') && (!s.sync.at || Date.now() - Date.parse(s.sync.at) > 6 * 3600_000)) void backend.tidal?.syncLibrary();

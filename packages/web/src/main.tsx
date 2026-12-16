@@ -1,3 +1,5 @@
+// First: work out whether this is a first start before anything writes app data.
+import './setup/firstRun';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';

@@ -799,6 +799,16 @@ packages/
   Recently played. The switch stays visible while off, even if no longer set up, so it can be switched back on.
   `useStreamingSetup` = set up and on; `useStreamingConfigured` = set up.
 
+- **First-run setup assistant** (phase 3; `setup/firstRun.ts`, `setup/SetupAssistant.tsx`, both editions): full-screen steps
+  Welcome → Music on this phone (Allow access starts the first scan; refused → Open app settings / Add a folder later) →
+  Background playback (battery exemption, with Xiaomi/Samsung hints; sets `ump.batteryAsked.v1` so the automatic ask doesn't
+  repeat) → Look (`LookPicker`, shared with Settings › Look) → Add more music (the streaming services with their state, Set up
+  opens their Settings card via `openServiceSettings`; own server/cloud → Settings › Sources, hidden in Tunebridge 2) → Done.
+  Music and background steps only in the Android app. **Skip setup** at the top, Back on every step. Shown only on a new install:
+  `detectFirstRun` runs first thing in `main.tsx`; any existing `ump.*` key marks an existing user (`ump.setupDone.v1` =
+  `existing`), else it shows until finished/skipped (`done`/`skipped`). While it's pending the launch scan waits
+  (`backend/index.ts`), so Android's music permission is asked from the Music step (or when the assistant closes).
+  Settings › About Tunebridge › **Run the setup assistant** opens it again (`reopenSetup`).
 - **Settings layout** (`components/Fold.tsx`, `SettingsView.tsx`): cards in groups (Library, Playback & sound, Streaming
   services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
   as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
@@ -836,7 +846,10 @@ Then performance: [done] saving the library (only what changed, see "No server o
 Not doing: downloads through yt-dlp, Pandora (US only), getting full TIDAL songs by posing as TIDAL's own app, Amazon Music
 (no public API or player; full songs would mean getting around its DRM).
 
-## Planned: phase 3 (not started; the user decides when to build it)
+## Planned: phase 3 (started: chunks in this order, each its own APK)
+1. [testing] First-run setup assistant (see "First-run setup assistant").
+2. Guided Spotify setup. 3. Plain-language errors. 4. Advanced group in Settings. Both editions; no screenshots in the guides for now.
+
 Goal: setup that people who aren't technical can finish alone. Each person keeps using their **own** Spotify client ID and
 Google/YouTube project (so no shared limits or keys inside the APK), and every step that needs a developer dashboard gets a
 **step-by-step guide** written for non-technical people (short numbered steps, exact button names, a screenshot per step,
@@ -1018,6 +1031,7 @@ See `.env.example`. Summary:
   it shows, nothing for other origins.
 - `core/test/storage.test.ts`, `web/test/device-backend.test.ts` (storage), `web/test/player.test.ts` (quiet progress): grouping,
   sizes, caches vs fixes, the tidy-up plan, unused covers and lookups dropped, weekly gating, progress at most every 5 s while hidden.
+- `web/test/setup-assistant.test.ts`: the assistant shows only on a new install; existing data marks an existing user.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.

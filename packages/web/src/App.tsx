@@ -1,3 +1,4 @@
+import { SetupAssistant } from './setup/SetupAssistant';
 import { DuplicatesPage } from './pages/Duplicates';
 import { StatsPage } from './pages/Stats';
 import { PodcastPage, RadioPodcastsPage } from './pages/RadioPodcasts';
@@ -196,6 +197,7 @@ function Shell() {
         <TabBar route={route} />
       </div>
       <NowPlaying open={npOpen} onClose={() => setNpOpen(false)} />
+      <SetupAssistant />
     </div>
   );
 }
