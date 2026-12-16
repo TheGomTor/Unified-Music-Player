@@ -41,3 +41,4 @@ export * from './audius';
 export * from './mixcloud';
 export * from './funkwhale';
 export * from './plainError';
+export * from './updates';

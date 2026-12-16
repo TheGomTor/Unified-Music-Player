@@ -465,7 +465,7 @@ packages/
   now has another title/artist are dropped (`dropStaleRemoved`), and Delete for good checks the same.
 - Capacitor CLI needs **Node ≥ 24**. Building locally needs JDK 21 + Android SDK:
   `npm run build && (cd packages/web && npx cap sync android) && (cd packages/web/android && ./gradlew assembleRelease)`.
-- **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Each edition also gets a signed App Bundle for Google Play (`bundleRelease`; artifacts `Tunebridge-aab` and `Tunebridge-2-aab`, holding `Tunebridge-<version>.aab`). Both editions share the package name and version code, so only one of them can be uploaded to Play per run. Signing secrets:
+- **CI** (`.github/workflows/android.yml`) builds a release APK artifact (`Tunebridge-apk`, holding `Tunebridge-<version>.apk`). Each edition also gets a signed App Bundle for Google Play (`bundleRelease`; artifacts `Tunebridge-aab` and `Tunebridge-2-aab`, holding `Tunebridge-<version>.aab`). Both editions share the package name and version code, so only one of them can be uploaded to Play per run. Main pushes also publish both APKs to the public releases repo for in-app updates (see "In-app updates"). Signing secrets:
   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (optional).
   Without them it signs with a throwaway debug key (updates won't install over each other). versionCode = run number. **Two editions from the same code**, built in every run with the same versionCode (either
   installs over the other, keeping the app's data, if it's from the same or a later run): **1.x** (artifact `Tunebridge-apk`,
@@ -856,6 +856,17 @@ packages/
 - **About Tunebridge** (`components/AboutCard.tsx`, last card in Settings › Backup & help, closed by default): the app's version and
   build (`DiagnosticsPlugin.info().app`, "2.0.07 (build 164)", split by `splitAppVersion`; "Computer version" without the native
   side) and edition (Tunebridge 2 personal when `YT_BACKGROUND`, else standard 1.x). Its header line shows the version.
+- **In-app updates** (core `updates.ts`: `pickUpdate`, `UPDATE_REPO` = `TheGomTor/Tunebridge-releases`, `updateCheckDue`; `update/updates.ts`;
+  `UpdatePlugin.java`; setup `docs/release/updates.md`): the code repo is private, so CI publishes every **main push** build (merges only,
+  never test branches, pull requests or manual runs) as a release `build-<run>` with both editions' APKs and the newest CHANGELOG section in
+  the public releases repo (secret `RELEASES_TOKEN`, a token that can only write there; missing = a warning, nothing published). The app
+  reads `api.github.com/repos/<repo>/releases` without a token and offers the newest build above its own of its own edition (1.x → 1.x,
+  Tunebridge 2 → 2.x); drafts, pre-releases and downloads not under `github.com/<repo>/releases/download/` are ignored. About Tunebridge ›
+  **Check for updates** / **Update to X** (progress, What's new) and **Check once a day by itself** (`ump.autoUpdate.v1`, on; last check
+  `ump.updateCheckedAt.v1`): 20 s after start-up, at most daily, a toast with **Update** (`useAutoUpdateCheck` in App's Shell). Install:
+  "Install unknown apps" asked first (`canInstall`/`openInstallSettings`), then the plugin downloads to `cache/updates/` (https only,
+  ≤200 MB, `progress` events) and hands the APK to Android's installer only if it's this package, newer than this build, the build offered
+  and signed with the same key (`REQUEST_INSTALL_PACKAGES`). Logged under "update". Android always asks; nothing installs silently.
 - **Setup guides** (`docs/guides/`: README index, youtube-setup, spotify-setup, tidal-setup, scrobbling-setup): written for non-technical
   people (numbered steps, exact button names, "What you should see now", "If something goes wrong"). Bundled with Vite
   `?raw` (`web/src/guides/guides.ts`) and shown by `pages/Guide.tsx` at `#/guide/<id>` with a tiny React Markdown reader
@@ -922,6 +933,8 @@ put the TIDAL line back in `docs/guides/README.md`, remove the "paused" note fro
 
 ## Planned: phase 5: Google Play release (not started; the user decides when, after testing this version)
 Follow `docs/release/play-store.md` (personal developer account, worldwide; free, or paid per its Part 8). App changes to make then:
+- Remove in-app updates from the Play build (`REQUEST_INSTALL_PACKAGES`, `UpdatePlugin`; Play updates the app itself and refuses
+  apps that install other APKs).
 - Remove `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` and the direct prompt (`PlaybackPlugin.requestUnrestrictedBattery`,
   `ump.batteryAsked.v1`); keep the App settings shortcut in Settings › Background playback.
 - Play App Signing with the existing release key, so the SHA-1 (guides, `ANDROID_CERT_SHA1`, Spotify dashboard, Google
