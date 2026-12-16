@@ -5,6 +5,13 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.18 (build #224)
+- **Faster library saving on the phone**: the library is saved one source at a time, and only the sources that changed (liking a
+  YouTube song no longer re-saves every song; a rescan that finds nothing new saves nothing). Moved over by itself at the first start.
+- Settings › Error log also keeps a few notes (marked Info), e.g. how long loading and saving the library took.
+- Fixed (Tunebridge 2): SoundCloud search failing with "Couldn't find SoundCloud's client ID": the site is read as a desktop
+  browser and the ID is looked for in more places.
+
 ## 1.3.15 (build #221)
 - Fixed: the song you closed the app on, if stored on the phone, failed and was skipped at start-up. It now waits until the library has loaded.
 

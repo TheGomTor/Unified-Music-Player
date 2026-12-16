@@ -15,7 +15,7 @@ function Row({ e }: { e: LogEntry }) {
   const [open, setOpen] = useState(false);
   return (
     <li className={`log-row ${e.level}`} onClick={() => e.detail && setOpen((o) => !o)}>
-      <div className="log-meta"><span className="log-level">{e.level === 'error' ? 'Error' : 'Warning'}</span> · {e.area} · {when(e.at)}</div>
+      <div className="log-meta"><span className="log-level">{e.level === 'error' ? 'Error' : e.level === 'warn' ? 'Warning' : 'Info'}</span> · {e.area} · {when(e.at)}</div>
       <div className="log-msg">{e.message}</div>
       {open && e.detail && <pre className="log-detail">{e.detail}</pre>}
     </li>
@@ -28,15 +28,19 @@ export function ErrorLogCard() {
   const { toast } = useAppData();
   const [busy, setBusy] = useState(false);
   const errors = log.filter((e) => e.level === 'error').length;
+  const warnings = log.filter((e) => e.level === 'warn').length;
+  const infos = log.length - errors - warnings;
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const counts = [plural(errors, 'error'), plural(warnings, 'warning'), ...(infos ? [plural(infos, 'note')] : [])].join(', ');
   const run = (fn: () => Promise<void>, done?: string) => {
     setBusy(true);
     fn().then(() => { if (done) toast(done); }, (e) => toast(`Couldn't export the log: ${(e as Error).message}`)).finally(() => setBusy(false));
   };
   const recent = log.slice(-SHOWN).reverse();
   return (
-    <Fold id="error-log" title="Error log" status={log.length ? `${errors} error${errors === 1 ? '' : 's'}, ${log.length - errors} warning${log.length - errors === 1 ? '' : 's'}` : 'Empty'}>
+    <Fold id="error-log" title="Error log" status={log.length ? counts : 'Empty'}>
       <p className="muted small">
-        {log.length ? `${errors} error${errors === 1 ? '' : 's'} and ${log.length - errors} warning${log.length - errors === 1 ? '' : 's'} (the last 500 are kept).` : 'Nothing has gone wrong so far.'}
+        {log.length ? `${counts} (the last 500 are kept).` : 'Nothing has gone wrong so far.'}
         {' '}Share it when reporting a problem. Passwords, keys and e-mail addresses are left out.
       </p>
       <div className="actions-row">

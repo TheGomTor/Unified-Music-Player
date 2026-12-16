@@ -1557,3 +1557,53 @@ describe('SoundCloud on the phone (Tunebridge 2)', () => {
     expect(b.streamUrl({ id: 'soundcloud:1', providerId: 'soundcloud', sourceId: '1', kind: 'streaming', title: 'x', artist: 'y', album: 'z', durationSec: 1, hasArtwork: false })).toMatch(/^about:invalid/);
   });
 });
+
+describe('DeviceBackend: saving the library one source at a time', () => {
+  /** A MemoryKV that records which keys were written. */
+  function countingKv() {
+    const kv = new MemoryKV();
+    const writes: string[] = [];
+    const set = kv.set.bind(kv);
+    kv.set = async (k, v) => { writes.push(k); await set(k, v); };
+    return { kv, writes };
+  }
+
+  it('writes only the sources that changed, and reloads them after a restart', async () => {
+    const { kv, writes } = countingKv();
+    const { deps, state } = makeDeps({ kv, demo: false });
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    expect(writes).toContain('catalog.v2.local');
+    expect(writes).toContain('catalog.v2.providers');
+    expect(writes).not.toContain('catalog.v1');
+
+    // A rescan with nothing new writes nothing.
+    writes.length = 0;
+    await b.refreshAll();
+    expect(writes.filter((k) => k.startsWith('catalog.'))).toEqual([]);
+
+    // A new phone song: only the phone's list is written, the source list stays.
+    state.rows.push(row(3, { title: 'Third' }));
+    await b.refreshAll();
+    expect(writes.filter((k) => k.startsWith('catalog.'))).toEqual(['catalog.v2.local']);
+
+    const b2 = new DeviceBackend(deps);
+    expect((await b2.tracks({})).tracks.map((t) => t.id).sort()).toEqual(['local:1', 'local:2', 'local:3']);
+  });
+
+  it('moves a library saved by an older version to per-source saving', async () => {
+    const { deps } = makeDeps({ demo: false });
+    const old = [
+      { ...nativeToRecord(row(1)), id: 'local:1', hasArtwork: true, addedAt: '2024-01-01T00:00:00.000Z' },
+      { providerId: 'youtube', sourceId: 'abc', id: 'youtube:abc', kind: 'streaming', title: 'Saved', artist: 'Someone', album: 'Mix', durationSec: 200, hasArtwork: true, artworkRef: 'abc', addedAt: '2024-01-02T00:00:00.000Z' },
+    ];
+    await deps.kv.set('catalog.v1', old);
+    const b = new DeviceBackend({ ...deps, mediaLibrary: null });
+    expect((await b.tracks({})).tracks.map((t) => t.id).sort()).toEqual(['local:1', 'youtube:abc']);
+    expect(await deps.kv.get('catalog.v1')).toBeUndefined();
+    expect((await deps.kv.get<string[]>('catalog.v2.providers'))?.sort()).toEqual(['local', 'youtube']);
+    expect((await deps.kv.get<{ id: string }[]>('catalog.v2.youtube'))?.map((e) => e.id)).toEqual(['youtube:abc']);
+    const again = new DeviceBackend({ ...deps, mediaLibrary: null });
+    expect((await again.tracks({})).total).toBe(2);
+  });
+});
