@@ -5,6 +5,11 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.55 (build #261)
+- **Guided Spotify setup**: until you're signed in, Settings › Spotify shows four numbered steps (open the dashboard, create the app with Copy buttons for the Redirect URI, package and SHA1, paste the Client ID, sign in). The Client ID is checked as you paste, with plain messages; finished steps tick off and fold away.
+- Spotify: an account that isn't in the app's User Management now gets plain steps to add it instead of "Spotify refused".
+- **Scrobbling**: ListenBrainz first (free, recommended), **Libre.fm** added (free, sign in on Libre.fm's page, nothing to copy), Last.fm marked "Needs Last.fm Pro" (its API keys need Pro since December 2026). The scrobbling guide is rewritten to match.
+
 ## 1.3.52 (build #258)
 - **First-run setup assistant** on a new install: Welcome, music access, background playback, look, more music, done; each step skippable, with Skip setup at the top. Existing users don't see it; Settings › About Tunebridge › Run the setup assistant opens it again.
 - Fixed: the yellow "not set up" dot in the Streaming sheet stays a dot.
