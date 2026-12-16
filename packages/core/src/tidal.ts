@@ -135,20 +135,38 @@ export class TidalClient {
 
   /** Albums (with artists and cover) by id. */
   private async albums(ids: string[], pool: Pool) {
-    for (let i = 0; i < ids.length; i += BATCH) {
-      const doc = await this.get('/albums', { 'filter[id]': ids.slice(i, i + BATCH).join(','), include: 'artists,coverArt' });
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += BATCH) batches.push(ids.slice(i, i + BATCH));
+    await Promise.all(batches.map(async (b) => {
+      const doc = await this.get('/albums', { 'filter[id]': b.join(','), include: 'artists,coverArt' });
       pool.add(doc.data as Res[]);
       pool.add(doc.included);
-    }
+    }));
   }
+
+  /** Whether TIDAL accepts `albums.coverArt` in a tracks request (turned off after a 400). */
+  private nestedInclude = true;
 
   /** Tracks (with artists and albums) by id, then those albums' covers. */
   private async tracks(ids: string[], pool: Pool) {
-    for (let i = 0; i < ids.length; i += BATCH) {
-      const doc = await this.get('/tracks', { 'filter[id]': ids.slice(i, i + BATCH).join(','), include: 'artists,albums' });
+    // Batches in parallel; album covers in the same request (one round trip less) unless TIDAL refused that before.
+    const batches: string[][] = [];
+    for (let i = 0; i < ids.length; i += BATCH) batches.push(ids.slice(i, i + BATCH));
+    const one = async (b: string[]) => {
+      const params = (include: string) => ({ 'filter[id]': b.join(','), include });
+      let doc: Doc;
+      if (this.nestedInclude) {
+        try { doc = await this.get('/tracks', params('artists,albums,albums.coverArt')); }
+        catch (e) {
+          if (!(e instanceof TidalError) || e.status !== 400) throw e;
+          this.nestedInclude = false;
+          doc = await this.get('/tracks', params('artists,albums'));
+        }
+      } else doc = await this.get('/tracks', params('artists,albums'));
       pool.add(doc.data as Res[]);
       pool.add(doc.included);
-    }
+    };
+    await Promise.all(batches.map(one));
     const albumIds = [...new Set(ids.flatMap((id) => refs(pool.get('tracks', id), 'albums').map((r) => r.id)))].filter((id) => !pool.get('albums', id)?.relationships?.coverArt?.data);
     if (albumIds.length) await this.albums(albumIds, pool);
   }

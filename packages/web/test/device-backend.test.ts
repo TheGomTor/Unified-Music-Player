@@ -1607,3 +1607,35 @@ describe('DeviceBackend: saving the library one source at a time', () => {
     expect((await again.tracks({})).total).toBe(2);
   });
 });
+
+describe('Audius on the phone (both editions)', () => {
+  const json = (o: unknown, status = 200) => new Response(JSON.stringify({ data: o }), { status, headers: { 'content-type': 'application/json' } });
+  const art = { '480x480': 'https://cn.test/art/480.jpg' };
+  const raw = (id: string, over: Record<string, unknown> = {}) => ({ id, title: `Glow ${id}`, duration: 190, artwork: art, is_streamable: true, user: { id: 'u9', name: 'Neon Fields', handle: 'neonfields' }, ...over });
+  const fn = (async (input: string) => {
+    const u = new URL(input);
+    if (u.searchParams.get('app_name') !== 'Tunebridge') return json({}, 400);
+    if (u.pathname === '/v1/tracks/search') return json([raw('Ab1'), raw('Gat3', { is_stream_gated: true })]);
+    return json([]);
+  }) as unknown as typeof fetch;
+
+  it('is on by itself, searches full songs only, saves liked ones with their cover and plays them through the proxy', async () => {
+    const { deps } = makeDeps({ demo: false, fetch: fn, audiusBaseUrl: 'https://au.test/v1' });
+    const b = new DeviceBackend(deps);
+    const page = await b.audius!.searchTracks('glow');
+    expect(page.items.map((t) => t.id)).toEqual(['audius:Ab1']);
+    expect(b.streamUrl(page.items[0])).toBe('/_ump_audius_/Ab1');
+    await b.saveTracks!(page.items);
+    await b.setTracksLiked(['audius:Ab1'], true);
+    const saved = (await b.tracks({ provider: 'audius' })).tracks;
+    expect(saved.map((t) => [t.title, t.artist])).toEqual([['Glow Ab1', 'Neon Fields']]);
+    expect(b.artworkUrl(saved[0])).toBe('https://cn.test/art/480.jpg');
+  });
+
+  it('can be left out', () => {
+    const { deps } = makeDeps({ demo: false, audius: false });
+    const b = new DeviceBackend(deps);
+    expect(b.audius).toBeUndefined();
+    expect(b.streamUrl({ id: 'audius:Ab1', providerId: 'audius', sourceId: 'Ab1', kind: 'streaming', title: 'x', artist: 'y', album: 'z', durationSec: 1, hasArtwork: false })).toMatch(/^about:invalid/);
+  });
+});

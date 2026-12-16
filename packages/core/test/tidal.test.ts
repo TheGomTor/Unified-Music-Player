@@ -9,7 +9,9 @@ function fakeFetch(routes: Record<string, Route>, calls: string[] = []) {
     calls.push(url.pathname + url.search);
     const key = Object.keys(routes).find((k) => url.pathname.endsWith(k));
     if (!key) return new Response(JSON.stringify({ errors: [{ detail: 'not found' }] }), { status: 404 });
-    return new Response(JSON.stringify(routes[key](url)), { status: 200 });
+    const body = routes[key](url) as { __status?: number };
+    if (body && body.__status) return new Response(JSON.stringify({ errors: [{ detail: 'bad include' }] }), { status: body.__status });
+    return new Response(JSON.stringify(body), { status: 200 });
   }) as typeof fetch;
 }
 
@@ -81,6 +83,26 @@ describe('TIDAL client', () => {
     // The next page reuses the search's id.
     await c.searchSongs('ana song', 'p2');
     expect(calls.filter((x) => x.startsWith('/v2/searchResults?')).length).toBe(1);
+  });
+
+  it('gets album covers with the songs in one request, or asks for the albums if TIDAL refuses that', async () => {
+    const withCovers = {
+      '/searchResults': () => ({ data: [{ id: 'sr', type: 'searchResults' }] }),
+      '/relationships/tracks': () => ({ data: [{ id: '1', type: 'tracks' }], links: { self: '/x' } }),
+      '/tracks': (u: URL) => u.searchParams.get('include')?.includes('albums.coverArt')
+        ? { data: [track('1', 'Song One', ['a1'], 'al1')], included: [artist('a1', 'Ana'), album('al1', 'Record', ['a1'], 'art1'), artwork('art1')] }
+        : catalog['/tracks'](u),
+      '/albums': catalog['/albums'],
+    };
+    const calls: string[] = [];
+    const page = await client(withCovers, calls).searchSongs('x');
+    expect(page.items[0].artworkUrl).toBe('https://img/art1/320.jpg');
+    expect(calls.some((c) => c.startsWith('/v2/albums'))).toBe(false);
+    const refusing = { ...withCovers, '/tracks': (u: URL) => u.searchParams.get('include')?.includes('albums.coverArt') ? { __status: 400 } : catalog['/tracks'](u) };
+    const calls2: string[] = [];
+    const c2 = client(refusing, calls2);
+    expect((await c2.searchSongs('x')).items[0].artworkUrl).toBe('https://img/art1/320.jpg');
+    expect(calls2.some((c) => c.startsWith('/v2/albums'))).toBe(true);
   });
 
   it('searches albums', async () => {

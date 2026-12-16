@@ -50,14 +50,20 @@ describe('TIDAL embed player', () => {
   let posted: unknown[];
   let frameWin: { postMessage: (m: unknown, o: string) => void };
   let frame: { src: string; contentWindow: typeof frameWin; style: Record<string, string> };
+  let standby: { src: string; contentWindow: typeof frameWin; style: Record<string, string> } | null;
+  let standbyWin: typeof frameWin;
+  let standbyPosted: unknown[];
 
   beforeEach(() => {
-    listener = null; posted = [];
+    listener = null; posted = []; standbyPosted = []; standby = null;
     frameWin = { postMessage: (m) => posted.push(m) };
+    standbyWin = { postMessage: (m) => standbyPosted.push(m) };
+    let frames = 0;
     const el = () => ({ className: '', style: {} as Record<string, string>, classList: { toggle() {} }, appendChild() {}, remove() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }) });
     vi.stubGlobal('window', { addEventListener: (_: string, l: (e: unknown) => void) => { listener = l; }, removeEventListener() {} });
     vi.stubGlobal('document', {
-      createElement: (tag: string) => tag === 'iframe' ? (frame = { src: '', contentWindow: frameWin, style: {} }) : el(),
+      createElement: (tag: string) => tag !== 'iframe' ? el()
+        : frames++ % 2 === 0 ? (frame = { src: '', contentWindow: frameWin, style: {} }) : (standby = { src: '', contentWindow: standbyWin, style: {} }),
       body: { appendChild() {} },
     });
     vi.stubGlobal('requestAnimationFrame', () => 0);
@@ -132,5 +138,26 @@ describe('TIDAL embed player', () => {
     expect(byId[1].result).toMatch(/^[0-9a-f]{64}$/);
     expect(verifyNostrEvent(byId[2].result as never)).toBe(true);
     expect(byId[3].error).toMatch(/Only TIDAL/);
+  });
+
+  it('loads the next TIDAL song ahead in a second, unseen player and swaps to it', async () => {
+    const { p, msg } = await setup();
+    const first = frame;
+    const next: Track = { ...song, id: 'tidal:6', sourceId: '6' };
+    p.prepare(next);
+    expect(standby!.src).toBe(`${ORIGIN}/tracks/6?disableAnalytics=true`);
+    expect(standby!.style.cssText).toMatch(/opacity:0/);
+    // It signs in on its own and says when it's ready; its media reports don't reach the queue.
+    msg({ ump: 'tidal-embed', type: 'nostr', id: 9, method: 'getPublicKey' }, ORIGIN, standbyWin);
+    msg({ ump: 'tidal-embed', type: 'ready' }, ORIGIN, standbyWin);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(standbyPosted.some((m) => (m as { id?: number }).id === 9)).toBe(true);
+    const states: unknown[] = [];
+    p.load(next, { autoplay: true }, { state: (s) => states.push(s), ended() {}, error() {} });
+    // Swapped: no new page load, play sent straight to the ready player, the old one emptied.
+    expect(standbyPosted).toContainEqual({ ump: 'tidal-embed-cmd', cmd: 'play' });
+    expect(first.src).toBe('about:blank');
+    msg({ ump: 'tidal-embed', type: 'media', event: 'playing', currentTime: 2, duration: 200, paused: false }, ORIGIN, standbyWin);
+    expect(states.at(-1)).toEqual({ status: 'playing', currentTime: 2, duration: 200 });
   });
 });

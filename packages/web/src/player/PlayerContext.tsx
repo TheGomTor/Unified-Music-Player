@@ -96,6 +96,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useMediaSession(controller);
   useBackgroundPlayback(controller);
   usePrefetchLyrics(controller);
+  usePrefetchCovers(controller);
   usePodcastProgress(controller);
   useEffect(() => { void refreshFollowed(); }, []);
   usePictureInPicture(controller);
@@ -174,6 +175,19 @@ function usePrefetchLyrics(c: PlayerController) {
     const timer = setTimeout(() => { void loadLyrics(t); }, 2000);
     return () => clearTimeout(timer);
   }, [t?.id, playing]);
+}
+
+/** Fetch the current and next song's big cover early, so Now Playing shows it at once (streaming covers come from the web). */
+function usePrefetchCovers(c: PlayerController) {
+  const s = useSyncExternalStore(c.subscribe, c.getSnapshot);
+  const cur = s.current;
+  useEffect(() => {
+    for (const t of [cur, c.upNext()]) {
+      if (!t || t.hasArtwork === false) continue;
+      const url = backend.artworkUrl(t, 512);
+      if (url) { const img = new Image(); img.decoding = 'async'; img.src = url; }
+    }
+  }, [cur?.id, s.queue.order.length]);
 }
 
 /** Lock-screen / notification / headset controls. */

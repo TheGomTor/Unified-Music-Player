@@ -36,3 +36,4 @@ export * from './artistInfo';
 export * from './similar';
 export * from './podcast';
 export * from './soundcloud';
+export * from './audius';
