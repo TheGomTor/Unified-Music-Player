@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/TheGomTor/Unified-Music-Player/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TheGomTor/Unified-Music-Player/actions/workflows/ci.yml)
 [![Android APK](https://github.com/TheGomTor/Unified-Music-Player/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/TheGomTor/Unified-Music-Player/actions/workflows/android.yml)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Tunebridge-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/thegomtor)
 
 **Bridging all your music.** Tunebridge is an Android music player that puts the songs on your phone, your own music
 servers, cloud folders and streaming services in **one library, one queue and one set of playlists**.
@@ -10,6 +11,8 @@ It runs entirely on the phone, with no server and no account of ours. The same c
 computer (see [Computer version](#computer-version)).
 
 What changed in each version: **[CHANGELOG.md](CHANGELOG.md)**. How it's built: **[tunebridge.md](tunebridge.md)**.
+
+If Tunebridge is useful to you, you can support it on **[Ko-fi](https://ko-fi.com/thegomtor)**.
 
 ## Install and update
 
