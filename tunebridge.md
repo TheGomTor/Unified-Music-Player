@@ -464,7 +464,8 @@ packages/
   `catalog.v1` of older versions is moved over at the first start. A phone scan that suddenly finds no songs, or under half of a
   library over 50, is kept back (`checkPhoneScan`, kv `library.suspiciousScan.v1`, logged under "library"): the previous list and
   its "added" dates stay, and the count is taken when the next scan (also after a restart) finds the same. Load and save times go in the error log as notes (level `info`,
-  `logInfo`, area "library").
+  `logInfo`, area "library"); the load note (`loadNote`, `CatalogStore.hiddenCounts`) gives every stored song, then how many show (Home's count)
+  and why the rest are hidden (removed, switched-off folders, voice notes and recordings, switched-off services).
 - **Native code** (`android/app/src/main/java/io/github/thegomtor/unifiedplayer/`):
   `MediaLibraryPlugin` lists MediaStore audio (TRACK is disc*1000+track) and handles READ_MEDIA_AUDIO /
   READ_EXTERNAL_STORAGE; **Added folders** (`FolderLibrary.java`; Settings › Sources › Add a folder, `AddedFolders` in

@@ -256,6 +256,19 @@ export class CatalogStore {
     return out;
   }
 
+  /** How many stored songs show and why the others are hidden (each counted once, under the first reason that applies). */
+  hiddenCounts(): { shown: number; removed: number; services: number; recordings: number; folders: number } {
+    const c = { shown: 0, removed: 0, services: 0, recordings: 0, folders: 0 };
+    for (const { entry: e } of this.byId.values()) {
+      if (this.hidden.has(e.id)) c.removed++;
+      else if (this.hiddenProviders.has(e.providerId)) c.services++;
+      else if (this.hideRecordings && CatalogStore.isRecording(e)) c.recordings++;
+      else if (this.inHiddenFolder(e)) c.folders++;
+      else c.shown++;
+    }
+    return c;
+  }
+
   stats(): LibraryStats {
     const s: LibraryStats = { total: 0, local: 0, streaming: 0, byProvider: {} };
     for (const { entry } of this.byId.values()) {
