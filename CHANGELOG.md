@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.01 (build #307)
+- SoundCloud profile import now accepts Share links from the SoundCloud app (on.soundcloud.com/…), not only soundcloud.com/your-name.
+
 ## 1.3.99 (build #305)
 - When a song fails to play, the error log now also shows the player's own reason, where it stopped and the file type.
 

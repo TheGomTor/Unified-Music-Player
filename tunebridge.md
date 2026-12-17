@@ -652,7 +652,7 @@ packages/
   the engine's `attachStream` hook (`setSource`/`detachStream`; a fatal hls.js error marks the element failed so the queue moves on),
   so seeking works. The page hands the client ID over (`SoundCloudPlugin.setClientId`, prefs `soundcloud`), and Java can find it itself.
   Same origin, so EQ, crossfade, levelling and the visualizer work; not castable. When the proxy can't play a song it keeps the reason with the step (looking up the song / asking for the stream address / reading the stream list / playing the stream; no addresses or client ID), and the player asks for it after the failure (`controller.explainError` → `SoundCloudService.playbackError` → `SoundCloudPlugin.lastError`) and logs it under "soundcloud". **Profile import**: Settings › SoundCloud ›
-  profile link (`resolveProfile`, kv `settings.soundcloud.v1` {profile, import state}) → **Choose what to import** (public
+  profile link (`resolveProfile`; Share links from the SoundCloud app, `on.soundcloud.com/<code>`, are followed to the real address first, else read from the page's canonical link; kv `settings.soundcloud.v1` {profile, import state}) → **Choose what to import** (public
   liked songs via `/users/<id>/track_likes`, playlists): the shared `PlaylistImport` with `source.service = 'soundcloud'`
   (orange mark, "Update from SoundCloud" on the playlist page). The on/off switch (`ump.streamingOn.v1` `soundcloud`) hides
   everything like the other services.

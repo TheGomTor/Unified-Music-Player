@@ -102,6 +102,24 @@ describe('soundcloud', () => {
     expect((await c.userLikes(9)).map((t) => t.sourceId)).toEqual(['10', '11']);
   });
 
+  it('follows share links (on.soundcloud.com) to the profile', async () => {
+    const resolved: string[] = [];
+    const page = (body: string, url: string, status = 200) => { const r = new Response(body, { status }); Object.defineProperty(r, 'url', { value: url }); return r; };
+    const fn = (async (input: string) => {
+      const u = new URL(input);
+      if (u.host === 'on.soundcloud.com' && u.pathname === '/redir') return page('<html></html>', 'https://m.soundcloud.com/night-coast?ref=clipboard&p=i');
+      if (u.host === 'on.soundcloud.com' && u.pathname === '/page') return page('<html><head><link rel="canonical" href="https://soundcloud.com/night-coast"></head></html>', input);
+      if (u.host === 'on.soundcloud.com') return page('', input, 404);
+      if (u.pathname === '/resolve') { resolved.push(u.searchParams.get('url')!); return json({ kind: 'user', id: 9, username: 'Night Coast' }); }
+      return json({});
+    }) as unknown as typeof fetch;
+    const c = new SoundCloudClient({ fetch: fn, baseUrl: 'https://api.test', clientId: ID2 });
+    expect(await c.resolveProfile('https://on.soundcloud.com/redir')).toMatchObject({ id: 9 });
+    expect(await c.resolveProfile('on.soundcloud.com/page')).toMatchObject({ id: 9 });
+    expect(resolved).toEqual(['https://soundcloud.com/night-coast', 'https://soundcloud.com/night-coast']);
+    await expect(c.resolveProfile('https://on.soundcloud.com/gone')).rejects.toThrow(/expired/);
+  });
+
   it('converts songs and picks the playable MP3', () => {
     const t = soundCloudToTrack(track(1, { publisher_metadata: { artist: 'Real Artist', album_title: 'Real Album' }, genre: 'House' }));
     expect(t).toMatchObject({ id: 'soundcloud:1', artist: 'Real Artist', album: 'Real Album', year: 2021, durationSec: 200, genre: 'House', artworkUrl: 'https://i1.sndcdn.com/artworks-1-t500x500.jpg' });
