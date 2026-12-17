@@ -5,6 +5,11 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.73 (build #279)
+- **Search** is tidier: each streaming service that found something is one closed line ("Audius · 7 songs · 1 playlist");
+  tap it to see the results. Services that found nothing are left out; Similar artists folds the same way.
+- Settings: every card's arrow lines up in one column (on/off switches sit left of it).
+
 ## 1.3.69 (build #275)
 - About Tunebridge: **Check for updates** and **Update** are clear coloured buttons now (they looked like plain text).
 
