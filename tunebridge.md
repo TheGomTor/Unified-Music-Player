@@ -193,8 +193,9 @@ packages/
 - **Liked songs and albums** (all sources, one list): core `LikesStore`; server tables `liked_tracks` + `liked_albums`
   (schema v5) via `likes.ts`, device `likes.v1` in IndexedDB. Songs keep a title/artist snapshot; albums are keyed like
   browse albums. Removing a song drops its like. UI: hearts in Now Playing, song menus, album pages and YouTube results;
-  Library › Liked and `#/liked`; the Liked songs tile is a fixed picture (`web/src/assets/liked-songs.jpg`, a neon heart, the user's
-  pick; `LikedTile` in `pages/Liked.tsx`). The Liked songs page has **Select** (TrackList `selected`/`onToggleSelect`: tap ticks a
+  Library › Liked and `#/liked`; the Liked songs tile is a picture (`web/src/assets/liked-songs.jpg`, a neon heart, the user's
+  pick; `LikedTile` in `pages/Liked.tsx`) shown in grey and recoloured with the current song's cover colour (`--accent-rgb`, an
+  `::after` layer with `mix-blend-mode: color`), so it follows the cover like the rest of the app (fixed purple in Neon Aurora). The Liked songs page has **Select** (TrackList `selected`/`onToggleSelect`: tap ticks a
   row, swipes and menus are off; Android back leaves it) to unlike several songs, with an Undo toast that puts them back
   exactly (`restoreLikedTracks`: `LikesStore.restoreTracks` / `PUT /api/likes/tracks/restore`, snapshot and like time
   kept, songs removed since stay out), and **Unlike all** (confirm, no undo). Liked albums (Library › Liked) get the same:
