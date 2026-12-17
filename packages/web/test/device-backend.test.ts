@@ -141,6 +141,7 @@ describe('DeviceBackend: downloading missing covers', () => {
     made.deps.musicBrainzUrl = 'https://mb.test/ws/2';
     made.deps.coverArtUrl = 'https://mb.test/caa';
     made.deps.artMinIntervalMs = 0;
+    made.deps.genreMinIntervalMs = 0;
     made.deps.connectionType = () => over.type;
     return { ...made, hits, urls };
   }
@@ -180,7 +181,7 @@ describe('DeviceBackend: downloading missing covers', () => {
     await settle(b2);
     expect((await b2.tracks({ q: 'song 1' })).tracks[0].hasArtwork).toBe(true);
     expect(b2.artworkUrl((await b2.tracks({ q: 'song 1' })).tracks[0])).toMatch(/^blob:/);
-    expect(hits.slice(n).filter((h) => !h.startsWith('/_ump_art_/'))).toEqual([]);
+    expect(hits.slice(n).filter((h) => !h.startsWith('/_ump_art_/') && !h.includes('api.deezer.com'))).toEqual([]);
   });
 
   it('downloads a cover for a phone song whose own cover check got no answer (added folders too)', async () => {
@@ -1983,5 +1984,63 @@ describe('DeviceBackend: Android restored its own backup onto another phone', ()
     expect((await other.tracks({ limit: 10 })).tracks.map((t) => t.title).sort()).toEqual(['Déjà Vu', 'Not removed']);
     expect(await other.deleteRemoved('all')).toEqual({ deleted: 0, kept: 0 });
     expect(asked).toEqual([]);
+  });
+});
+
+describe('DeviceBackend: genres for songs without one', () => {
+  function genreDeps() {
+    const reads: string[][] = [];
+    const net: string[] = [];
+    const made = makeDeps({
+      demo: false, deezerUrl: 'https://dz.test', genreMinIntervalMs: 0, connectionType: () => 'wifi',
+      fetch: (async (input: string | URL | Request) => {
+        const u = new URL(String(input));
+        if (u.host !== 'dz.test') return new Response('{}', { status: 404 });
+        const path = u.pathname + (u.searchParams.get('q') ? `?${u.searchParams.get('q')}` : '');
+        net.push(path);
+        if (path === '/search/album?artist:"Café Strings" album:"Phone Album"') return Response.json({ data: [{ id: 5, title: 'Phone Album', artist: { name: 'Cafe Strings' } }] });
+        if (path === '/album/5') return Response.json({ id: 5, genres: { data: [{ name: 'Rap/Hip Hop' }] } });
+        return Response.json({ data: [] });
+      }) as typeof fetch,
+    });
+    made.deps.mediaLibrary!.readGenres = async (ids) => { reads.push(ids); return { '1': '(17)', '2': '' }; };
+    return { ...made, reads, net };
+  }
+  const genreOf = async (b: DeviceBackend, title: string) => (await b.tracks({ q: title })).tracks[0]?.genre ?? null;
+  const waitFor = async (fn: () => Promise<boolean>) => {
+    for (let i = 0; i < 200; i++) { if (await fn()) return; await new Promise((r) => setTimeout(r, 5)); }
+    throw new Error('genres did not fill');
+  };
+
+  it('reads phone files first, looks the rest up online, and remembers both after a restart', async () => {
+    const { deps, reads, net } = genreDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await waitFor(async () => (await genreOf(b, 'Déjà Vu')) === 'Hip-Hop');
+    expect(await genreOf(b, 'Song 1')).toBe('Rock'); // the file's numbered ID3v1 genre
+    expect(reads).toEqual([['1', '2']]);
+    expect(net).toEqual(['/search/album?artist:"Café Strings" album:"Phone Album"', '/album/5']); // Song 1 had its own
+    const g = await b.genres();
+    expect(JSON.stringify(g)).toContain('Hip-Hop');
+
+    const b2 = new DeviceBackend({ ...deps });
+    await b2.refreshAll();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await genreOf(b2, 'Song 1')).toBe('Rock');
+    expect(await genreOf(b2, 'Déjà Vu')).toBe('Hip-Hop');
+    expect(reads).toHaveLength(1);
+    expect(net).toHaveLength(2);
+  });
+
+  it('keeps a song\'s own genre and looks nothing up while Artist info is off', async () => {
+    const { deps, net, state } = genreDeps();
+    state.rows = [row(1, { genre: 'Afrikaans' }), row(2, { title: 'Déjà Vu', artist: 'Café Strings' })];
+    const b = new DeviceBackend(deps);
+    await b.artistInfoSettings.set({ online: false });
+    await b.refreshAll();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await genreOf(b, 'Song 1')).toBe('Afrikaans');
+    expect(await genreOf(b, 'Déjà Vu')).toBeNull();
+    expect(net).toEqual([]);
   });
 });

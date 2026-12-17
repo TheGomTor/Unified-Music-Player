@@ -57,7 +57,8 @@ export class DeviceArtistInfo {
   get(name: string): Promise<ArtistInfoAnswer> { return this.service.get(name); }
   similar(name: string): Promise<SimilarAnswer> { return this.similarService.get(name); }
 
-  private blocked(): string | null {
+  /** Why online artist lookups may not run now (off, or Wi-Fi only on mobile data); null = they may. Genres follow it too. */
+  blocked(): string | null {
     if (!this.options.online) return 'Artist info is off (Settings › Artist info)';
     const type = this.deps.connectionType?.();
     if (this.options.wifiOnly && type && type !== 'wifi' && type !== 'ethernet') return 'Artist info is looked up on Wi-Fi only (Settings › Artist info)';
