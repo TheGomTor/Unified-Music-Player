@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.85 (build #291)
+- **Logo and accent colours** in Settings › Look: pick the logo's colour (Match the look, or Sunset, Purple, Blue, Teal, Green, Orange, Red, Pink, Gold) for the app and the start-up screen, optionally also the home-screen icon (changes when you leave the app; some launchers make you add the icon again), and an accent colour for buttons and highlights (From the song's cover, as before, or a fixed colour).
+
 ## 1.3.83 (build #289)
 - Fixed: the **Liked albums** heading sat lower than its Select and Unlike all buttons; they now line up.
 
