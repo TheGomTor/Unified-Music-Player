@@ -516,6 +516,9 @@ input[role="switch"]:checked::after { transform: translateX(18px); background: #
 .toast-action { color: #5b2bd6; font-weight: 750; font-size: 14px; padding: 4px 2px; text-transform: uppercase; letter-spacing: .03em; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .section-head .row-gap { margin: 0; }
+/* The row carries the title's spacing, so the title and the buttons share one centre line. */
+.section-head { margin: 22px 0 10px; }
+.section-head .section-title { margin: 0; }
 .card.selectable { cursor: pointer; }
 .card.selectable.ticked .art-fill { outline: 3px solid var(--accent); outline-offset: -3px; }
 .card-check { position: absolute; top: 8px; left: 8px; background: rgb(0 0 0 / .45); border-color: #fff; }
