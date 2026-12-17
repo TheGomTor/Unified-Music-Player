@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.81 (build #287)
+- The **Liked songs** heart now takes its colour from the current song's cover, like the rest of the app (stays purple in Neon Aurora).
+
 ## 1.3.79 (build #285)
 - **Liked songs** has a new picture: a neon heart, in Library › Liked and at the top of the Liked songs page.
 
