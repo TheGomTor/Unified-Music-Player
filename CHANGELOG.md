@@ -5,6 +5,10 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.94 (build #300)
+- Settings: **Google Drive** and **OneDrive** moved from Streaming services to **Library**, right after Sources, since they hold your own files.
+- The Drive guide's fix for "The Google Drive API isn't turned on" now says to tap **Add a folder** again once it's on.
+
 ## 1.3.92 (build #298)
 - **Blocked YouTube songs**: when the uploader doesn't let a video play outside YouTube (or it was removed), Tunebridge looks once for another upload of the same song and plays that instead; it also takes the blocked one's place in your library, likes and playlists.
 
