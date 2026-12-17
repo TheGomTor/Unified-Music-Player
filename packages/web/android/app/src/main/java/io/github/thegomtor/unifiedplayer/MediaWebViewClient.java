@@ -51,6 +51,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     private static final Pattern SC_PART = Pattern.compile("^(\\d{1,20})/(\\d{1,6})$");
     private static final Pattern ID = Pattern.compile("^(\\d{1,19})$");
     private static final Pattern FOLDER_ID = Pattern.compile("^d[0-9a-f]{16}$");
+    /** A phone song's own embedded cover, after its cover was changed in Tunebridge: s<audio id>-<version>. */
+    private static final Pattern SONG_ART = Pattern.compile("^s([0-9]{1,18})-[0-9]{1,15}$");
     private static final Pattern RANGE = Pattern.compile("^bytes=(\\d*)-(\\d*)$");
 
     private final Bridge bridge;
@@ -117,6 +119,8 @@ public class MediaWebViewClient extends BridgeWebViewClient {
     /** A cover by MediaStore album id, or by a folder song's id. */
     static byte[] artFor(android.content.Context ctx, String rawId) {
         if (FOLDER_ID.matcher(rawId).matches()) return FolderLibrary.artBytes(ctx, rawId);
+        java.util.regex.Matcher song = SONG_ART.matcher(rawId);
+        if (song.matches()) return songArt(ctx, Long.parseLong(song.group(1)));
         Long id = parseId(rawId);
         return id == null ? null : artBytes(ctx.getContentResolver(), id);
     }
@@ -397,6 +401,19 @@ public class MediaWebViewClient extends BridgeWebViewClient {
         Map<String, String> h = new HashMap<>();
         h.put("Cache-Control", "max-age=86400");
         return new WebResourceResponse("image/jpeg", null, 200, "OK", h, new ByteArrayInputStream(data));
+    }
+
+    /** The picture embedded in a phone song's own file, or null. */
+    static byte[] songArt(android.content.Context ctx, long audioId) {
+        android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+        try {
+            mmr.setDataSource(ctx, ContentUris.withAppendedId(MediaLibraryPlugin.audioCollection(), audioId));
+            return mmr.getEmbeddedPicture();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try { mmr.release(); } catch (Exception ignored) { /* already gone */ }
+        }
     }
 
     /** An album's cover as JPEG bytes (also served to a Chromecast by CastServer), or null. */

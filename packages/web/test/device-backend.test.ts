@@ -70,7 +70,7 @@ describe('DeviceBackend: editing phone songs\' info', () => {
     const { deps, files, calls } = withTagWriter();
     const b = new DeviceBackend(deps);
     await b.refreshAll();
-    expect(await b.tagInfo('local:1')).toEqual({ editable: true, original: null });
+    expect(await b.tagInfo('local:1')).toEqual({ editable: true, original: null, cover: { editable: false, changed: false } });
 
     const t = await b.editTags('local:1', { title: '  New Name ', artist: 'Björk', album: '' });
     expect(t).toMatchObject({ id: 'local:1', title: 'New Name', artist: 'Björk', album: 'Unknown Album' });
@@ -93,6 +93,54 @@ describe('DeviceBackend: editing phone songs\' info', () => {
     const n = calls.length;
     await b2.resetTags('local:1');
     expect(calls.length).toBe(n);
+  });
+
+  const one = async (b: DeviceBackend, id: string) => (await b.tracks({ limit: 500 })).tracks.find((x) => x.id === id)!;
+
+  it('changes a phone song\'s cover in its file, shows it from the file, and puts the original back', async () => {
+    const made = withTagWriter();
+    // Song 1 has no cover of its own (albumId 0 → nothing to show).
+    made.state.rows[0] = { ...made.state.rows[0], albumId: null };
+    const art: string[] = [];
+    made.deps.mediaLibrary!.writeArt = async (id, a) => {
+      art.push('reset' in a ? `${id}:reset` : `${id}:${a.mime}:${a.width}x${a.height}:${a.image}`);
+      if ('image' in a && a.image === 'DENY') throw new Error("You didn't allow the app to change this file");
+      return { track: made.state.rows.find((r) => r.id === id) };
+    };
+    let t = Date.parse('2026-12-17T10:00:00Z');
+    const b = new DeviceBackend({ ...made.deps, now: () => t });
+    await b.refreshAll();
+    const song = await one(b, 'local:1');
+    expect(song.hasArtwork).toBe(false);
+    expect(await b.tagInfo('local:1')).toMatchObject({ cover: { editable: true, changed: false } });
+
+    const changed = await b.setSongCover!('local:1', { data: 'QUJD', mime: 'image/jpeg', width: 600, height: 600 });
+    expect(art).toEqual(['1:image/jpeg:600x600:QUJD']);
+    expect(changed).toMatchObject({ id: 'local:1', title: 'Song 1', hasArtwork: true });
+    const url1 = b.artworkUrl(changed);
+    expect(url1).toBe(`/_ump_art_/s1-${t}`);
+    expect((await b.tagInfo('local:1')).cover).toEqual({ editable: true, changed: true });
+    // Another song of the album keeps the album's cover.
+    expect(b.artworkUrl(await one(b, 'local:2'))).toBe('/_ump_art_/77');
+
+    // A second change gets a new address, so nothing old is shown from a cache; kept across a restart.
+    t += 60_000;
+    await b.setSongCover!('local:1', { data: 'REVG', mime: 'image/jpeg', width: 10, height: 20 });
+    const b2 = new DeviceBackend({ ...made.deps, now: () => t });
+    const again = await one(b2, 'local:1');
+    expect(b2.artworkUrl(again)).toBe(`/_ump_art_/s1-${t}`);
+    expect(again.hasArtwork).toBe(true);
+
+    const back = await b2.resetSongCover!('local:1');
+    expect(art.at(-1)).toBe('1:reset');
+    expect(back.hasArtwork).toBe(false);
+    expect((await b2.tagInfo('local:1')).cover).toEqual({ editable: true, changed: false });
+
+    // Refused by the user: nothing changes.
+    await expect(b2.setSongCover!('local:1', { data: 'DENY', mime: 'image/jpeg', width: 1, height: 1 })).rejects.toThrow(/allow/);
+    expect((await b2.tagInfo('local:1')).cover?.changed).toBe(false);
+    // Only own phone songs of a supported type.
+    await expect(b2.setSongCover!('local:3', { data: 'QUJD', mime: 'image/jpeg', width: 1, height: 1 })).rejects.toThrow(/OPUS/);
   });
 
   it('refuses streaming songs, unsupported formats and empty titles, and keeps state when the user says no', async () => {

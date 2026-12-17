@@ -59,6 +59,8 @@ export interface MediaLibrary {
    * Returns the tags the file had before and the song's refreshed MediaStore row.
    */
   writeTags?(id: string, tags: SongTags): Promise<{ original: SongTags; track?: NativeAudioTrack | null }>;
+  /** Put a new front cover into a phone song's file, or (reset) the one it had before its first cover change. */
+  writeArt?(id: string, art: { image: string; mime: string; width: number; height: number } | { reset: true }): Promise<{ track?: NativeAudioTrack | null }>;
   /** Lyrics in a phone song's tags (null when there are none or the file type can't be read). */
   readLyrics?(id: string): Promise<string | null>;
   /** Genres read from phone files whose MediaStore row has none: id → genre, "" = the file has none; unreadable ids left out. */
@@ -176,7 +178,7 @@ export interface DeviceDeps {
 
 const CATALOG_PREFIX = 'catalog.v2.';
 const TIDY_KEY = 'storage.tidiedAt.v1';
-const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', suspiciousScan: 'library.suspiciousScan.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
+const K = { catalog: 'catalog.v1', catalogProviders: 'catalog.v2.providers', playlists: 'playlists.v1', subsonic: 'settings.subsonic.v1', removed: 'removed.v1', tagOriginals: 'tagOriginals.v1', coverEdits: 'library.coverEdits.v1', likes: 'likes.v1', stats: 'stats.v1', smart: 'smart.v1', excludedFolders: 'folders.excluded.v1', hideRecordings: 'library.hideRecordings.v1', suspiciousScan: 'library.suspiciousScan.v1', jellyfin: 'settings.jellyfin.v1', jellyfinDevice: 'jellyfin.deviceId.v1', emby: 'settings.emby.v1', embyDevice: 'emby.deviceId.v1', plex: 'settings.plex.v1', plexClient: 'plex.clientId.v1' };
 /** deleted: deleted for good (Library › Removed › Delete), so hidden forever and no longer listed or restorable. */
 type RemovedSnapshot = Omit<RemovedTrack, 'available'> & { deleted?: boolean };
 const SERVER_PROVIDERS = new Set(['subsonic', 'jellyfin', 'emby', 'plex', 'gdrive', 'onedrive', 'funkwhale']);
@@ -266,6 +268,8 @@ export class DeviceBackend implements Backend {
   private removed = new Map<string, RemovedSnapshot>();
   /** Tags each edited phone song's file had before its first edit, for "Reset to original". */
   private tagOriginals = new Map<string, SongTags>();
+  /** Phone songs whose cover was changed in Tunebridge: id → version, shown from their own file (not in backups). */
+  private coverEdits = new Map<string, number>();
   private likesStore = new LikesStore();
   private statsStore = new StatsStore();
   private smartStore = new SmartStore();
@@ -300,6 +304,7 @@ export class DeviceBackend implements Backend {
       kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), objectUrl: deps.objectUrl, localArtworkUrl: deps.localArtworkUrl,
       now: () => this.now(), connectionType: deps.connectionType,
       musicBrainzUrl: deps.musicBrainzUrl, coverArtUrl: deps.coverArtUrl, minIntervalMs: deps.artMinIntervalMs,
+      hasOwnCover: (id) => this.coverEdits.has(id),
     }, () => this.catalog, () => this.emit());
     this.lyricsStore = new DeviceLyrics({
       kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), now: () => this.now(), connectionType: deps.connectionType,
@@ -389,12 +394,13 @@ export class DeviceBackend implements Backend {
 
   private async load() {
     const t0 = Date.now();
-    const [{ entries, legacy }, pls, sub, removed, tagOriginals, likes, stats, smart, excluded, hideRec, jf, plex, emby] = await Promise.all([
+    const [{ entries, legacy }, pls, sub, removed, tagOriginals, coverEdits, likes, stats, smart, excluded, hideRec, jf, plex, emby] = await Promise.all([
       this.loadCatalogEntries(),
       this.deps.kv.get<PlaylistStoreData>(K.playlists),
       this.deps.kv.get<{ url: string; user: string; transcodeFormat: string }>(K.subsonic),
       this.deps.kv.get<RemovedSnapshot[]>(K.removed),
       this.deps.kv.get<[string, SongTags][]>(K.tagOriginals),
+      this.deps.kv.get<[string, number][]>(K.coverEdits),
       this.deps.kv.get<LikesState>(K.likes),
       this.deps.kv.get<[string, TrackStats][]>(K.stats),
       this.deps.kv.get<ReturnType<SmartStore['toJSON']>>(K.smart),
@@ -411,6 +417,7 @@ export class DeviceBackend implements Backend {
     this.smartStore = new SmartStore(smart);
     if (this.smartStore.seed(this.isoNow())) await this.deps.kv.set(K.smart, this.smartStore.toJSON());
     this.tagOriginals = new Map(tagOriginals ?? []);
+    this.coverEdits = new Map(coverEdits ?? []);
     this.catalog = new CatalogStore(entries);
     if (legacy) {
       // First start after the update: save it the new way (every source), then drop the old single list.
@@ -1354,7 +1361,8 @@ export class DeviceBackend implements Backend {
     await this.ready;
     let editable = true;
     try { this.editableEntry(trackId); } catch { editable = false; }
-    return { editable, original: this.tagOriginals.get(trackId) ?? null };
+    const coverEditable = editable && !!this.deps.mediaLibrary?.writeArt;
+    return { editable, original: this.tagOriginals.get(trackId) ?? null, cover: { editable: coverEditable, changed: this.coverEdits.has(trackId) } };
   }
 
   async editTags(trackId: string, tags: SongTags) {
@@ -1408,6 +1416,33 @@ export class DeviceBackend implements Backend {
     await Promise.all([this.persistCatalog(), this.deps.kv.set(K.tagOriginals, [...this.tagOriginals])]);
     this.emit();
     return toPublicTrack(updated);
+  }
+
+  async setSongCover(trackId: string, image: { data: string; mime: string; width: number; height: number }) {
+    await this.ready;
+    const e = this.editableEntry(trackId);
+    if (!this.deps.mediaLibrary?.writeArt) throw new Error("Covers can't be changed here");
+    const res = await this.deps.mediaLibrary.writeArt(e.sourceId, { image: image.data, mime: image.mime, width: image.width, height: image.height });
+    return this.coverWritten(e, res.track ?? null, true);
+  }
+
+  async resetSongCover(trackId: string) {
+    await this.ready;
+    const e = this.editableEntry(trackId);
+    if (!this.deps.mediaLibrary?.writeArt) throw new Error("Covers can't be changed here");
+    const res = await this.deps.mediaLibrary.writeArt(e.sourceId, { reset: true });
+    return this.coverWritten(e, res.track ?? null, false);
+  }
+
+  /** After a cover change: the song shows its own file's picture under a new address, so nothing old is cached. */
+  private async coverWritten(e: CatalogEntry, row: NativeAudioTrack | null, changed: boolean): Promise<Track> {
+    if (changed) this.coverEdits.set(e.id, this.now());
+    else this.coverEdits.delete(e.id);
+    const updated = row ? this.catalog.upsert(nativeToRecord({ ...row, title: e.title, artist: e.artist ?? row.artist, album: e.album ?? row.album }), this.isoNow()) : e;
+    await Promise.all([this.persistCatalog(), this.deps.kv.set(K.coverEdits, [...this.coverEdits])]);
+    this.emit();
+    // Read back through the catalog so "has a cover" follows the change.
+    return this.catalog.getMany([updated.id]).get(updated.id) ?? toPublicTrack(updated);
   }
 
   // ---------- playback URLs ----------
@@ -1479,6 +1514,9 @@ export class DeviceBackend implements Backend {
     if (isSpotifyTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.spotify.artworkFor(t.id) ?? t.artworkUrl ?? null;
     if (isTidalTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? this.tidal?.artworkFor(t.id) ?? t.artworkUrl ?? null;
     if (isSoundCloudTrack(t) || isAudiusTrack(t) || isMixcloudTrack(t)) return this.catalog.get(t.id)?.artworkRef ?? t.artworkUrl ?? null;
+    // A cover changed in Tunebridge: the song's own file, under an address that changes with each change.
+    const coverVersion = t.providerId === 'local' ? this.coverEdits.get(t.id) : undefined;
+    if (coverVersion != null) return this.deps.localArtworkUrl(`s${t.sourceId}-${coverVersion}`);
     if (!t.hasArtwork) return null;
     const e = this.catalog.get(t.id);
     const ref = e?.artworkRef;

@@ -142,6 +142,22 @@ public class MediaLibraryPlugin extends Plugin {
     }
 
     /**
+     * Change the front cover inside a phone song's file (same consent and copy-edit-write-back as writeTags).
+     * Args: id, and either image (base64) + mime (+ width, height), or reset: true to put back the cover the file had
+     * before its first cover change (kept in files/art_originals, left out of Android's backup). Resolves { track }.
+     */
+    @PluginMethod
+    public void writeArt(PluginCall call) {
+        String id = call.getString("id");
+        boolean reset = Boolean.TRUE.equals(call.getBoolean("reset", false));
+        if (id == null || !id.matches("\\d+") || (!reset && call.getString("image") == null)) {
+            call.reject("id and image (or reset) are required", "BAD_REQUEST");
+            return;
+        }
+        ensureWriteAccess(call, uriFor(id));
+    }
+
+    /**
      * Ask once for write access to several songs (batch editing). Args: ids (MediaStore ids).
      * Android 11+ shows one "Allow Tunebridge to modify these audio files?" prompt for all files not yet
      * allowed; older versions resolve straight away and writeTags asks per file as before.
@@ -501,8 +517,10 @@ public class MediaLibraryPlugin extends Plugin {
             }
             copyFile(backup, work);
 
-            String[] before = TagEditor.read(work);
-            TagEditor.write(work, call.getString("title"), call.getString("artist"), call.getString("album"));
+            boolean art = "writeArt".equals(call.getMethodName());
+            String[] before = art ? null : TagEditor.read(work);
+            if (art) editArt(call, id, work);
+            else TagEditor.write(work, call.getString("title"), call.getString("artist"), call.getString("album"));
 
             try {
                 writeBack(resolver, uri, work);
@@ -512,12 +530,14 @@ public class MediaLibraryPlugin extends Plugin {
             }
             rescan(dataPath, uri);
 
-            JSObject original = new JSObject();
-            original.put("title", before[0]);
-            original.put("artist", before[1]);
-            original.put("album", before[2]);
             JSObject result = new JSObject();
-            result.put("original", original);
+            if (before != null) {
+                JSObject original = new JSObject();
+                original.put("title", before[0]);
+                original.put("artist", before[1]);
+                original.put("album", before[2]);
+                result.put("original", original);
+            }
             org.json.JSONArray rows = query(MediaStore.Audio.Media._ID + " = ?", new String[] { id }).getJSONArray("tracks");
             if (rows.length() > 0) result.put("track", rows.getJSONObject(0));
             return result;
@@ -526,6 +546,39 @@ public class MediaLibraryPlugin extends Plugin {
             work.delete();
             //noinspection ResultOfMethodCallIgnored
             backup.delete();
+        }
+    }
+
+    /** Cover change for writeArt, on the cache copy. The file's first cover before any change is kept for reset. */
+    private void editArt(PluginCall call, String id, File work) throws Exception {
+        File dir = new File(getContext().getFilesDir(), "art_originals");
+        File keptImage = new File(dir, id + ".img"), keptNone = new File(dir, id + ".none");
+        if (Boolean.TRUE.equals(call.getBoolean("reset", false))) {
+            if (keptImage.isFile()) TagEditor.writeArt(work, java.nio.file.Files.readAllBytes(keptImage.toPath()), sniffImageMime(keptImage), 0, 0);
+            else if (keptNone.isFile()) TagEditor.writeArt(work, null, null, 0, 0);
+            //noinspection ResultOfMethodCallIgnored
+            keptImage.delete();
+            //noinspection ResultOfMethodCallIgnored
+            keptNone.delete();
+            return;
+        }
+        byte[] image = android.util.Base64.decode(call.getString("image"), android.util.Base64.DEFAULT);
+        if (image.length == 0 || image.length > 8 * 1024 * 1024) throw new IllegalArgumentException("The picture is empty or too big");
+        if (!keptImage.isFile() && !keptNone.isFile()) {
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("no space to keep the original cover");
+            byte[] old = TagEditor.readArt(work);
+            if (old == null) { if (!keptNone.createNewFile()) throw new IllegalStateException("can't keep the original cover"); }
+            else try (FileOutputStream out = new FileOutputStream(keptImage)) { out.write(old); }
+        }
+        TagEditor.writeArt(work, image, call.getString("mime", "image/jpeg"), call.getData().optInt("width", 0), call.getData().optInt("height", 0));
+    }
+
+    private static String sniffImageMime(File f) {
+        try (InputStream in = new FileInputStream(f)) {
+            byte[] b = new byte[4];
+            return in.read(b) == 4 && (b[0] & 0xff) == 0x89 && b[1] == 'P' ? "image/png" : "image/jpeg";
+        } catch (Exception e) {
+            return "image/jpeg";
         }
     }
 

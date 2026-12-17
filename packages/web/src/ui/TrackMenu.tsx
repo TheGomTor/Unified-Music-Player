@@ -13,6 +13,7 @@ import { canHandOff, openInYouTubeMusic, youtubeMusicSongUrl } from '../youtube/
 import { useBackLayer } from './layers';
 import { go, href } from './router';
 import { SongStats } from '../components/Stars';
+import { pickCoverImage } from './pickImage';
 
 /** One extra entry for a song menu (e.g. "Remove from this playlist"). */
 export interface MenuAction { label: string; icon: IconName; danger?: boolean; run: () => void | Promise<void> }
@@ -167,7 +168,7 @@ function MenuBody({ req, mode, setMode, dismiss }: { req: TrackMenuRequest; mode
 
 /** Edit a local song's title/artist/album; the change is written into the music file itself. */
 function EditInfo({ track, onBack, onDone }: { track: Track; onBack: () => void; onDone: (t: Track, msg: string) => void }) {
-  const [info, setInfo] = useState<{ editable: boolean; original: SongTags | null } | null>(null);
+  const [info, setInfo] = useState<{ editable: boolean; original: SongTags | null; cover?: { editable: boolean; changed: boolean } } | null>(null);
   const [tags, setTags] = useState<SongTags>({ title: track.title, artist: track.artist, album: track.album });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,6 +192,15 @@ function EditInfo({ track, onBack, onDone }: { track: Track; onBack: () => void;
     if (!o || !window.confirm(`Put back the original info?\n\n${o.title || '(no title)'} · ${o.artist || '(no artist)'} · ${o.album || '(no album)'}`)) return;
     act(() => backend.resetTags(track.id), 'Restored the original info');
   };
+  const changeCover = async () => {
+    const image = await pickCoverImage();
+    if (!image || !backend.setSongCover) return;
+    act(() => backend.setSongCover!(track.id, image), 'Changed the cover');
+  };
+  const resetCover = () => {
+    if (!backend.resetSongCover || !window.confirm('Put back the cover this song had before?')) return;
+    act(() => backend.resetSongCover!(track.id), 'Put back the original cover');
+  };
   const field = (k: keyof SongTags, label: string, required = false) => (
     <label>{label}
       <input value={tags[k]} required={required} maxLength={500} disabled={busy || !info?.editable}
@@ -201,6 +211,15 @@ function EditInfo({ track, onBack, onDone }: { track: Track; onBack: () => void;
 
   return (
     <form className="fields" onSubmit={save}>
+      {info?.cover?.editable && (
+        <div className="cover-edit">
+          <Artwork track={track} size={72} />
+          <div className="cover-edit-actions">
+            <button type="button" className="pill" onClick={changeCover} disabled={busy}><Icon name="edit" size={16} /> Change cover…</button>
+            {info.cover.changed && <button type="button" className="pill" onClick={resetCover} disabled={busy}><Icon name="restore" size={16} /> Original cover</button>}
+          </div>
+        </div>
+      )}
       {field('title', 'Title', true)}
       {field('artist', 'Artist')}
       {field('album', 'Album')}
