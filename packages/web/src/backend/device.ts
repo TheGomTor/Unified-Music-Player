@@ -425,7 +425,7 @@ export class DeviceBackend implements Backend {
       else this.catalog.takeChanged();
       await this.deps.kv.delete(K.catalog);
     } else this.catalog.takeChanged();
-    logInfo('library', `Loaded ${entries.length} songs in ${Date.now() - t0} ms${legacy ? ' (moved to per-source saving)' : ''}`);
+    const loadMs = Date.now() - t0;
     await this.art.load();
     await this.lyricsStore.load();
     await this.artistInfoStore.load();
@@ -439,6 +439,7 @@ export class DeviceBackend implements Backend {
     this.playlistStore = new PlaylistStore((ids) => this.catalog.getMany(ids), pls);
     this.catalog.setHiddenProviders(this.hiddenProviders);
     this.playlistStore.setHiddenProviders(this.hiddenProviders);
+    logInfo('library', loadNote(entries.length, loadMs, this.catalog.hiddenCounts(), legacy));
     if (sub) await this.connectSubsonic(sub);
     if (jf) await this.connectMediaServer('jellyfin', jf);
     if (emby) await this.connectMediaServer('emby', emby);
@@ -1801,4 +1802,14 @@ export class DeviceBackend implements Backend {
     await this.persistCatalog();
     this.emit();
   }
+}
+
+/** The error log's library note: every stored song, then how many show and why the rest are hidden (matches Home's count). */
+export function loadNote(stored: number, ms: number, c: { shown: number; removed: number; services: number; recordings: number; folders: number }, legacy = false): string {
+  const n = (x: number) => x.toLocaleString('en');
+  const hidden = stored - c.shown;
+  const why = ([[c.removed, 'removed'], [c.folders, 'in switched-off folders'], [c.recordings, 'voice notes and recordings'], [c.services, 'from switched-off services']] as const)
+    .filter(([k]) => k > 0).map(([k, w]) => `${n(k)} ${w}`).join(', ');
+  const tail = hidden > 0 ? `: ${n(c.shown)} in your library, ${n(hidden)} hidden (${why})` : '';
+  return `Loaded ${n(stored)} songs in ${ms} ms${tail}${legacy ? ' (moved to per-source saving)' : ''}`;
 }
