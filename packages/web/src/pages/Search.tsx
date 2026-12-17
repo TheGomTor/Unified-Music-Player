@@ -83,7 +83,7 @@ export function Search() {
         <div onClick={remember}><Shelf title="Albums" action={albums.data.total > 20 ? <a className="see-all" href={href.library('albums')}>Library</a> : undefined}>{albums.data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}</Shelf></div>
       )}
       {q && <StreamingSearch query={submitted && submitted === q ? submitted : ''} />}
-      {q && submitted === q && <SimilarMusic artist={submitted} onSearch={(next) => { setQuery(next); setSubmitted(next); searchFor(next); input.current?.scrollIntoView({ block: 'center' }); }} />}
+      {q && submitted === q && <SimilarMusic folded artist={submitted} onSearch={(next) => { setQuery(next); setSubmitted(next); searchFor(next); input.current?.scrollIntoView({ block: 'center' }); }} />}
     </div>
   );
 }
