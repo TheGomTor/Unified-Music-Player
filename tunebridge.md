@@ -508,7 +508,7 @@ packages/
   picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
   API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
   Tunebridge 2 also hides the Settings cards its owner doesn't use (`HIDE_UNUSED_SOURCES` in `backend/features.ts`):
-  Subsonic / Navidrome, Google Drive, OneDrive, Plex, Jellyfin, Emby, Funkwhale and Android Auto. Only the cards; code and saved set-up stay.
+  Subsonic / Navidrome, OneDrive, Plex, Jellyfin, Emby, Funkwhale and Android Auto (Google Drive is shown again). Only the cards; code and saved set-up stay.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list; every song is read, up to
   `YOUTUBE_PLAYLIST_MAX` = 5,000, 2 quota units per 50 songs, also for picked imports from the user's account) via the YouTube Data API v3 with the
