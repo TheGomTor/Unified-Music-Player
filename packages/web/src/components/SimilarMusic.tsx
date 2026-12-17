@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { SimilarAnswer, SimilarMusic as Similar } from '@ump/core';
 import { backend } from '../backend';
 import { Icon } from '../ui/icons';
+import { ResultFold } from './ResultFold';
 
 /** "Fans also like" artists and their popular songs (Deezer). Shows nothing until found; tapping searches. */
-export function SimilarMusic({ artist, onSearch, title = 'Fans also like' }: { artist: string; onSearch: (q: string) => void; title?: string }) {
+/** `folded` (Search): one closed "Similar artists" row like the streaming services' results. */
+export function SimilarMusic({ artist, onSearch, title = 'Fans also like', folded = false }: { artist: string; onSearch: (q: string) => void; title?: string; folded?: boolean }) {
   const [data, setData] = useState<Similar | null>(null);
   useEffect(() => {
     let live = true;
@@ -17,7 +19,7 @@ export function SimilarMusic({ artist, onSearch, title = 'Fans also like' }: { a
     return () => { live = false; };
   }, [artist]);
   if (!data || (!data.artists.length && !data.songs.length)) return null;
-  return (
+  const body = (
     <section className="similar">
       {data.artists.length > 0 && (
         <>
@@ -54,5 +56,11 @@ export function SimilarMusic({ artist, onSearch, title = 'Fans also like' }: { a
         </>
       )}
     </section>
+  );
+  if (!folded) return body;
+  return (
+    <ResultFold name="Similar artists" query={artist} counts={[[data.artists.length, 'artist'], [data.songs.length, 'song']]}>
+      {body}
+    </ResultFold>
   );
 }

@@ -13,7 +13,7 @@ import { href } from '../ui/router';
 import { Shelf } from './Cards';
 import { TrackList } from './TrackList';
 import { logError } from '../log/errorLog';
-import { ErrorNotice } from './ErrorNotice';
+import { ResultFold } from './ResultFold';
 
 const SONGS = 5;
 
@@ -144,24 +144,40 @@ export function StreamingSearch({ query }: { query: string }) {
   // Only services that are set up get a section (and are mentioned at all).
   const names = [auReady && 'Audius', mcReady && 'Mixcloud', spReady && 'Spotify', tdReady && 'TIDAL', scReady && 'SoundCloud', ytKey && 'YouTube'].filter(Boolean);
   if (!names.length) return null;
-  if (!query) return <p className="muted small pad">Press Search to also search {names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]}.</p>;
+  if (!query) return <p className="muted small pad">Press Search to also search {listNames(names as string[])}.</p>;
+  // One line while services are still searching, and one when none of them found anything; each that did gets a folding row.
+  const cur = <T extends { query: string }>(h: T | null | undefined) => (h?.query === query ? h : null);
+  const rows: Array<[boolean, boolean, string, { error: string | null } | null, number]> = [
+    [auReady, auBusy, 'Audius', cur(audius), (cur(audius)?.songs.length ?? 0) + (cur(audius)?.playlists.length ?? 0)],
+    [mcReady, mcBusy, 'Mixcloud', cur(mixcloud), (cur(mixcloud)?.mixes.length ?? 0) + (cur(mixcloud)?.djs.length ?? 0)],
+    [spReady, busy.spotify, 'Spotify', cur(spotify), (cur(spotify)?.songs.length ?? 0) + (cur(spotify)?.albums.length ?? 0)],
+    [tdReady, tdBusy, 'TIDAL', cur(tidal), (cur(tidal)?.songs.length ?? 0) + (cur(tidal)?.albums.length ?? 0)],
+    [scReady, scBusy, 'SoundCloud', cur(soundcloud), (cur(soundcloud)?.songs.length ?? 0) + (cur(soundcloud)?.playlists.length ?? 0)],
+    [ytKey, busy.youtube, 'YouTube', cur(youtube), (cur(youtube)?.songs.length ?? 0) + (cur(youtube)?.albums.length ?? 0)],
+  ];
+  const live = rows.filter(([ready]) => ready);
+  const searching = live.filter(([, b, , h]) => b || !h).map(([, , n]) => n);
+  const nothing = !searching.length && live.every(([, , , h, n]) => !h?.error && n === 0);
   return (
     <>
-      {auReady && <AudiusSection query={query} hits={audius?.query === query ? audius : null} busy={auBusy} />}
-      {mcReady && <MixcloudSection query={query} hits={mixcloud?.query === query ? mixcloud : null} busy={mcBusy} />}
-      {spReady && <SpotifySection query={query} hits={spotify?.query === query ? spotify : null} busy={busy.spotify} />}
-      {tdReady && <TidalSection query={query} hits={tidal?.query === query ? tidal : null} busy={tdBusy} />}
-      {scReady && <SoundCloudSection query={query} hits={soundcloud?.query === query ? soundcloud : null} busy={scBusy} />}
-      {ytKey && <YouTubeSection query={query} hits={youtube?.query === query ? youtube : null} busy={busy.youtube} />}
+      {searching.length > 0 && <p className="muted small search-status">Searching {listNames(searching)}…</p>}
+      {nothing && <p className="muted small search-status">Nothing found on {listNames(live.map(([, , n]) => n))} for “{query}”.</p>}
+      {auReady && <AudiusSection query={query} hits={audius?.query === query ? audius : null} />}
+      {mcReady && <MixcloudSection query={query} hits={mixcloud?.query === query ? mixcloud : null} />}
+      {spReady && <SpotifySection query={query} hits={spotify?.query === query ? spotify : null} />}
+      {tdReady && <TidalSection query={query} hits={tidal?.query === query ? tidal : null} />}
+      {scReady && <SoundCloudSection query={query} hits={soundcloud?.query === query ? soundcloud : null} />}
+      {ytKey && <YouTubeSection query={query} hits={youtube?.query === query ? youtube : null} />}
     </>
   );
 }
 
-function Head({ title, onAll }: { title: string; onAll?: () => void }) {
-  return <div className="shelf-head"><h2>{title}</h2>{onAll && <button className="see-all" onClick={onAll}>See all</button>}</div>;
+
+function listNames(names: string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '';
 }
 
-function SpotifySection({ query, hits, busy }: { query: string; hits: SpotifyHits | null; busy: boolean }) {
+function SpotifySection({ query, hits }: { query: string; hits: SpotifyHits | null }) {
   const player = usePlayer();
   const open = (album?: SpotifyAlbum) => {
     if (hits) showSpotify({ query, songs: { items: hits.songs, next: hits.next }, album });
@@ -169,11 +185,8 @@ function SpotifySection({ query, hits, busy }: { query: string; hits: SpotifyHit
   };
   const songs = hits?.songs.slice(0, SONGS) ?? [];
   return (
-    <section className="stream-results" aria-label="Spotify results">
-      <Head title="Spotify" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
-      {busy && <p className="muted small">Searching Spotify…</p>}
-      {hits?.error && <ErrorNotice message={hits.error} />}
-      {hits && !hits.error && !hits.songs.length && !hits.albums.length && <p className="muted small">No Spotify results for “{query}”.</p>}
+    <ResultFold name="Spotify" query={query} error={hits?.error}
+      counts={hits && !hits.error ? [[hits.songs.length, 'song'], [hits.albums.length, 'album']] : []} onAll={hits && hits.songs.length > SONGS ? () => open() : undefined}>
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.albums.length > 0 && (
         <Shelf title="Spotify albums">
@@ -186,11 +199,11 @@ function SpotifySection({ query, hits, busy }: { query: string; hits: SpotifyHit
           ))}
         </Shelf>
       )}
-    </section>
+    </ResultFold>
   );
 }
 
-function SoundCloudSection({ query, hits, busy }: { query: string; hits: SoundCloudHits | null; busy: boolean }) {
+function SoundCloudSection({ query, hits }: { query: string; hits: SoundCloudHits | null }) {
   const player = usePlayer();
   const open = () => {
     if (hits) showSoundCloud({ query, songs: { items: hits.songs, next: hits.next }, playlists: { items: hits.playlists, next: hits.playlistsNext } });
@@ -198,20 +211,17 @@ function SoundCloudSection({ query, hits, busy }: { query: string; hits: SoundCl
   };
   const songs = hits?.songs.slice(0, SONGS) ?? [];
   return (
-    <section className="stream-results" aria-label="SoundCloud results">
-      <Head title="SoundCloud" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
-      {busy && <p className="muted small">Searching SoundCloud…</p>}
-      {hits?.error && <ErrorNotice message={hits.error} />}
-      {hits && !hits.error && !hits.songs.length && !hits.playlists.length && <p className="muted small">No SoundCloud results for “{query}”.</p>}
+    <ResultFold name="SoundCloud" query={query} error={hits?.error}
+      counts={hits && !hits.error ? [[hits.songs.length, 'song'], [hits.playlists.length, 'playlist']] : []} onAll={hits && hits.songs.length > SONGS ? () => open() : undefined}>
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.playlists.length > 0 && (
         <Shelf title="SoundCloud playlists">{hits.playlists.map((p) => <SoundCloudPlaylistCard key={p.id} p={p} />)}</Shelf>
       )}
-    </section>
+    </ResultFold>
   );
 }
 
-function AudiusSection({ query, hits, busy }: { query: string; hits: AudiusHits | null; busy: boolean }) {
+function AudiusSection({ query, hits }: { query: string; hits: AudiusHits | null }) {
   const player = usePlayer();
   const open = () => {
     if (hits) showAudius({ query, songs: { items: hits.songs, next: hits.next }, playlists: { items: hits.playlists, next: hits.playlistsNext } });
@@ -219,20 +229,17 @@ function AudiusSection({ query, hits, busy }: { query: string; hits: AudiusHits 
   };
   const songs = hits?.songs.slice(0, SONGS) ?? [];
   return (
-    <section className="stream-results" aria-label="Audius results">
-      <Head title="Audius" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
-      {busy && <p className="muted small">Searching Audius…</p>}
-      {hits?.error && <ErrorNotice message={hits.error} />}
-      {hits && !hits.error && !hits.songs.length && !hits.playlists.length && <p className="muted small">No Audius results for “{query}”.</p>}
+    <ResultFold name="Audius" query={query} error={hits?.error}
+      counts={hits && !hits.error ? [[hits.songs.length, 'song'], [hits.playlists.length, 'playlist']] : []} onAll={hits && hits.songs.length > SONGS ? () => open() : undefined}>
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.playlists.length > 0 && (
         <Shelf title="Audius playlists">{hits.playlists.map((p) => <AudiusPlaylistCard key={p.id} p={p} />)}</Shelf>
       )}
-    </section>
+    </ResultFold>
   );
 }
 
-function MixcloudSection({ query, hits, busy }: { query: string; hits: MixcloudHits | null; busy: boolean }) {
+function MixcloudSection({ query, hits }: { query: string; hits: MixcloudHits | null }) {
   const player = usePlayer();
   const open = () => {
     if (hits) showMixcloud({ query, mixes: { items: hits.mixes, next: hits.next }, djs: { items: hits.djs, next: hits.djsNext } });
@@ -240,20 +247,17 @@ function MixcloudSection({ query, hits, busy }: { query: string; hits: MixcloudH
   };
   const mixes = hits?.mixes.slice(0, SONGS) ?? [];
   return (
-    <section className="stream-results" aria-label="Mixcloud results">
-      <Head title="Mixcloud" onAll={hits && hits.mixes.length > SONGS ? () => open() : undefined} />
-      {busy && <p className="muted small">Searching Mixcloud…</p>}
-      {hits?.error && <ErrorNotice message={hits.error} />}
-      {hits && !hits.error && !hits.mixes.length && !hits.djs.length && <p className="muted small">No Mixcloud results for “{query}”.</p>}
+    <ResultFold name="Mixcloud" query={query} error={hits?.error}
+      counts={hits && !hits.error ? [[hits.mixes.length, 'mix'], [hits.djs.length, 'DJ']] : []} onAll={hits && hits.mixes.length > SONGS ? () => open() : undefined}>
       {mixes.length > 0 && <TrackList showLike items={mixes.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.mixes, i)} />}
       {hits && hits.djs.length > 0 && (
         <Shelf title="Mixcloud DJs & shows">{hits.djs.map((u) => <MixcloudDjCard key={u.username} u={u} />)}</Shelf>
       )}
-    </section>
+    </ResultFold>
   );
 }
 
-function TidalSection({ query, hits, busy }: { query: string; hits: TidalHits | null; busy: boolean }) {
+function TidalSection({ query, hits }: { query: string; hits: TidalHits | null }) {
   const player = usePlayer();
   const open = (album?: TidalAlbum) => {
     if (hits) showTidal({ query, songs: { items: hits.songs, next: hits.next }, album });
@@ -261,11 +265,8 @@ function TidalSection({ query, hits, busy }: { query: string; hits: TidalHits | 
   };
   const songs = hits?.songs.slice(0, SONGS) ?? [];
   return (
-    <section className="stream-results" aria-label="TIDAL results">
-      <Head title="TIDAL" onAll={hits && hits.songs.length > SONGS ? () => open() : undefined} />
-      {busy && <p className="muted small">Searching TIDAL…</p>}
-      {hits?.error && <ErrorNotice message={hits.error} />}
-      {hits && !hits.error && !hits.songs.length && !hits.albums.length && <p className="muted small">No TIDAL results for “{query}”.</p>}
+    <ResultFold name="TIDAL" query={query} error={hits?.error}
+      counts={hits && !hits.error ? [[hits.songs.length, 'song'], [hits.albums.length, 'album']] : []} onAll={hits && hits.songs.length > SONGS ? () => open() : undefined}>
       {songs.length > 0 && <TrackList showLike items={songs.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(hits!.songs, i)} />}
       {hits && hits.albums.length > 0 && (
         <Shelf title="TIDAL albums">
@@ -278,11 +279,11 @@ function TidalSection({ query, hits, busy }: { query: string; hits: TidalHits | 
           ))}
         </Shelf>
       )}
-    </section>
+    </ResultFold>
   );
 }
 
-function YouTubeSection({ query, hits, busy }: { query: string; hits: YouTubeHits | null; busy: boolean }) {
+function YouTubeSection({ query, hits }: { query: string; hits: YouTubeHits | null }) {
   const player = usePlayer();
   const tracks = useMemo(() => hits?.songs.map((v) => youtubeToTrack(v)) ?? [], [hits]);
   const open = (album?: YouTubeAlbum) => {
@@ -297,11 +298,8 @@ function YouTubeSection({ query, hits, busy }: { query: string; hits: YouTubeHit
   };
   const shown = tracks.slice(0, SONGS);
   return (
-    <section className="stream-results" aria-label="YouTube results">
-      <Head title="YouTube" onAll={hits && tracks.length > SONGS ? () => open() : undefined} />
-      {busy && <p className="muted small">Searching YouTube…</p>}
-      {hits?.error && <ErrorNotice message={hits.error} />}
-      {hits && !hits.error && !tracks.length && !hits.albums.length && <p className="muted small">No YouTube results for “{query}”.</p>}
+    <ResultFold name="YouTube" query={query} error={hits?.error}
+      counts={hits && !hits.error ? [[tracks.length, 'song'], [hits.albums.length, 'album']] : []} onAll={hits && tracks.length > SONGS ? () => open() : undefined}>
       {shown.length > 0 && <TrackList showLike items={shown.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)} />}
       {hits && hits.albums.length > 0 && (
         <Shelf title="YouTube albums">
@@ -314,6 +312,6 @@ function YouTubeSection({ query, hits, busy }: { query: string; hits: YouTubeHit
           ))}
         </Shelf>
       )}
-    </section>
+    </ResultFold>
   );
 }

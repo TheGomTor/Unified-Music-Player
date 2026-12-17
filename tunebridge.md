@@ -502,7 +502,7 @@ packages/
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
   past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
   FLAG_KEEP_SCREEN_ON; Screen Wake Lock in a browser) and dims it after 30 s without a touch (`setDimmed`, window
-  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default).
+  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default; 1.x only, Tunebridge 2 has no such card).
   While a YouTube song is current, `ShowOverLockScreen` (keepScreen.tsx, `ump.ytLockScreen.v1`, on by default) calls
   `PlaybackPlugin.setShowWhenLocked` so the player shows over the lock screen. The power button can't be stopped:
   `MainActivity.onStop` sends `umpscreenoff` before `umphidden` when the screen is off, `createVisibility` reports
@@ -819,6 +819,10 @@ packages/
   and TIDAL (songs + albums) and YouTube (songs + albums, two searches of quota) are searched only for a submitted query (Search key
   or a recent search) and kept in module memory. "See all" and album cards open the Spotify/YouTube tab on those
   results via `showSpotify` / `showTidal` / `showYouTube` (they set the tab's memory), so nothing is searched again.
+  Each service's results fold to one line (`components/ResultFold.tsx`: name + "20 songs · 8 playlists", closed for every new
+  search, See all in the line once open); a service that found nothing is left out, a failed search shows "Couldn't search" with
+  the reason inside, and one line says "Searching …" while services are still looking or "Nothing found on …" when none found
+  anything. Similar music on Search is a folded "Similar artists" line too (`SimilarMusic folded`; open on artist pages).
 - **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
   `YouTubeSource.subscribe`; Spotify, TIDAL = signed in): their Search sections appear only once set up, without a restart.
   The menu has one **Streaming** button instead of a tab per service (`components/StreamingMenu.tsx`, `StreamingButton` in
@@ -849,7 +853,7 @@ packages/
 - **Settings layout** (`components/Fold.tsx`, `SettingsView.tsx`): cards in groups (Library, Playback & sound, Streaming
   services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
   as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
-  set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
+  set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header, left of the arrow: the arrow is always last, so every card's and the Advanced group's arrows line up in one column in every look) and open otherwise; after
   that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). The Streaming services cards and the Streaming menu sheet are in alphabetical order (Radio & Podcasts last in the sheet). **Open all / Close all** at the top. **Advanced** (`FoldGroup` in Fold.tsx, id `advanced`, closed until opened, remembered like a card, counts for Open all) sits last before About and holds Album art, Lyrics, Artist info, Background playback (phone), Storage and Error log; keys and IDs stay in their service cards. `openSettingsCard` opens the group first when the card asked for is inside it. Closed
   bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
   the service's card before scrolling to it (`setFoldOpen`).
