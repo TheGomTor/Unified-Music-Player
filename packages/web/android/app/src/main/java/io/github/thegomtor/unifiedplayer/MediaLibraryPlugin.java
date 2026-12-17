@@ -290,6 +290,48 @@ public class MediaLibraryPlugin extends Plugin {
         });
     }
 
+    /**
+     * Genres of phone songs whose MediaStore row has none (some phones, e.g. Xiaomi, leave GENRE empty). Each id is tried
+     * through MediaStore's genre table first, then the file's own tag (MediaMetadataRetriever); the file isn't changed.
+     * Answers {genres: {id: genre or ""}}; ids that couldn't be read at all are left out, so they're tried again later.
+     */
+    @PluginMethod
+    public void readGenres(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        if (ids == null) { call.reject("ids is required", "BAD_REQUEST"); return; }
+        getBridge().execute(() -> {
+            JSObject genres = new JSObject();
+            ContentResolver resolver = getContext().getContentResolver();
+            for (int i = 0; i < ids.length(); i++) {
+                String id = ids.optString(i, null);
+                if (id == null || !id.matches("\\d{1,18}")) continue;
+                String genre = null;
+                boolean read = false;
+                try (Cursor c = resolver.query(MediaStore.Audio.Genres.getContentUriForAudioId("external", (int) Long.parseLong(id)),
+                        new String[] { MediaStore.Audio.Genres.NAME }, null, null, null)) {
+                    if (c != null && c.moveToFirst()) genre = c.getString(0);
+                } catch (Exception ignored) { /* some phones refuse the genre table; the file tag below still works */ }
+                if (genre != null && !genre.trim().isEmpty()) read = true;
+                else {
+                    android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+                    try {
+                        r.setDataSource(getContext(), ContentUris.withAppendedId(audioCollection(), Long.parseLong(id)));
+                        genre = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_GENRE);
+                        read = true;
+                    } catch (Exception ignored) {
+                        // unreadable now (moved, no access): left out, tried again at a later scan
+                    } finally {
+                        try { r.release(); } catch (Exception ignored) { }
+                    }
+                }
+                if (read) genres.put(id, genre == null ? "" : genre.trim());
+            }
+            JSObject out = new JSObject();
+            out.put("genres", genres);
+            call.resolve(out);
+        });
+    }
+
     private Uri uriFor(String id) {
         if (FolderLibrary.isFolderId(id)) {
             Uri u = FolderLibrary.uriOf(getContext(), id);

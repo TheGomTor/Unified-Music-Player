@@ -179,9 +179,18 @@ export class CatalogStore {
   /** Decide `hasArtwork` for returned songs (null = use each entry's own flag). */
   setArtworkCheck(fn: ((e: CatalogEntry) => boolean) | null) { this.artFn = fn; }
 
+  /** Optional genre for songs whose own entry has none (the phone app: read from the file, or looked up online). */
+  private genreFn: ((e: CatalogEntry) => string | null) | null = null;
+  setGenreFill(fn: ((e: CatalogEntry) => string | null) | null) { this.genreFn = fn; }
+
   private pub(e: CatalogEntry): Track {
     const t = toPublicTrack(e);
-    return this.artFn ? { ...t, hasArtwork: this.artFn(e) } : t;
+    if (this.artFn) t.hasArtwork = this.artFn(e);
+    if (this.genreFn && !(t.genre && t.genre.trim())) {
+      const g = this.genreFn(e);
+      if (g) t.genre = g;
+    }
+    return t;
   }
 
   /** Replace the set of removed (hidden) ids. */

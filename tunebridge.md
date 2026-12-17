@@ -291,6 +291,18 @@ packages/
   while typing). Same 30-day cache, Settings › Artist info switch (online / Wi-Fi only) and `FETCH_ARTIST_INFO` as artist info.
   Phone: kv `similar.<key>`; server: `artist_info` table with keys prefixed `similar:`, `GET /api/artists/similar?name=`.
   Backend `similarMusic(name)`.
+- **Genres for songs without one** (phone; core `genreTag.ts` `cleanGenreTag` (ID3v1 numbers like "(17)" → Rock), `genreLookup.ts`
+  `DeezerGenreClient`, `genreLookupKey`, `cleanDeezerGenre`; `backend/deviceGenres.ts` `DeviceGenres`): shown on every read through
+  `CatalogStore.setGenreFill` (only when a song has no genre of its own; songs and files never change), so Library › Genres, genre
+  pages, smart playlists and radio see them. Phone songs: some phones (the user's Xiaomi) leave MediaStore's GENRE empty, so
+  `MediaLibraryPlugin.readGenres` reads it from MediaStore's genre table, else the file tag (MediaMetadataRetriever), 40 at a time, once
+  per file (kv `genres.file.v1`, id → genre, "" = none; unreadable ones are tried again). Then every song still without one (streaming
+  songs, untagged files; not Mixcloud mixes) is looked up on Deezer's free API: the album by artist + album, else the song by artist +
+  title (YouTube titles cleaned like lyrics) and its album; exact matches only; the album's first genre ("Rap/Hip Hop" → Hip-Hop,
+  "Films/Games" → Soundtrack). One lookup per album (else per song), 300 ms apart, kept in kv `genres.online.v1` (key → genre + time;
+  not found asked again after 30 days; 3 errors in a row stop the run until the next scan). Runs in the background after each scan,
+  after covers. Follows Settings › Artist info (off / Wi-Fi only, `DeviceArtistInfo.blocked`). The computer version reads genres from
+  the files already (music-metadata) and has no online lookup.
 - **Downloaded cover art:** songs without artwork get a cover from MusicBrainz (release-group or recording search,
   score ≥ 85 and matching artist/title) + the Cover Art Archive (`front-500`), shared logic in `core/art.ts`
   (`planArtTargets` groups by album, falling back to per-song; `fetchMissingArt` with a 1 req/s MusicBrainz limit).
@@ -1072,6 +1084,8 @@ See `.env.example`. Summary:
   off/Wi-Fi only, older copy when offline.
 - `core/test/similar.test.ts`, `server/test/artist-info.test.ts`, `web/test/device-backend.test.ts` (similar music): exact-name
   match, mixing top songs, Deezer errors, cache, off/Wi-Fi only.
+- `core/test/genreTag.test.ts`, `core/test/genreLookup.test.ts`, `web/test/device-backend.test.ts` (genres): ID3v1 numbers, lookup keys,
+  album then song matching on Deezer, the catalog fill, phone files read once, online lookups remembered, off with Artist info.
 - `core/test/audius.test.ts`, `web/test/device-backend.test.ts` (Audius): gated/unstreamable songs left out, paging, playlists with
   left-out counts, errors, stream address through the proxy, saved songs keep their cover, off when not wanted.
 - `core/test/mixcloud.test.ts`, `web/test/mixcloud.test.ts`, `web/test/device-backend.test.ts` (Mixcloud): ids from keys, Select left

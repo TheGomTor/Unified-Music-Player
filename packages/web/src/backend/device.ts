@@ -10,6 +10,7 @@ import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSe
 import type { KeyValueStore } from './kv';
 import { DeviceLyrics, type LyricsOptions } from './deviceLyrics';
 import { DeviceArtistInfo } from './deviceArtistInfo';
+import { DeviceGenres } from './deviceGenres';
 import { YouTubeService } from './youtube';
 import { ScrobbleManager } from './scrobble';
 import { ListenHistory } from './listenHistory';
@@ -60,6 +61,8 @@ export interface MediaLibrary {
   writeTags?(id: string, tags: SongTags): Promise<{ original: SongTags; track?: NativeAudioTrack | null }>;
   /** Lyrics in a phone song's tags (null when there are none or the file type can't be read). */
   readLyrics?(id: string): Promise<string | null>;
+  /** Genres read from phone files whose MediaStore row has none: id → genre, "" = the file has none; unreadable ids left out. */
+  readGenres?(ids: string[]): Promise<Record<string, string>>;
   /** Ask once for write access to several files (Android 11+); false if the user said no. */
   requestWriteAccess?(ids: string[]): Promise<boolean>;
   /** Delete songs' files for good (Android asks once for the batch); returns the ids whose files are gone. */
@@ -167,6 +170,8 @@ export interface DeviceDeps {
   deezerUrl?: string;
   coverArtUrl?: string;
   artMinIntervalMs?: number;
+  /** Pause between online genre lookups (tests: 0). */
+  genreMinIntervalMs?: number;
 }
 
 const CATALOG_PREFIX = 'catalog.v2.';
@@ -239,6 +244,7 @@ function httpError(message: string, statusCode: number) { return Object.assign(n
 export class DeviceBackend implements Backend {
   readonly kind = 'device' as const;
   private catalog = new CatalogStore();
+  private genreStore: DeviceGenres;
   private playlistStore!: PlaylistStore;
   private subsonicCfg: { url: string; user: string; transcodeFormat: string } | null = null;
   private subsonic: SubsonicClient | null = null;
@@ -303,6 +309,11 @@ export class DeviceBackend implements Backend {
       kv: deps.kv, fetch: deps.fetch ?? ((...a) => globalThis.fetch(...a)), now: () => this.now(), connectionType: deps.connectionType,
       client: { musicBrainzUrl: deps.musicBrainzUrl, wikipediaUrl: deps.wikipediaUrl, wikidataUrl: deps.wikidataUrl, minIntervalMs: deps.artMinIntervalMs },
       deezerUrl: deps.deezerUrl,
+    });
+    this.genreStore = new DeviceGenres({
+      kv: deps.kv, catalog: () => this.catalog, fetch: deps.fetch, deezerUrl: deps.deezerUrl, now: () => this.now(),
+      readGenres: deps.mediaLibrary?.readGenres ? (ids) => deps.mediaLibrary!.readGenres!(ids) : undefined,
+      blocked: () => this.artistInfoStore.blocked(), changed: () => this.emit(), minIntervalMs: deps.genreMinIntervalMs,
     });
     this.ready = this.load();
     this.scrobble = new ScrobbleManager({ kv: deps.kv, secrets: deps.secrets, fetch: deps.fetch, now: deps.now, lastfmBase: deps.lastfmBase, listenbrainzBase: deps.listenbrainzBase, librefmBase: deps.librefmBase, log: (m) => logError('scrobble', m) });
@@ -411,6 +422,8 @@ export class DeviceBackend implements Backend {
     await this.art.load();
     await this.lyricsStore.load();
     await this.artistInfoStore.load();
+    await this.genreStore.load();
+    this.catalog.setGenreFill((e) => this.genreStore.fill(e));
     this.art.attach();
     this.removed = new Map((removed ?? []).map((r) => [r.id, r]));
     this.catalog.setHidden(this.removed.keys());
@@ -649,8 +662,9 @@ export class DeviceBackend implements Backend {
       this.refreshState.progress = null;
       this.emit();
     }
-    // Look for covers of songs that still have none (in the background).
+    // Look for covers and genres of songs that still have none (in the background).
     void this.art.run();
+    void this.genreStore.run();
   }
 
   private async sync(providerId: string, fn: () => Promise<{ added: number; updated: number; removed: number; total: number } | null>) {

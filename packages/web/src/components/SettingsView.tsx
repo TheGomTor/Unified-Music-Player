@@ -265,7 +265,7 @@ function ArtistInfoCard() {
   const set = async (p: Partial<{ online: boolean; wifiOnly: boolean }>) => setO(await backend.artistInfoSettings!.set(p));
   return (
     <Fold id="artist-info" title="Artist info" status={o.online ? (o.wifiOnly ? 'On, Wi-Fi only' : 'On') : 'Off'} defaultOpen={o.online}>
-      <p className="muted small">When you open an artist, Tunebridge looks up a short bio and photo (English Wikipedia), facts and the full discography (MusicBrainz), and similar artists with their popular songs (Deezer), also shown after a search. Only the artist's name is sent. It's kept on the phone and refreshed after 30 days.</p>
+      <p className="muted small">When you open an artist, Tunebridge looks up a short bio and photo (English Wikipedia), facts and the full discography (MusicBrainz), and similar artists with their popular songs (Deezer), also shown after a search. Only the artist's name is sent. It's kept on the phone and refreshed after 30 days. Songs without a genre (most streaming songs) also get one from Deezer, by artist and album or song title; your files aren't changed.</p>
       <label className="toggle"><input type="checkbox" checked={o.online} onChange={(e) => set({ online: e.target.checked })} /> Look up artist info</label>
       <label className="toggle"><input type="checkbox" checked={o.wifiOnly} disabled={!o.online} onChange={(e) => set({ wifiOnly: e.target.checked })} /> Only on Wi-Fi</label>
     </Fold>
