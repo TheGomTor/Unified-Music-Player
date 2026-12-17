@@ -114,4 +114,45 @@ describe('Spotify inside Tunebridge (Web Playback SDK)', () => {
     expect(r.ok).toBe(true);
     expect(r.steps.at(-1)!.detail).toBe('3 s heard');
   });
+
+  it('Tunebridge 2: starts Spotify again after it paused by itself while out of sight, once the call is over', async () => {
+    const doc = new EventTarget();
+    vi.stubGlobal('document', doc);
+    const p = new SpotifyInAppPlayer(new SpotifyWebDriver(tokens(), api()), () => true);
+    p.resumeOwnPauses = true;
+    let calls = 0;
+    p.inCall = async () => calls++ < 1;
+    p.load(track('x'), { autoplay: true }, { state: () => {}, ended: () => {}, error: (m: string) => { throw new Error(m); } } as any);
+    await tick(); await tick();
+    const sdk = FakeSdkPlayer.last!;
+    sdk.state('spotify:track:x', false, 50_000);
+    doc.dispatchEvent(new Event('umphidden'));
+    const before = requests.length + sdk.calls.length;
+    sdk.state('spotify:track:x', true, 60_000);
+    await new Promise((r) => setTimeout(r, 3500));
+    expect(calls).toBe(2);
+    expect(requests.length + sdk.calls.length).toBeGreaterThan(before);
+    p.stop();
+  }, 10_000);
+
+  it('leaves a pause alone in 1.x, while on screen, and when the user paused', async () => {
+    const doc = new EventTarget();
+    vi.stubGlobal('document', doc);
+    const run = async (setup: (p: SpotifyInAppPlayer, sdk: FakeSdkPlayer) => void) => {
+      const p = new SpotifyInAppPlayer(new SpotifyWebDriver(tokens(), api()), () => true);
+      p.load(track('x'), { autoplay: true }, { state: () => {}, ended: () => {}, error: (m: string) => { throw new Error(m); } } as any);
+      await tick(); await tick();
+      const sdk = FakeSdkPlayer.last!;
+      sdk.state('spotify:track:x', false, 50_000);
+      setup(p, sdk);
+      const before = requests.length + sdk.calls.filter((c) => c === 'resume').length;
+      sdk.state('spotify:track:x', true, 60_000);
+      await new Promise((r) => setTimeout(r, 400));
+      const after = requests.length + sdk.calls.filter((c) => c === 'resume').length;
+      p.stop();
+      return after - before;
+    };
+    expect(await run(() => { doc.dispatchEvent(new Event('umphidden')); })).toBe(0);
+    expect(await run((p) => { p.resumeOwnPauses = true; doc.dispatchEvent(new Event('umpvisible')); })).toBe(0);
+  });
 });

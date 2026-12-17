@@ -334,7 +334,7 @@ packages/
   fades it out while the queue moves on to the external song (`nextExternal`, from `preload`), and after an external song that
   ended by itself (`endedExternal`) our next song fades in (`startIntro`); a skip starts at full volume. **Spotify inside Tunebridge** (in-app player, `controlsVolume` + `overlapEnd`) gets a two-sided crossfade: after our
   song it fades in while ours fades out (`startExtRamp` 'in'), and before our song it reports its end early (`watchExternalEnd`)
-  and keeps playing, fading out, while ours fades in, then stops. Spotify → Spotify can't overlap (one SDK player). Its EQ is
+  and keeps playing, fading out, while ours fades in, then stops. Spotify → Spotify can't overlap (one SDK player). **Tunebridge 2:** a pause the in-app Spotify player makes by itself while Tunebridge is out of sight (usually a phone call) is undone once any call is over (`resumeOwnPauses`, `PlaybackPlugin.callState` polled every 3 s, up to 2 h; not after a pause of ours, another song, or 3 times in a row), logged under "spotify". Its EQ is
   the phone's (like YouTube): Spotify's DRM audio can't go through Web Audio. Externals also get speed
   (YouTube) and the sleep timer's volume. `SoundSupport.eq` shows the EQ only where it reaches the song.
   The Now Playing Sound sheet shows only what can change the current song (`engine.soundSupport(track)`: effects need a
@@ -528,7 +528,7 @@ packages/
   own stage, and a detach only pauses if no stage attached in the same tick). In the background
   (`visibilitychange`, plus `umphidden`/`umpvisible` document events from `MainActivity.onStop/onStart`, since Capacitor
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
-  past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
+  past them. YouTube songs are never preloaded. **Blocked videos** (the uploader allows no other apps, or removed/private): the controller (`findReplacement`, `youtube/replacement.ts` `findYouTubeReplacement`) searches once for another upload of the same song (core `pickYouTubeReplacement`: same `duplicateKey`, length within 6 s, closest first; 100 quota units), plays it in its place in the queue and history, and swaps it in for good (`Backend.replaceSavedTrack` → save + `mergeDuplicates`: library, likes, playlists, counts); remembered in localStorage `ump.ytReplaced.v1` (a found copy for good, none found for 7 days); none found = skipped as before. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
   FLAG_KEEP_SCREEN_ON; Screen Wake Lock in a browser) and dims it after 30 s without a touch (`setDimmed`, window
   brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default; 1.x only, Tunebridge 2 has no such card).
   While a YouTube song is current, `ShowOverLockScreen` (keepScreen.tsx, `ump.ytLockScreen.v1`, on by default) calls
@@ -1076,7 +1076,9 @@ See `.env.example`. Summary:
   (scrobbling): stats periods/ranking/artist splitting, recaps, Last.fm signing and requests, ListenBrainz payloads, batching,
   retries and sign-outs, offline queue, secrets only in the keystore.
 - `web/test/spotify-web.test.ts`: Spotify Web Playback SDK adapter with a fake SDK (device play request, state, seek, volume, end,
-  DRM/permission/Premium errors, the in-app test).
+  DRM/permission/Premium errors, the in-app test, Tunebridge 2's resume after a call).
+- `core/test/youtube-replacement.test.ts`, `web/test/player.test.ts`, `web/test/device-backend.test.ts` (blocked YouTube songs): picking
+  another copy, playing it in place, swapping it into the library, likes and playlists.
 - `web/test/player.test.ts` (casting): hand-over at the same spot, skipping songs the device can't play, back to the phone paused.
 - `web/test/car.test.ts` + `web/test/player.test.ts` (in the car): Android Auto lists, tap resolution, now playing, YouTube skipped.
 - `web/test/device-backend.test.ts` (added folders): folder songs join the phone music with covers and stream URLs, a file

@@ -1204,6 +1204,19 @@ export class DeviceBackend implements Backend {
   }
 
   /** Keep one copy of each song, remove the rest: playlists, likes and play counts move to the kept copy. */
+  /**
+   * A saved song that can't play any more (a YouTube video its owner blocked outside YouTube) replaced by another copy:
+   * the copy is saved, and the old song's likes, playlist places and play counts move to it (like Find duplicates), the
+   * old one going to Removed. Nothing happens when the old song isn't saved.
+   */
+  async replaceSavedTrack(oldId: string, track: Track): Promise<boolean> {
+    await this.ready;
+    if (!this.catalog.get(oldId) || oldId === track.id) return false;
+    await this.saveTracks([track]);
+    await this.mergeDuplicates([{ keep: track.id, remove: [oldId] }]);
+    return true;
+  }
+
   async mergeDuplicates(input: DuplicateMerge[]) {
     await this.ready;
     const merges = cleanMerges(input)

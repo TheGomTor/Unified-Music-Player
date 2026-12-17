@@ -139,6 +139,20 @@ public class PlaybackPlugin extends Plugin {
         });
     }
 
+    /**
+     * Whether a phone or internet call is ringing or going on (AudioManager's mode; needs no phone permission), so music that
+     * paused for the call isn't started again during it.
+     */
+    @PluginMethod
+    public void callState(PluginCall call) {
+        android.media.AudioManager am = (android.media.AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        int mode = am == null ? android.media.AudioManager.MODE_NORMAL : am.getMode();
+        JSObject r = new JSObject();
+        r.put("inCall", mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION
+            || mode == android.media.AudioManager.MODE_RINGTONE || (Build.VERSION.SDK_INT >= 30 && mode == android.media.AudioManager.MODE_CALL_SCREENING));
+        call.resolve(r);
+    }
+
     /** Dark status- and navigation-bar icons for a light theme (Daylight), light icons for the dark ones. */
     @PluginMethod
     public void setLightBars(PluginCall call) {

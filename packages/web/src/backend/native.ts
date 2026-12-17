@@ -88,6 +88,8 @@ interface PlaybackNative {
   setShowWhenLocked(o: { on: boolean }): Promise<void>;
   /** auto: shrink to a floating window when minimised; playing: which button the window shows. */
   setPip(o: { auto: boolean; playing: boolean }): Promise<void>;
+  /** A phone or internet call ringing or going on. */
+  callState(): Promise<{ inCall: boolean }>;
   addListener(event: 'pipAction', cb: (d: { action: 'previous' | 'play' | 'pause' | 'next' }) => void): Promise<PluginListenerHandle>;
 }
 
