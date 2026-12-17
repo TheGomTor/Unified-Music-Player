@@ -21,3 +21,21 @@ describe('checking for updates', () => {
     expect(await checkForUpdate(fake)).toBeNull();
   });
 });
+
+describe('update popup: Cancel skips that version', () => {
+  it('remembers the skipped build so only a newer one asks again', async () => {
+    const store = new Map<string, string>();
+    const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+    const prev = (globalThis as { localStorage?: unknown }).localStorage;
+    (globalThis as { localStorage?: unknown }).localStorage = ls;
+    try {
+      const { skipVersion, skippedBuild } = await import('../src/update/updates');
+      expect(skippedBuild()).toBe(0);
+      skipVersion(292);
+      expect(skippedBuild()).toBe(292);
+      expect(293 > skippedBuild()).toBe(true); // a newer build opens the popup again
+    } finally {
+      (globalThis as { localStorage?: unknown }).localStorage = prev;
+    }
+  });
+});

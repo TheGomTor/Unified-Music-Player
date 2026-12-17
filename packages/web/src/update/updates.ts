@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { pickUpdate, updateCheckDue, UPDATE_RELEASES_URL, type UpdateOffer } from '@ump/core';
 import { nativeDiagnostics, nativeUpdates } from '../backend/native';
 import { YT_BACKGROUND } from '../backend/features';
@@ -6,6 +6,17 @@ import { logInfo, logWarn } from '../log/errorLog';
 
 const AUTO_KEY = 'ump.autoUpdate.v1';
 const CHECKED_KEY = 'ump.updateCheckedAt.v1';
+/** The build the user said Cancel to in the update popup: only a newer one opens the popup again. */
+const SKIPPED_KEY = 'ump.updateSkipped.v1';
+
+export function skippedBuild(): number {
+  try { return Number(localStorage.getItem(SKIPPED_KEY)) || 0; } catch { return 0; }
+}
+export function skipVersion(build: number): void {
+  try { localStorage.setItem(SKIPPED_KEY, String(build)); } catch { /* ignore */ }
+  logInfo('update', `Build ${build} skipped from the update popup`);
+}
+
 
 export type UpdateState =
   | { kind: 'idle' }
@@ -86,10 +97,10 @@ export async function installUpdate(offer: UpdateOffer): Promise<void> {
   }
 }
 
-/** Shell: once a day (if switched on), 20 s after start-up, look for an update and offer it in a toast. */
-export function useAutoUpdateCheck(toast: (msg: string, action?: { label: string; run: () => void }) => void): void {
-  const toastRef = useRef(toast);
-  toastRef.current = toast;
+/** Shell: once a day (if switched on), 20 s after start-up, look for an update and open the popup (`UpdatePrompt`) for it,
+ * unless it's the version the user skipped (or older). Returns the offer to show and a way to close the popup. */
+export function useAutoUpdateCheck(): [UpdateOffer | null, () => void] {
+  const [prompt, setPrompt] = useState<UpdateOffer | null>(null);
   useEffect(() => {
     if (!updatesSupported || !autoUpdateOn()) return;
     let last: number | null = null;
@@ -97,9 +108,10 @@ export function useAutoUpdateCheck(toast: (msg: string, action?: { label: string
     if (!updateCheckDue(last, Date.now())) return;
     const t = setTimeout(() => {
       void checkForUpdate().then((offer) => {
-        if (offer) toastRef.current(`Tunebridge ${offer.version} is available`, { label: 'Update', run: () => void installUpdate(offer) });
+        if (offer && offer.build > skippedBuild()) setPrompt(offer);
       });
     }, 20_000);
     return () => clearTimeout(t);
   }, []);
+  return [prompt, useCallback(() => setPrompt(null), [])];
 }

@@ -15,6 +15,7 @@ import { TrackMenuProvider } from './ui/TrackMenu';
 import { useApplyTheme, useArtColor } from './ui/theme';
 import { useHomeWidget } from './player/homeWidget';
 import { useAutoUpdateCheck } from './update/updates';
+import { UpdatePrompt } from './update/UpdatePrompt';
 import { useCar } from './player/car';
 import { Icon, type IconName } from './ui/icons';
 import { href, useRoute, type Route } from './ui/router';
@@ -168,7 +169,7 @@ function useKeyboardShortcuts(openPlayer: () => void) {
 function Shell() {
   const route = useRoute();
   const { toasts, dismissToast, serverError, toast } = useAppData();
-  useAutoUpdateCheck(toast);
+  const [updateOffer, closeUpdate] = useAutoUpdateCheck();
   const player = usePlayer();
   const { current, notice } = usePlayerState();
   const [npOpen, setNpOpen] = useState(false);
@@ -188,6 +189,7 @@ function Shell() {
       <div className="app-glow" aria-hidden />
       <div className="statusbar-scrim" aria-hidden />
       <Sidebar route={route} />
+      <UpdatePrompt offer={updateOffer} onClose={closeUpdate} />
       <main className="main" ref={main}>
         {serverError && <ErrorNotice message={serverError} />}
         <Page route={route} />
