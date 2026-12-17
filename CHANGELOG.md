@@ -5,6 +5,11 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.97 (build #303)
+- **Change a song's cover**: Edit info › Change cover… puts a picture from the phone into the music file (only that song; Android asks first). Original cover puts the old one back.
+- Fixed: saving song info failed for M4A files holding Opus, AC-3 or FLAC sound ("Integer.intValue()" error).
+- Fixed: skipping a YouTube song while the next one was loading could leave two songs playing at once.
+
 ## 1.3.94 (build #300)
 - Settings: **Google Drive** and **OneDrive** moved from Streaming services to **Library**, right after Sources, since they hold your own files.
 - The Drive guide's fix for "The Google Drive API isn't turned on" now says to tap **Add a folder** again once it's on.
