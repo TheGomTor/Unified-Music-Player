@@ -281,7 +281,7 @@ public class CarMediaService extends MediaBrowserServiceCompat {
             return;
         }
         // The app isn't running: open it with the action; it plays, then goes back to the background.
-        Intent i = new Intent(this, MainActivity.class)
+        Intent i = new Intent(this, AppActivity.class)
             .setAction("io.github.thegomtor.unifiedplayer.CAR." + action)
             .putExtra(EXTRA_ACTION, action)
             .putExtra(EXTRA_ARG, arg)

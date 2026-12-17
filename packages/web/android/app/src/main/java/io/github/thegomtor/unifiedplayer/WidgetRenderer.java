@@ -181,7 +181,7 @@ final class WidgetRenderer {
     }
 
     static Intent launch(Context ctx, String action) {
-        return new Intent(ctx, MainActivity.class)
+        return new Intent(ctx, AppActivity.class)
             .setAction(ACTION_PREFIX + "open." + action)
             .putExtra(EXTRA, action)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

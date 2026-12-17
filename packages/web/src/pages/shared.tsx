@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Logo } from '../ui/Logo';
 import type { Track } from '@ump/core';
 import { usePlayer } from '../player/PlayerContext';
 import { Icon } from '../ui/icons';
@@ -11,7 +12,7 @@ import { logError } from '../log/errorLog';
 export function Brand() {
   return (
     <div className="brand-line" aria-hidden="true">
-      <img src="./icon.svg" alt="" width={20} height={20} />
+      <Logo size={20} />
       <span>Tunebridge</span>
     </div>
   );

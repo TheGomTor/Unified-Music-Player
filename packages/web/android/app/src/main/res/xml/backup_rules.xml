@@ -6,6 +6,7 @@
     <exclude domain="sharedpref" path="soundcloud.xml" />
     <exclude domain="sharedpref" path="audio_effects.xml" />
     <exclude domain="sharedpref" path="car.xml" />
+    <exclude domain="sharedpref" path="app_icon.xml" />
     <exclude domain="file" path="drive_art" />
     <exclude domain="file" path="onedrive_art" />
     <exclude domain="file" path="folder_index.json" />

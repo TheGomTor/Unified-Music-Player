@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Track } from '@ump/core';
 import { backend } from '../backend';
+import { presetOf, useColors } from './colors';
 
 /**
  * Album-art colors: the accent and background glow follow the playing song's cover.
@@ -86,12 +87,17 @@ export function useArtColor(track: Track | null): ArtColor {
 }
 
 /** Publish the color as CSS variables on <html> so every component can use it. */
-export function useApplyTheme(color: ArtColor) {
+export function useApplyTheme(cover: ArtColor) {
+  const { accent } = useColors();
   useEffect(() => {
     const root = document.documentElement.style;
-    root.setProperty('--accent', `rgb(${color.r} ${color.g} ${color.b})`);
-    root.setProperty('--accent-rgb', `${color.r} ${color.g} ${color.b}`);
+    // A colour picked in Settings › Look replaces the cover's; "important" so it also wins over Neon Aurora's fixed purple.
+    const fixed = accent === 'cover' ? null : presetOf(accent).accent;
+    const color = fixed ? { r: fixed[0], g: fixed[1], b: fixed[2] } : cover;
+    const prio = fixed ? 'important' : '';
+    root.setProperty('--accent', `rgb(${color.r} ${color.g} ${color.b})`, prio);
+    root.setProperty('--accent-rgb', `${color.r} ${color.g} ${color.b}`, prio);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta && document.documentElement.dataset.theme !== 'daylight') meta.setAttribute('content', `rgb(${Math.round(color.r * 0.12 + 8)}, ${Math.round(color.g * 0.12 + 8)}, ${Math.round(color.b * 0.12 + 11)})`);
-  }, [color]);
+  }, [cover, accent]);
 }
