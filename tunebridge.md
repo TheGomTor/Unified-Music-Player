@@ -895,7 +895,10 @@ packages/
   reads `api.github.com/repos/<repo>/releases` without a token and offers the newest build above its own of its own edition (1.x → 1.x,
   Tunebridge 2 → 2.x); drafts, pre-releases and downloads not under `github.com/<repo>/releases/download/` are ignored. About Tunebridge ›
   **Check for updates** / **Update to X** (progress, What's new) and **Check once a day by itself** (`ump.autoUpdate.v1`, on; last check
-  `ump.updateCheckedAt.v1`): 20 s after start-up, at most daily, a toast with **Update** (`useAutoUpdateCheck` in App's Shell). Install:
+  `ump.updateCheckedAt.v1`): 20 s after start-up, at most daily, a popup (`update/UpdatePrompt.tsx`, opened by `useAutoUpdateCheck` in
+  App's Shell): the logo, "Update available", the version and size, What's new (the release notes through `ui/Markdown`), **Cancel**
+  (skips that version: `ump.updateSkipped.v1`, only a newer build opens the popup again; About Tunebridge still offers it; Android
+  back = Cancel) and **Update** (download progress in the popup, which closes when Android's installer opens). Install:
   "Install unknown apps" asked first (`canInstall`/`openInstallSettings`), then the plugin downloads to `cache/updates/` (https only,
   ≤200 MB, `progress` events) and hands the APK to Android's installer only if it's this package, newer than this build, the build offered
   and signed with the same key (`REQUEST_INSTALL_PACKAGES`). Logged under "update". Android always asks; nothing installs silently.

@@ -968,3 +968,20 @@ h3 .badge { margin-left: 6px; vertical-align: middle; height: 20px; font-size: 1
 .swatch { width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .15); position: relative; }
 .swatch.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
 .swatch.auto::after { content: 'A'; position: absolute; inset: 0; display: grid; place-items: center; font-weight: 800; font-size: 14px; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / .5); }
+
+/* Update popup (update/UpdatePrompt.tsx) */
+.update-pop-root { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 20px; }
+.update-pop-backdrop { position: absolute; inset: 0; background: rgb(0 0 0 / .6); }
+.update-pop { position: relative; width: min(420px, 100%); max-height: min(80vh, 640px); display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 18px; background: linear-gradient(var(--surface-2), var(--surface-2)), var(--bg); color: var(--text); box-shadow: 0 24px 60px rgb(0 0 0 / .5); border: 1px solid var(--line); }
+.update-pop-head { display: flex; align-items: center; gap: 14px; }
+.update-pop-head svg { border-radius: 12px; flex: none; }
+.update-pop-head h2 { font-size: 20px; margin: 0; }
+.update-pop-notes { overflow: auto; min-height: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+.update-pop-notes p, .update-pop-notes ul, .update-pop-notes ol { margin: 6px 0; }
+.update-pop-notes ul, .update-pop-notes ol { padding-left: 18px; }
+.update-pop-progress .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 6px; }
+.update-pop-progress .bar span { display: block; height: 100%; background: rgb(var(--accent-rgb)); transition: width .3s; }
+.update-pop-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.update-pop-actions .pill { min-width: 110px; justify-content: center; }
+.update-pop-note { margin: 0; text-align: right; }
+.update-pop .error-text { color: #f87171; margin: 0; }
