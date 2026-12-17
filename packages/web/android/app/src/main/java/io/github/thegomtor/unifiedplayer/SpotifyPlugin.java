@@ -182,7 +182,7 @@ public class SpotifyPlugin extends Plugin {
             Activity a = getActivity();
             if (a == null || inFront()) return;
             try {
-                Intent i = new Intent(a, MainActivity.class);
+                Intent i = new Intent(a, AppActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 a.startActivity(i);
             } catch (RuntimeException ignored) { /* not allowed from the background: nothing else to do */ }

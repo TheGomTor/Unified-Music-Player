@@ -96,6 +96,10 @@ const PlaybackPlugin = registerPlugin<PlaybackNative>('Playback');
 /** Only in the Android app (null in a browser). */
 export const nativePlayback: PlaybackNative | null = Capacitor.isNativePlatform() ? PlaybackPlugin : null;
 
+/** JS side of AppIconPlugin.java: which colour the home-screen icon has (applied when the app leaves the screen). */
+export interface AppIconNative { setIcon(o: { name: string }): Promise<void> }
+export const nativeAppIcon: AppIconNative | null = Capacitor.isNativePlatform() ? registerPlugin<AppIconNative>('AppIcon') : null;
+
 /** JS side of WidgetPlugin.java: the home-screen widgets (song, cover, buttons). */
 export type WidgetAction = 'play' | 'pause' | 'previous' | 'next' | 'like' | 'open';
 export interface WidgetUpdate {

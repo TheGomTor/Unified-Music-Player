@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Logo } from '../ui/Logo';
 import { Fold } from './Fold';
 import { nativeDiagnostics } from '../backend/native';
 import { YT_BACKGROUND } from '../backend/features';
@@ -25,7 +26,7 @@ export function AboutCard() {
   return (
     <Fold id="about" title="About Tunebridge" status={status} defaultOpen={false}>
       <div className="about-head">
-        <img src="./icon.svg" alt="" width={56} height={56} className="about-icon" />
+        <Logo size={56} className="about-icon" />
         <div>
           <div className="strong">{editionName(YT_BACKGROUND)}</div>
           <div className="muted small">Bridging all your music</div>

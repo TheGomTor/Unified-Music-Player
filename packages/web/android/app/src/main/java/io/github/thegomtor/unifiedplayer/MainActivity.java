@@ -32,6 +32,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(RadioPlugin.class);
         registerPlugin(SoundCloudPlugin.class);
         registerPlugin(UpdatePlugin.class);
+        registerPlugin(AppIconPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Serve phone audio/artwork with proper Range support (see MediaWebViewClient).
@@ -86,6 +87,8 @@ public class MainActivity extends BridgeActivity {
             if (pm != null && !pm.isInteractive()) getBridge().triggerDocumentJSEvent("umpscreenoff");
             getBridge().triggerDocumentJSEvent("umphidden");
         }
+        // Home-screen icon colour picked in Settings › Look: changed now that the app is leaving the screen.
+        AppIconPlugin.applyPending(this);
         super.onStop();
     }
 

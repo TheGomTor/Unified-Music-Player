@@ -1,4 +1,8 @@
 import { SetupAssistant } from './setup/SetupAssistant';
+import { Logo } from './ui/Logo';
+import { homeIconName, useColors } from './ui/colors';
+import { nativeAppIcon } from './backend/native';
+import { useEffectiveTheme } from './ui/themes';
 import { DuplicatesPage } from './pages/Duplicates';
 import { StatsPage } from './pages/Stats';
 import { PodcastPage, RadioPodcastsPage } from './pages/RadioPodcasts';
@@ -102,7 +106,7 @@ function Sidebar({ route }: { route: Route }) {
   const { playlists, smartPlaylists } = useAppData();
   return (
     <nav className="sidebar" aria-label="Main">
-      <div className="brand"><img className="brand-mark" src="./icon.svg" alt="" /> Tunebridge</div>
+      <div className="brand"><Logo size={30} className="brand-mark" /> Tunebridge</div>
       {BASE_TABS.map((t) => <a key={t.key} href={t.to} className={`side-link${t.match(route) && route.kind !== 'settings' ? ' on' : ''}`}><Icon name={t.icon} /> {t.label}</a>)}
       <StreamingButton route={route} side />
       <a href={href.queue()} className={`side-link${route.kind === 'queue' ? ' on' : ''}`}><Icon name="queue" /> Queue</a>
@@ -171,6 +175,7 @@ function Shell() {
   const main = useRef<HTMLElement>(null);
   const artColor = useArtColor(current);
   useApplyTheme(artColor);
+  useHomeIcon();
   useHomeWidget(artColor, () => setNpOpen(true));
   useCar();
   useKeyboardShortcuts(() => setNpOpen(true));
@@ -215,4 +220,10 @@ export default function App() {
       </PlayerProvider>
     </AppDataProvider>
   );
+}
+
+/** Home-screen icon colour (Settings › Look › Home-screen icon too); sent at start-up and on every change. */
+function useHomeIcon() {
+  const name = homeIconName(useColors(), useEffectiveTheme());
+  useEffect(() => { void nativeAppIcon?.setIcon({ name }).catch(() => {}); }, [name]);
 }

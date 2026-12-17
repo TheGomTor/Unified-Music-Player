@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Logo } from '../ui/Logo';
 import { backend } from '../backend';
 import { nativePlayback } from '../backend/native';
 import { HIDE_UNUSED_SOURCES } from '../backend/features';
@@ -65,7 +66,7 @@ function Assistant() {
 function Welcome() {
   return (
     <div className="setup-center">
-      <img src="./icon.svg" alt="" width={88} height={88} className="setup-icon" />
+      <Logo size={88} className="setup-icon" />
       <h1>Welcome to Tunebridge</h1>
       <p>All your music in one place: songs on this phone, your own music servers, streaming services and radio, in one queue.</p>
       <p className="muted">A few quick steps. You can skip any of them and change everything later in Settings.</p>

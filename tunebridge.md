@@ -388,7 +388,21 @@ packages/
   mode (`prefers-color-scheme`) and the picked look otherwise. Every look but Neon Aurora keeps the album-art accent. localStorage
   `ump.theme.v1` {theme, auto} (in backups), applied in `main.tsx` before the first draw (`installTheme`); Daylight also turns
   the Android status/navigation-bar icons dark (`PlaybackPlugin.setLightBars`). Fonts are bundled from `@fontsource-variable/*`
-  (OFL), nothing loads from the internet. The start-up splash stays dark. When adding UI, use the CSS variables (`--bg`,
+  (OFL), nothing loads from the internet. The start-up splash stays dark.
+  **Logo and accent colours** (`ui/colors.ts` `COLOR_PRESETS` (Sunset = the original pink→orange, Purple, Blue, Teal, Green,
+  Orange, Red, Pink, Gold), `LOOK_LOGO`, `ui/Logo.tsx`; Settings › Look under the looks; localStorage `ump.colors.v1` {logo: 'look' |
+  colour, accent: 'cover' | colour, homeIcon}, in backups): **Logo colour** recolours the logo everywhere it's drawn (`<Logo>`: brand
+  line, sidebar, About, setup assistant) and the start-up splash (an inline script in index.html reads the setting before the code
+  loads; its copy of the colours is checked against `colors.ts` by `test/colors.test.ts`). "Match the look" (default) = classic
+  Sunset, aurora Teal, neon Purple, studio Red, daylight Orange, vinyl Gold. **Accent colour**: "From the song's cover" (default,
+  as before) or a colour, set by `useApplyTheme` with `important` so it also beats Neon Aurora's fixed purple. **Home-screen icon
+  too** (phone, off by default): the launcher icon takes the logo colour. Each colour is a launcher `activity-alias` in the manifest
+  (`.MainActivity` = Sunset, the default, so shortcuts made before this keep working; `.Icon_<colour>`, adaptive icons
+  `mipmap-anydpi-v26/ic_launcher_<colour>` with `drawable/ic_launcher_bg_<colour>`); the real activity is `AppActivity` (an empty
+  subclass of `MainActivity`, which holds all the code), and explicit intents name `AppActivity`. `AppIconPlugin.setIcon` only stores
+  the wish (prefs `app_icon`, left out of Android's backup); `MainActivity.onStop` applies it (`applyPending`: new alias on, the others
+  off, `DONT_KILL_APP`). Some launchers drop the home-screen shortcut when the icon changes. Android 12+'s own launch screen shows the
+  launched alias's icon, so it follows the home-screen icon. When adding UI, use the CSS variables (`--bg`,
   `--surface*`, `--text`, `--muted`, `--line`) rather than fixed dark colours, or add a Daylight rule in themes.css.
 - **Error log** (`web/src/log/errorLog.ts`, `log/setup.ts`, `components/ErrorLogCard.tsx`, Settings › Error log): errors and
   warnings (and a few notes, level `info`, e.g. library load/save times) kept on the device (localStorage `ump.errorLog.v1`, last 500; the same message within 10 s is counted as `(×n)`).

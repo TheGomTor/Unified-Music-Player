@@ -23,6 +23,23 @@
   <body>
     <div id="splash" role="status" aria-label="Tunebridge is starting">
       <svg class="splash-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432"><defs><linearGradient id="splash-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF3D7F"/><stop offset="1" stop-color="#FF9A3C"/></linearGradient></defs><rect width="432" height="432" rx="96" fill="url(#splash-bg)"/><g><path d="M 223.65,94.50 A 13.50,13.50 0 0 1 237.15,108.00 L 237.15,244.80 A 13.50,13.50 0 0 1 210.15,244.80 L 210.15,108.00 A 13.50,13.50 0 0 1 223.65,94.50Z" fill="#fff"/><path d="M 223.65,99.90 C 264.15,121.50 318.15,130.50 296.55,220.50 C 307.35,166.50 273.15,150.30 235.35,148.50Z" fill="#fff"/><path d="M 217.62,262.89 Q 240.75,276.30 217.62,289.71 L 158.58,323.73 Q 135.45,337.05 135.45,310.32 L 135.45,242.28 Q 135.45,215.55 158.58,228.87Z" fill="#fff"/></g></svg>
+      <script>
+        // Logo colour picked in Settings › Look (ump.colors.v1), before the app's code loads. Keep LOGO in step with
+        // COLOR_PRESETS / LOOK_LOGO in src/ui/colors.ts (test/colors.test.ts checks it).
+        (function () {
+          var LOGO = {"sunset":["#FF3D7F","#FF9A3C"],"purple":["#A855F7","#6366F1"],"blue":["#3B82F6","#06B6D4"],"teal":["#0D9488","#2DD4BF"],"green":["#16A34A","#84CC16"],"orange":["#EA580C","#FBBF24"],"red":["#DC2626","#F43F5E"],"pink":["#DB2777","#F472B6"],"gold":["#CA8A04","#FACC15"]};
+          var LOOK = {"classic":"sunset","aurora":"teal","neon":"purple","studio":"red","daylight":"orange","vinyl":"gold"};
+          try {
+            var c = JSON.parse(localStorage.getItem('ump.colors.v1') || 'null') || {};
+            var t = JSON.parse(localStorage.getItem('ump.theme.v1') || 'null') || {};
+            var look = t.auto && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'daylight' : (LOOK[t.theme] ? t.theme : 'classic');
+            var g = LOGO[c.logo] || LOGO[LOOK[look]];
+            var stops = document.querySelectorAll('#splash-bg stop');
+            stops[0].setAttribute('stop-color', g[0]); stops[1].setAttribute('stop-color', g[1]);
+            document.querySelector('#splash .splash-icon').style.filter = 'drop-shadow(0 12px 32px ' + g[0] + '59)';
+          } catch (e) { /* keep the default colours */ }
+        })();
+      </script>
       <p class="splash-name">Tunebridge</p>
       <p class="splash-tag">Bridging all your music</p>
     </div>
