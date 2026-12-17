@@ -849,7 +849,7 @@ packages/
 - **Settings layout** (`components/Fold.tsx`, `SettingsView.tsx`): cards in groups (Library, Playback & sound, Streaming
   services, Scrobbling & stats, Backup & help), each a folding card: a header with the title and a one-line state ("Signed in
   as …", "Off", "Not set up") that opens/closes it. Until the user taps one, a card is closed when its service is off or not
-  set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header) and open otherwise; after
+  set up (`defaultOpen`; streaming cards via `ServiceFold`, whose on/off switch sits in the header, left of the arrow: the arrow is always last, so every card's and the Advanced group's arrows line up in one column in every look) and open otherwise; after
   that the choice is kept (localStorage `ump.settingsOpen.v1`, not in backups). The Streaming services cards and the Streaming menu sheet are in alphabetical order (Radio & Podcasts last in the sheet). **Open all / Close all** at the top. **Advanced** (`FoldGroup` in Fold.tsx, id `advanced`, closed until opened, remembered like a card, counts for Open all) sits last before About and holds Album art, Lyrics, Artist info, Background playback (phone), Storage and Error log; keys and IDs stay in their service cards. `openSettingsCard` opens the group first when the card asked for is inside it. Closed
   bodies are hidden, not unmounted, so forms and running checks keep their state. The Streaming sheet's yellow/red rows open
   the service's card before scrolling to it (`setFoldOpen`).

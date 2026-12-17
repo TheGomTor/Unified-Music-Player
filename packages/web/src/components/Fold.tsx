@@ -107,9 +107,12 @@ export function Fold({ id, title, status, defaultOpen = true, extra, as = 'div',
             <h2>{title}</h2>
             {status ? <span className="fold-status">{status}</span> : null}
           </span>
-          <Icon name="chevronDown" size={20} className="fold-chev" />
         </button>
         {extra}
+        {/* The arrow is always last, so it lines up down the page whether or not a card has a switch. */}
+        <button type="button" className="fold-chev-btn" aria-hidden="true" tabIndex={-1} onClick={() => setFoldOpen(id, !open)}>
+          <Icon name="chevronDown" size={20} className="fold-chev" />
+        </button>
       </div>
       {/* Hidden, not unmounted: forms, tests in progress and polling keep their state while closed. */}
       <div className="fold-body" hidden={!open}>{children}</div>

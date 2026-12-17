@@ -764,8 +764,11 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .fold-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fold-status { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fold-chev { flex: none; color: var(--muted); transition: transform .18s; }
+.fold-chev-btn { flex: none; align-self: stretch; display: grid; place-items: center; padding: 0 8px; margin-right: -8px; color: inherit; background: none; border: 0; cursor: pointer; }
 .fold-group { display: flex; flex-direction: column; gap: inherit; max-width: 680px; }
-.fold-group-head { display: flex; align-items: center; gap: 12px; padding: 14px 4px 4px; text-align: left; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); margin-top: 10px; cursor: pointer; }
+.fold-group-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 4px 4px; text-align: left; color: inherit; background: none; border: 0; border-top: 1px solid var(--line); margin-top: 10px; cursor: pointer; }
+/* The looks give cards a 1 px border; the group arrow follows the cards' arrows. */
+html[data-theme]:not([data-theme="daylight"]) .fold-group-head { padding-right: 19px; }
 .fold-group-head .settings-group { margin: 0; }
 .fold-group.open .fold-group-head .fold-chev { transform: rotate(180deg); }
 .fold-group-body { display: flex; flex-direction: column; gap: inherit; }
