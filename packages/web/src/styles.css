@@ -331,6 +331,9 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .service-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings p { margin: 0; }
 .fields { display: flex; flex-direction: column; gap: 14px; padding: 8px 8px 4px; }
+.cover-edit { display: flex; align-items: center; gap: 14px; }
+.cover-edit .art { flex: none; border-radius: 10px; overflow: hidden; }
+.cover-edit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .fields .actions-row { margin-top: 4px; }
 .fields label, .settings label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .fields input, .settings input, .settings select { background: var(--surface-2); border: 1px solid transparent; color: var(--text); border-radius: 12px; height: 46px; padding: 0 14px; font-size: 16px; }

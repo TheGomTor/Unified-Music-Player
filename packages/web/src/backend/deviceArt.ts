@@ -24,6 +24,8 @@ export interface DeviceArtDeps {
   musicBrainzUrl?: string;
   coverArtUrl?: string;
   minIntervalMs?: number;
+  /** Songs whose own file holds a cover set in Tunebridge (they count as having one). */
+  hasOwnCover?: (trackId: string) => boolean;
 }
 
 /**
@@ -84,7 +86,7 @@ export class DeviceArt {
 
   /** Install the hasArtwork rule on the catalog (call after every catalog replacement). */
   attach() {
-    this.catalog().setArtworkCheck((e) => this.ownArt(e) || this.urls.has(this.byTrack.get(e.id) ?? ''));
+    this.catalog().setArtworkCheck((e) => !!this.deps.hasOwnCover?.(e.id) || this.ownArt(e) || this.urls.has(this.byTrack.get(e.id) ?? ''));
   }
 
   /**

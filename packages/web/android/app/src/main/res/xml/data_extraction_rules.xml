@@ -13,6 +13,7 @@
     <exclude domain="file" path="drive_art" />
     <exclude domain="file" path="onedrive_art" />
     <exclude domain="file" path="folder_index.json" />
+    <exclude domain="file" path="art_originals" />
     <exclude domain="file" path="car_library.json" />
     <exclude domain="file" path="last_crash.txt" />
     <exclude domain="file" path="widget_cover.png" />
@@ -32,6 +33,7 @@
     <exclude domain="file" path="drive_art" />
     <exclude domain="file" path="onedrive_art" />
     <exclude domain="file" path="folder_index.json" />
+    <exclude domain="file" path="art_originals" />
     <exclude domain="file" path="car_library.json" />
     <exclude domain="file" path="last_crash.txt" />
     <exclude domain="file" path="widget_cover.png" />

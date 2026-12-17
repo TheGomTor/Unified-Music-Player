@@ -26,8 +26,9 @@ export function SourceIcon({ track }: { track: Pick<Track, 'kind' | 'providerId'
 export function Artwork({ track, size = 40, className = '' }: { track: Track | null; size?: number | 'fill'; className?: string }) {
   const [failed, setFailed] = useState(false);
   const big = size === 'fill' || size > 100;
-  const url = track && track.hasArtwork !== false && !failed ? backend.artworkUrl(track, big ? 512 : 160) : null;
-  useEffect(() => setFailed(false), [track?.id]);
+  const wanted = track && track.hasArtwork !== false ? backend.artworkUrl(track, big ? 512 : 160) : null;
+  const url = failed ? null : wanted;
+  useEffect(() => setFailed(false), [track?.id, wanted]); // a new address (e.g. a changed cover) gets a fresh try
   return (
     <div className={`art ${size === 'fill' ? 'art-fill ' : ''}${className}`} style={size === 'fill' ? undefined : { width: size, height: size }}>
       {url ? <img src={url} alt="" loading={size === 'fill' ? 'eager' : 'lazy'} decoding="async" draggable={false} onError={() => setFailed(true)} /> : <Icon name="note" size={size === 'fill' ? 40 : Math.max(14, Math.round(size * 0.38))} />}

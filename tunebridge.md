@@ -190,6 +190,17 @@ packages/
   consent on 11+ (shown by `WriteConsentActivity` via Capacitor's `startActivityForResult`), `RecoverableSecurityException` on 10, `WRITE_EXTERNAL_STORAGE` on 8–9. The tags a file had before its
   **first** edit are kept (`tag_originals` table, schema v3 / `tagOriginals.v1` in IndexedDB) for "Reset to original".
   Input is cleaned by core `cleanSongTags` (title required).
+  **M4A with other sound inside** (Opus, AC-3, FLAC in MP4): jaudiotagger 3.0.1 fails reading their audio details ("Integer.intValue()
+  on a null object reference", `Mp4InfoReader` channel count), so `TagEditor.open` reads M4A/MP4/M4B with `LenientMp4Reader`, which
+  falls back to default details (tags don't need them) and sets the file type for `commit()`.
+  **Changing the cover (phone songs)**: Edit info › **Change cover…** picks a picture (`ui/pickImage.ts`: at most 1200 px, JPEG) and
+  writes it into the file as the front cover (`MediaLibraryPlugin.writeArt` → `TagEditor.writeArt`, same consent and copy-edit-write-back
+  as tags; MP3, FLAC, Ogg Vorbis, M4A, WAV). The file's cover before its first change is kept in `files/art_originals/<id>.img`
+  (`.none` = it had none; left out of Android's backup) for **Original cover** (`reset`). The song then shows its own file's picture
+  (`/_ump_art_/s<id>-<version>`, `MediaWebViewClient.songArt` via MediaMetadataRetriever), not the album's, under an address that
+  changes with each change so nothing old is shown from a cache; kv `library.coverEdits.v1` (id → version, not in backups) and it
+  counts as having a cover (`DeviceArt` `hasOwnCover`). Backend `setSongCover` / `resetSongCover`, `tagInfo().cover`; the computer
+  version doesn't offer it.
 - **Liked songs and albums** (all sources, one list): core `LikesStore`; server tables `liked_tracks` + `liked_albums`
   (schema v5) via `likes.ts`, device `likes.v1` in IndexedDB. Songs keep a title/artist snapshot; albums are keyed like
   browse albums. Removing a song drops its like. UI: hearts in Now Playing, song menus, album pages and YouTube results;
@@ -1123,6 +1134,8 @@ See `.env.example`. Summary:
 - `core/test/plainError.test.ts`: status wordings, sign-in/outage/not-found/limit/network sentences and fixes, plain messages kept,
   song failures by source, a service's own reason kept.
 - `web/test/setup-assistant.test.ts`: the assistant shows only on a new install; existing data marks an existing user.
+- `web/test/device-backend.test.ts` (covers) + `web/test/pick-image.test.ts`: cover written and shown from the file, new address per
+  change, kept across a restart, reset, refusal, other songs of the album unchanged; picture size.
 - `web/test/themes.test.ts`: default look, broken settings, Automatic, applying at once, in backups.
 - `web/test/about.test.ts`: version split and edition name.
 - `web/test/fold.test.ts`: Settings cards follow their default until tapped, then remember it.

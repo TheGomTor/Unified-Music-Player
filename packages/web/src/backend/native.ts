@@ -14,6 +14,7 @@ interface MediaLibraryPlugin {
   requestPermissions(): Promise<{ audio: PermissionState }>;
   listTracks(): Promise<{ tracks: NativeAudioTrack[] }>;
   writeTags(o: { id: string; title: string; artist: string; album: string }): Promise<{ original: SongTags; track?: NativeAudioTrack }>;
+  writeArt(o: { id: string; image?: string; mime?: string; width?: number; height?: number; reset?: boolean }): Promise<{ track?: NativeAudioTrack }>;
   readLyrics(o: { id: string }): Promise<{ lyrics: string | null }>;
   readGenres(o: { ids: string[] }): Promise<{ genres: Record<string, string> }>;
   requestWriteAccess(o: { ids: string[] }): Promise<{ granted: boolean }>;
@@ -40,6 +41,9 @@ export const nativeMediaLibrary: MediaLibrary = {
   },
   async writeTags(id, tags) {
     return MediaLibraryNative.writeTags({ id, ...tags });
+  },
+  async writeArt(id, art) {
+    return MediaLibraryNative.writeArt({ id, ...art });
   },
   async requestWriteAccess(ids) {
     return (await MediaLibraryNative.requestWriteAccess({ ids })).granted;

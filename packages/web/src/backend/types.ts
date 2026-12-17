@@ -270,7 +270,14 @@ export interface Backend {
    * Whether a song's title/artist/album can be edited (local songs whose file type supports it) and,
    * if it was edited before, the tags its file had originally.
    */
-  tagInfo(trackId: string): Promise<{ editable: boolean; original: SongTags | null }>;
+  tagInfo(trackId: string): Promise<{ editable: boolean; original: SongTags | null; cover?: { editable: boolean; changed: boolean } }>;
+  /**
+   * Put a new front cover into a phone song's file (Android asks to allow it). `image` is base64 without the
+   * data: prefix. Phone only; the first cover change keeps the file's old cover for resetSongCover.
+   */
+  setSongCover?(trackId: string, image: { data: string; mime: string; width: number; height: number }): Promise<Track>;
+  /** Put back the cover the file had before its first cover change. */
+  resetSongCover?(trackId: string): Promise<Track>;
   /** Write title/artist/album into the song's own file. Returns the updated song. */
   editTags(trackId: string, tags: SongTags): Promise<Track>;
   /**
