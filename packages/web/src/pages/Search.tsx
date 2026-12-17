@@ -9,6 +9,7 @@ import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
 import { PageHead, useLoad } from './shared';
 import { StreamingSearch } from '../components/StreamingSearch';
+import { ResultFold } from '../components/ResultFold';
 import { SimilarMusic } from '../components/SimilarMusic';
 import { useStreamingSetup } from '../components/useStreaming';
 
@@ -70,17 +71,22 @@ export function Search() {
         ? <p className="muted small">Nothing in your library for “{q}”.</p>
         : <div className="empty">No results for “{q}”.</div>)}
 
-      {tracks.length > 0 && (
-        <section onClick={remember}>
-          <div className="shelf-head"><h2>Songs</h2>{(songs.data?.total ?? 0) > tracks.length && <button className="see-all" onClick={() => setAllSongs(true)}>See all {songs.data!.total}</button>}</div>
-          <TrackList items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)} />
-        </section>
-      )}
-      {artists.data && artists.data.artists.length > 0 && (
-        <div onClick={remember}><Shelf title="Artists">{artists.data.artists.map((a) => <ArtistCard key={a.key} a={a} />)}</Shelf></div>
-      )}
-      {albums.data && albums.data.albums.length > 0 && (
-        <div onClick={remember}><Shelf title="Albums" action={albums.data.total > 20 ? <a className="see-all" href={href.library('albums')}>Library</a> : undefined}>{albums.data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}</Shelf></div>
+      {q && (
+        <ResultFold name="Your library" query={q}
+          counts={[[songs.data?.total ?? 0, 'song'], [artists.data?.total ?? 0, 'artist'], [albums.data?.total ?? 0, 'album']]}>
+        {tracks.length > 0 && (
+          <section onClick={remember}>
+            <div className="shelf-head"><h2>Songs</h2>{(songs.data?.total ?? 0) > tracks.length && <button className="see-all" onClick={() => setAllSongs(true)}>See all {songs.data!.total}</button>}</div>
+            <TrackList items={tracks.map((t) => ({ key: t.id, track: t }))} onPlay={(i) => player.playTracks(tracks, i)} />
+          </section>
+        )}
+        {artists.data && artists.data.artists.length > 0 && (
+          <div onClick={remember}><Shelf title="Artists">{artists.data.artists.map((a) => <ArtistCard key={a.key} a={a} />)}</Shelf></div>
+        )}
+        {albums.data && albums.data.albums.length > 0 && (
+          <div onClick={remember}><Shelf title="Albums" action={albums.data.total > 20 ? <a className="see-all" href={href.library('albums')}>Library</a> : undefined}>{albums.data.albums.map((a) => <AlbumCard key={a.key} a={a} />)}</Shelf></div>
+        )}
+        </ResultFold>
       )}
       {q && <StreamingSearch query={submitted && submitted === q ? submitted : ''} />}
       {q && submitted === q && <SimilarMusic folded artist={submitted} onSearch={(next) => { setQuery(next); setSubmitted(next); searchFor(next); input.current?.scrollIntoView({ block: 'center' }); }} />}

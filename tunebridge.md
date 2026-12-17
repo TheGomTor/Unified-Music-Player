@@ -822,7 +822,7 @@ packages/
   Each service's results fold to one line (`components/ResultFold.tsx`: name + "20 songs · 8 playlists", closed for every new
   search, See all in the line once open); a service that found nothing is left out, a failed search shows "Couldn't search" with
   the reason inside, and one line says "Searching …" while services are still looking or "Nothing found on …" when none found
-  anything. Similar music on Search is a folded "Similar artists" line too (`SimilarMusic folded`; open on artist pages).
+  anything. Your own library's results (Songs, Artists, Albums) are a folded "Your library" line too, at the top. Similar music on Search is a folded "Similar artists" line (`SimilarMusic folded`; open on artist pages).
 - **Only set-up services show** (`components/useStreaming.ts` `useStreamingSetup`: YouTube = key saved, via
   `YouTubeSource.subscribe`; Spotify, TIDAL = signed in): their Search sections appear only once set up, without a restart.
   The menu has one **Streaming** button instead of a tab per service (`components/StreamingMenu.tsx`, `StreamingButton` in
