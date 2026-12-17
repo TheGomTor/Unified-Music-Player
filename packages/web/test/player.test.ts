@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { Track } from '@ump/core';
-import { PlaybackEngine, describeMediaError, type ExternalPlayer, type ExternalEvents } from '../src/player/engine';
+import { PlaybackEngine, describeMediaError, mediaErrorDetails, type ExternalPlayer, type ExternalEvents } from '../src/player/engine';
 import { PlayerController, type StorageLike } from '../src/player/controller';
 import { FakeAudio } from './fake-audio';
 
@@ -110,6 +110,10 @@ describe('PlaybackEngine', () => {
   it('describes media errors', () => {
     expect(describeMediaError({ code: 4 })).toMatch(/not supported/);
     expect(describeMediaError(null)).toMatch(/unknown/);
+    const buffered = { length: 1, start: () => 0, end: () => 221.3 };
+    expect(mediaErrorDetails({ error: { code: 3, message: 'PIPELINE_ERROR_DECODE: opus decode failed' }, currentTime: 221.26, duration: 234.36, readyState: 2, networkState: 1, buffered }, 'm4a'))
+      .toBe('code 3 · "PIPELINE_ERROR_DECODE: opus decode failed" · at 221.3 of 234.4 s · buffered 0.0-221.3 · ready 2, network 1 · file m4a');
+    expect(mediaErrorDetails({ error: null, currentTime: 0, duration: NaN, readyState: 0, networkState: 3 })).toBe('code ? · at 0.0 of NaN s · ready 0, network 3');
   });
 });
 

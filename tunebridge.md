@@ -442,7 +442,10 @@ packages/
   track in the queue has failed. From start-up until a song actually plays (`quietErrors`), failures (e.g. the song saved
   from before the app was closed) are skipped without a notice, and the skip only starts playback if it was asked for
   (`wantPlay`), since restoring never autoplays. The saved song is only handed to the player once the backend's library has loaded (`Backend.ready`, the controller's `ready`; play pressed meanwhile starts it then): before, the phone didn't know the song yet, so a saved phone song failed and was skipped at start-up. Quiet mode ends as soon as the user starts a song (play, tap a song, next/previous), so a song they picked that fails always says why. A failed Subsonic sync keeps the previous catalog. A missing MUSIC_DIR
-  never wipes the local index.
+  never wipes the local index. When our own `<audio>` fails, the engine also logs the player's own details under "playback"
+  (`mediaErrorDetails`: error code and the browser's message, the second it stopped, buffered parts, ready/network state, file
+  format), to tell a format the WebView can't handle from a file that breaks at one point (e.g. Opus inside M4A plays in
+  Drive's player but stopped in Tunebridge).
 
 ### Adding a provider
 1. Implement `MusicProvider` in `packages/server/src/providers/<name>.ts` (`refresh` upserts `CatalogRecord`s

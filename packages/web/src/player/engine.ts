@@ -2,6 +2,7 @@ import {
   DEFAULT_SOUND, crossfadeSeconds, fadeInGain, fadeOutGain, needsProcessing, replayGainFactor, type SoundSettings, type Track,
 } from '@ump/core';
 import type { SoundProcessor } from './soundGraph';
+import { logWarn } from '../log/errorLog';
 
 
 /**
@@ -406,6 +407,10 @@ export class PlaybackEngine {
         return;
       }
       const msg = describeMediaError(a.error);
+      // What the player itself said, where it stopped and what the file is: the plain message above can't tell
+      // a file the phone's player can't handle from one that breaks at a certain point.
+      const t = this.activeTrack!;
+      logWarn('playback', `${t.title}: player error details`, `${mediaErrorDetails(a, t.format)}\n${t.id}`);
       this.set({ status: 'error', error: msg });
       this.emit('error', this.activeTrack!.id, msg);
     });
@@ -873,6 +878,23 @@ export class PlaybackEngine {
     else { this.active.pause(); this.active.currentTime = 0; }
     this.set({ status: 'paused', currentTime: 0 });
   }
+}
+
+/** The player's own error text, position, buffered parts and states, for the error log. */
+export function mediaErrorDetails(
+  a: { error: { code: number; message?: string } | null; currentTime: number; duration: number; readyState?: number; networkState?: number; buffered?: { length: number; start?(i: number): number; end(i: number): number } },
+  format?: string | null,
+): string {
+  const n = (x: number) => (Number.isFinite(x) ? x.toFixed(1) : String(x));
+  const parts = [`code ${a.error?.code ?? '?'}`];
+  if (a.error?.message) parts.push(`"${a.error.message}"`);
+  parts.push(`at ${n(a.currentTime)} of ${n(a.duration)} s`);
+  const ranges: string[] = [];
+  for (let i = 0; a.buffered && i < a.buffered.length && i < 5; i++) ranges.push(`${a.buffered.start ? n(a.buffered.start(i)) : "?"}-${n(a.buffered.end(i))}`);
+  if (ranges.length) parts.push(`buffered ${ranges.join(', ')}`);
+  if (a.readyState != null) parts.push(`ready ${a.readyState}, network ${a.networkState ?? '?'}`);
+  if (format) parts.push(`file ${format}`);
+  return parts.join(' · ');
 }
 
 export function describeMediaError(err: { code: number; message?: string } | null): string {
