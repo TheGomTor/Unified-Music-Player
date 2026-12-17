@@ -71,4 +71,15 @@ describe('YouTube player state', () => {
     expect(fake.state).toBe(YTState.PAUSED);
     expect(states.at(-1)).toBe('paused');
   });
+
+  it('stops a skipped video that YouTube starts anyway after the stop', async () => {
+    const p = new YouTubeExternalPlayer(() => false);
+    p.attach(el() as unknown as HTMLElement);
+    p.load(yt, { autoplay: true }, { state() {}, ended() {}, error() {} });
+    await flush();
+    p.stop(); // the queue moved on while the video was still loading
+    fake.setState(YTState.BUFFERING);
+    fake.setState(YTState.PLAYING); // YouTube starts it anyway
+    expect(fake.state).toBe(YTState.PAUSED);
+  });
 });
