@@ -107,3 +107,20 @@ describe('internet radio', () => {
     expect(parseCountries([{ name: 'A', iso_3166_1: 'aa', stationcount: 2 }, { name: 'B', iso_3166_1: 'BB', stationcount: 9 }, { name: 'X', iso_3166_1: '', stationcount: 5 }]).map((c) => c.code)).toEqual(['BB', 'AA']);
   });
 });
+
+import { parseRadioServers, radioHostOrder, RADIO_BROWSER_ANY } from '../src/stations';
+describe('radio-browser servers', () => {
+  it('keeps only its own server names, once each', () => {
+    expect(parseRadioServers([{ name: 'de2.api.radio-browser.info', ip: '1' }, { name: 'DE2.api.radio-browser.info', ip: '2' },
+      { name: 'evil.example.com' }, { name: 'all.api.radio-browser.info' }, { name: 'fi1.api.radio-browser.info' }, null])).toEqual(['de2.api.radio-browser.info', 'fi1.api.radio-browser.info']);
+    expect(parseRadioServers({})).toEqual([]);
+  });
+  it('tries the last good one first, then the listed, then the built-in ones, then any', () => {
+    const order = radioHostOrder('fi1.api.radio-browser.info', ['de2.api.radio-browser.info', 'xx9.api.radio-browser.info']);
+    expect(order.slice(0, 3)).toEqual(['fi1.api.radio-browser.info', 'de2.api.radio-browser.info', 'xx9.api.radio-browser.info']);
+    expect(order).toContain('de1.api.radio-browser.info');
+    expect(order.at(-1)).toBe(RADIO_BROWSER_ANY);
+    expect(new Set(order).size).toBe(order.length);
+    expect(radioHostOrder('https://evil.example.com', null)[0]).toBe('de1.api.radio-browser.info');
+  });
+});
