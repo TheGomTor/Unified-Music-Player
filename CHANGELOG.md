@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.05 (build #311)
+- Radio stations load more reliably: Tunebridge also tries the station list's newer servers, learns its current server list, and tries the server that worked last first.
+
 ## 1.4.03 (build #309)
 - The error log's library note now says how many songs are in your library (the same number as Home) and why any others are hidden (removed, switched-off folders, voice notes, switched-off services).
 
