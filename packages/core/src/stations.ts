@@ -24,7 +24,40 @@ export interface RadioCountry { name: string; code: string; count: number }
 export const RADIO_GENRES = ['pop', 'rock', 'news', 'talk', 'jazz', 'classical', 'dance', 'hip hop', 'country', 'electronic', 'oldies', 'chillout'];
 
 /** radio-browser's API mirrors; the app tries them in order. */
-export const RADIO_BROWSER_HOSTS = ['de1.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info'];
+export const RADIO_BROWSER_HOSTS = [
+  'de1.api.radio-browser.info', 'de2.api.radio-browser.info', 'fi1.api.radio-browser.info',
+  'nl1.api.radio-browser.info', 'at1.api.radio-browser.info',
+];
+/** Last resort: radio-browser's own name for "any working server" (it points at one of them). */
+export const RADIO_BROWSER_ANY = 'all.api.radio-browser.info';
+
+const isRadioBrowserHost = (h: unknown): h is string =>
+  typeof h === 'string' && /^[a-z0-9-]{1,30}\.api\.radio-browser\.info$/.test(h) && h !== RADIO_BROWSER_ANY;
+
+/** radio-browser's current servers from its `/json/servers` answer (only its own *.api.radio-browser.info names, each once). */
+export function parseRadioServers(json: unknown): string[] {
+  if (!Array.isArray(json)) return [];
+  const out: string[] = [];
+  for (const s of json) {
+    const name = typeof s?.name === 'string' ? s.name.trim().toLowerCase() : null;
+    if (isRadioBrowserHost(name) && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/**
+ * The order to try servers in: the one that worked last, then the current list radio-browser gave (else the built-in
+ * one), then the built-in ones it didn't list, then "any server". Unknown names are dropped.
+ */
+export function radioHostOrder(lastGood: string | null | undefined, listed: readonly string[] | null | undefined): string[] {
+  const out: string[] = [];
+  const add = (h: unknown) => { if (isRadioBrowserHost(h) && !out.includes(h)) out.push(h); };
+  add(lastGood);
+  for (const h of listed ?? []) add(h);
+  for (const h of RADIO_BROWSER_HOSTS) add(h);
+  out.push(RADIO_BROWSER_ANY);
+  return out;
+}
 
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 

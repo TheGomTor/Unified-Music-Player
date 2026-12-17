@@ -722,7 +722,7 @@ packages/
   after the device reported playing (`sawPlaying`), so the previous song's idle state doesn't skip the new one.
 - **Radio & Podcasts** (`#/radio`, `#/radio/podcasts`, `#/podcast/<feed>`; `pages/RadioPodcasts.tsx`, `radio/api.ts`, `radio/store.ts`;
   core `stations.ts`, `podcast.ts`): opened from the Streaming sheet (row "Radio & Podcasts", nothing to set up) and Library's radio
-  button. **Radio**: radio-browser.info (free, no key; mirrors de1/nl1/at1 tried in turn): search by name, popular by country (the
+  button. **Radio**: radio-browser.info (free, no key; servers tried in turn by core `radioHostOrder`: the one that worked last (localStorage `ump.radioServer.v1`), then the current list radio-browser gives at `/json/servers` (fetched once per run, `parseRadioServers`, only `*.api.radio-browser.info` names, `ump.radioServers.v1`), then the built-in de1/de2/fi1/nl1/at1, then `all.api.radio-browser.info`; a fallback is noted under "radio"): search by name, popular by country (the
   phone's language region at first, then the picked one, `ump.radioCountry.v1`) and genre chips; broken/HLS stations left out. Star =
   Your stations; Recently played (10). A station is a track `radio:<uuid>` (`stationToTrack`, `durationSec` null, `url`/`artworkUrl`
   on the Track, which both backends' `streamUrl`/`artworkUrl` return as is) and **replaces the queue** when played; it never counts

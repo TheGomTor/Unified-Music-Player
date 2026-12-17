@@ -3,27 +3,46 @@
  * RSS feeds. On the phone, fetch goes through Capacitor's native HTTP, so sites without CORS work too.
  */
 import {
-  parseCountries, parseFeed, parsePodcastSearch, parseStations, RADIO_BROWSER_HOSTS,
+  parseCountries, parseFeed, parsePodcastSearch, parseRadioServers, parseStations, radioHostOrder,
   type Episode, type PodcastShow, type RadioCountry, type Station,
 } from '@ump/core';
+import { logInfo } from '../log/errorLog';
 
 // Called unbound: window.fetch throws "Illegal invocation" when called as a method of another object.
 const doFetch = (url: string) => fetch(url, { headers: { Accept: 'application/json, application/rss+xml, application/xml, text/xml, */*' } });
 
-let goodHost = 0;
+const GOOD_KEY = 'ump.radioServer.v1';
+const LIST_KEY = 'ump.radioServers.v1';
+const read = <T>(k: string): T | null => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) as T : null; } catch { return null; } };
+const write = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or off */ } };
 
-/** A radio-browser request, trying the next mirror if one fails. */
+let listChecked = false;
+
+/** Once per run, after a server answered: ask it for radio-browser's current server list, so retired ones drop out. */
+function refreshServerList(host: string) {
+  if (listChecked) return;
+  listChecked = true;
+  void doFetch(`https://${host}/json/servers`).then((r) => r.ok ? r.json() : null).then((json) => {
+    const list = parseRadioServers(json);
+    if (list.length) write(LIST_KEY, list);
+  }).catch(() => { listChecked = false; });
+}
+
+/** A radio-browser request: the server that worked last first, then the others (see core `radioHostOrder`). */
 async function radioBrowser(path: string): Promise<unknown> {
+  const hosts = radioHostOrder(read<string>(GOOD_KEY), read<string[]>(LIST_KEY));
+  const failed: string[] = [];
   let last: unknown = null;
-  for (let i = 0; i < RADIO_BROWSER_HOSTS.length; i++) {
-    const h = (goodHost + i) % RADIO_BROWSER_HOSTS.length;
+  for (const host of hosts) {
     try {
-      const r = await doFetch(`https://${RADIO_BROWSER_HOSTS[h]}${path}`);
+      const r = await doFetch(`https://${host}${path}`);
       if (!r.ok) throw new Error(`radio-browser answered ${r.status}`);
       const json = await r.json();
-      goodHost = h;
+      if (read<string>(GOOD_KEY) !== host) write(GOOD_KEY, host);
+      if (failed.length) logInfo('radio', `Station list from ${host} (${failed.join(', ')} didn't answer)`);
+      refreshServerList(host);
       return json;
-    } catch (e) { last = e; }
+    } catch (e) { last = e; failed.push(host.split('.')[0]); }
   }
   throw last instanceof Error ? last : new Error('Radio stations are unavailable right now');
 }
