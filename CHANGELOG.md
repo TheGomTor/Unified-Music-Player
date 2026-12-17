@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.79 (build #285)
+- **Liked songs** has a new picture: a neon heart, in Library › Liked and at the top of the Liked songs page.
+
 ## 1.3.77 (build #283)
 - **Genres for songs without one**: phone songs read their genre from the file when Android's index has none (some phones, e.g. Xiaomi, leave it empty; numbered genres like "(17)" become "Rock"), and songs still without one, mostly streaming songs, get their album's genre from Deezer. Nothing in your files changes; follows Settings › Artist info (off / Wi-Fi only). Library › Genres, smart playlists and endless radio use them.
 
