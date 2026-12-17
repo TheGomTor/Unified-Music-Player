@@ -62,6 +62,9 @@ export function SettingsView() {
         {backend.addedFolders && <AddedFolders />}
         <button className="pill" onClick={startRefresh} disabled={refresh?.running}><Icon name="refresh" size={16} className={refresh?.running ? 'spin' : ''} /> {refresh?.running ? 'Refreshing…' : 'Rescan all sources'}</button>
       </Fold>
+      {/* Cloud folders: your own files, so with the library rather than the streaming services. */}
+      {backend.drive && <DriveCard source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />}
+      {!HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />}
       <MusicFoldersCard />
       <RemovedSongsCard />
 
@@ -77,11 +80,9 @@ export function SettingsView() {
       {([
         ['Audius', backend.audius && <AudiusCard key="audius" />],
         ['Mixcloud', backend.mixcloud && <MixcloudCard key="mixcloud" />],
-        ['Google Drive', backend.drive && <DriveCard key="gdrive" source={backend.drive} spec={GDRIVE_SPEC} onChanged={() => startRefresh()} />],
         ['Funkwhale', !HIDE_UNUSED_SOURCES && backend.funkwhale && <FunkwhaleCard key="funkwhale" onSignedIn={() => { toast('Funkwhale connected — syncing library…'); startRefresh(); }} />],
         ['Emby', !HIDE_UNUSED_SOURCES && backend.settings?.saveEmby && <JellyfinForm key="emby" kind="emby" onSaved={() => { toast('Emby connected — syncing library…'); startRefresh(); }} />],
         ['Jellyfin', !HIDE_UNUSED_SOURCES && backend.settings?.saveJellyfin && <JellyfinForm key="jellyfin" kind="jellyfin" onSaved={() => { toast('Jellyfin connected — syncing library…'); startRefresh(); }} />],
-        ['OneDrive', !HIDE_UNUSED_SOURCES && backend.onedrive && <DriveCard key="onedrive" source={backend.onedrive} spec={ONEDRIVE_SPEC} onChanged={() => startRefresh()} />],
         ['Plex', !HIDE_UNUSED_SOURCES && backend.settings?.startPlexSignIn && <PlexCard key="plex" onChanged={() => startRefresh()} />],
         ['SoundCloud', backend.soundcloud && <SoundCloudCard key="soundcloud" />],
         ['Spotify', backend.spotify && <SpotifyCard key="spotify" />],
