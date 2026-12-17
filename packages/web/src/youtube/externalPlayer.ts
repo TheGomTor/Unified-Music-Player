@@ -1,3 +1,4 @@
+import { logWarn } from '../log/errorLog';
 import { isYouTubeTrack, type Track } from '@ump/core';
 import type { ExternalEvents, ExternalPlayer } from '../player/engine';
 import { loadYouTubeApi, playerErrorMessage, YTState, type YTPlayer } from './iframeApi';
@@ -196,7 +197,16 @@ export class YouTubeExternalPlayer implements ExternalPlayer {
   }
 
   private onState(state: number) {
-    if (!this.videoId || !this.events) return;
+    // Stopped (the queue moved on to another song): a video YouTube starts anyway, because the stop arrived while it
+    // was still loading, is stopped again, so it never plays under the next song.
+    if (!this.videoId) {
+      if (state === YTState.PLAYING || state === YTState.BUFFERING) {
+        logWarn('youtube', 'A skipped video started after it was stopped; stopped it again');
+        try { this.yt?.pauseVideo(); this.yt?.stopVideo(); } catch { /* not ready */ }
+      }
+      return;
+    }
+    if (!this.events) return;
     if (state === YTState.PLAYING) {
       if (this.isHidden() || !this.stage) { this.yt?.pauseVideo(); return; } // never play unseen
       this.events.state({ status: 'playing' });
