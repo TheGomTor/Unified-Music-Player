@@ -790,7 +790,7 @@ packages/
   and removes the songs. Delete for good keeps them hidden (`SERVER_PROVIDERS`).
 - **Google Drive** (phone only; `core/src/drive.ts` `DriveClient` (`children`, `folders`, `walk`), `isDriveAudio`, `driveRecord`,
   `driveFileChanged`; `backend/drive.ts` `GoogleDriveService` = `backend.drive`; `DriveAccess.java`, `DrivePlugin.java`; Settings ›
-  Streaming services › Google Drive, `DriveCard` + `DriveFolderPicker` in SettingsView; guide `docs/guides/drive-setup.md` = `#/guide/drive`):
+  Library › Google Drive (after Sources, with OneDrive: own files, not a streaming service), `DriveCard` + `DriveFolderPicker` in SettingsView; guide `docs/guides/drive-setup.md` = `#/guide/drive`):
   music in Drive folders the user picks (My Drive or Shared with me; folders inside them included, each folder once, max 50,000
   files) joins the library as provider `gdrive` (kind streaming) and streams from Drive. Sign-in is Play services'
   AuthorizationClient with scope `drive.readonly` (`GooglePlugin.authorize({scope: 'drive'})`, same Google Cloud project and Android
@@ -807,7 +807,7 @@ packages/
 - **OneDrive** (phone only; `core/src/onedrive.ts` `OneDriveClient` (`folders`, `walk`, `account`), `graphFolder`, ids
   `<drive id>~<item id>` (`oneDriveId`/`splitOneDriveId`, so folders shared from someone else's drive work too);
   `backend/onedrive.ts` `OneDriveService` = `backend.onedrive`; `OneDriveAccess.java`, `OneDrivePlugin.java`; Settings ›
-  Streaming services › OneDrive (the Drive card and picker, shared via `CloudSpec`); guide `docs/guides/onedrive-setup.md`
+  Library › OneDrive (the Drive card and picker, shared via `CloudSpec`); guide `docs/guides/onedrive-setup.md`
   = `#/guide/onedrive`): works like Google Drive (pick folders in My files or Shared with me, songs as provider `onedrive`,
   tags + covers read once per file, kv `settings.onedrive.v1` {signedIn, account, folders} / `onedrive.index.v1`). Both
   services share `CloudFolderService` (backend/drive.ts) and the device backend's `syncCloud`/`dropCloud`. Personal and

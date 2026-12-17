@@ -10,7 +10,7 @@ Only the person who looks after Tunebridge does Part 2, once.
 
 ## Part 1: Add your music folder
 
-1. Open **⚙ Settings**, scroll to **Streaming services › OneDrive** and tap **Sign in with Microsoft**.
+1. Open **⚙ Settings**, scroll to **Library › OneDrive** and tap **Sign in with Microsoft**.
 2. Your browser opens Microsoft's sign-in page. Pick your account (or sign in).
 3. Microsoft asks whether **Tunebridge** may read your files. Tap **Accept**.
 4. The browser hands you back to Tunebridge by itself. If your phone asks which app should open the link, choose

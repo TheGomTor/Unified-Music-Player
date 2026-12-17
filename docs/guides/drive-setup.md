@@ -9,7 +9,7 @@ up yet, the person who looks after Tunebridge does Part 2 below first.
 
 ## Part 1: Add your music folder
 
-1. Open **⚙ Settings**, scroll to **Streaming services › Google Drive** and tap **Sign in with Google**.
+1. Open **⚙ Settings**, scroll to **Library › Google Drive** and tap **Sign in with Google**.
 2. Choose your Google account.
 3. Google may show **"Google hasn't verified this app"**. That's normal for a personal app: tap **Continue**.
 4. Tap **Allow** to let Tunebridge see your Drive files (read-only).
@@ -41,7 +41,8 @@ Do this in the same Google Cloud project as YouTube Part 4. It takes about 5 min
 ## If something goes wrong
 
 - **"The Google Drive API isn't turned on in your Google Cloud project":** Part 2, step 2 is missing. Enable the API,
-  wait a minute, then tap **Rescan** in Settings › Sources.
+  wait a minute or two, then tap **Add a folder** again (or **Rescan all sources** in Settings › Sources if folders
+  were already added).
 - **"Google's sign-in screen closed without signing in" right after you pick your account:** your Gmail address isn't a
   test user, or the Android client is missing (Part 2, steps 4 and 5). Fix it, wait 5 minutes, then try again.
 - **"Google Drive refused" or "Google Drive sign-in expired":** sign out of Google Drive in Settings and sign in again.
