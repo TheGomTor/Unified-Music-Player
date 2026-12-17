@@ -434,8 +434,10 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .yt-host > div, .yt-host iframe { width: 100%; height: 100%; border: 0; display: block; }
 .icon-btn.heart.on, .trow-heart { color: var(--accent); }
 .trow-heart { flex: 0 0 auto; margin-right: 2px; }
-.pl-tile.liked { background: #06021a; border-radius: 10px; overflow: hidden; padding: 0; }
-.pl-tile.liked img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-tile.liked { position: relative; background: #06021a; border-radius: 10px; overflow: hidden; padding: 0; isolation: isolate; }
+.pl-tile.liked img { width: 100%; height: 100%; object-fit: cover; display: block; filter: grayscale(1) brightness(1.25) contrast(1.1); }
+/* The heart takes the current song's cover colour (--accent-rgb): keeps the picture's light and shade, repaints its colour. */
+.pl-tile.liked::after { content: ''; position: absolute; inset: 0; background: rgb(var(--accent-rgb)); mix-blend-mode: color; pointer-events: none; }
 .detail-art .pl-tile.liked { width: 100% !important; height: auto !important; border-radius: var(--radius); }
 .section-title { font-size: 20px; margin: 22px 0 10px; }
 .yt-cover { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); background: var(--surface-2); }
