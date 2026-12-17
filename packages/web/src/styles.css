@@ -434,7 +434,8 @@ button.side-link { width: 100%; background: none; border: 0; font: inherit; font
 .yt-host > div, .yt-host iframe { width: 100%; height: 100%; border: 0; display: block; }
 .icon-btn.heart.on, .trow-heart { color: var(--accent); }
 .trow-heart { flex: 0 0 auto; margin-right: 2px; }
-.pl-tile.liked { background: linear-gradient(135deg, rgb(var(--accent-rgb)), #5b3df5); border-radius: 10px; }
+.pl-tile.liked { background: #06021a; border-radius: 10px; overflow: hidden; padding: 0; }
+.pl-tile.liked img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .detail-art .pl-tile.liked { width: 100% !important; height: auto !important; border-radius: var(--radius); }
 .section-title { font-size: 20px; margin: 22px 0 10px; }
 .yt-cover { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); background: var(--surface-2); }

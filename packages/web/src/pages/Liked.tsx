@@ -10,9 +10,10 @@ import { href } from '../ui/router';
 import { SelectBar, useSelection } from '../components/Select';
 import { PageHead, PlayRow, formatLong, plural, useLoad } from './shared';
 import { ErrorNotice } from '../components/ErrorNotice';
+import likedArt from '../assets/liked-songs.jpg';
 
 function LikedTile({ size = 56 }: { size?: number }) {
-  return <span className="pl-tile liked" style={{ width: size, height: size }}><Icon name="heartFill" size={Math.round(size * 0.45)} /></span>;
+  return <span className="pl-tile liked" style={{ width: size, height: size }}><img src={likedArt} alt="" draggable={false} /></span>;
 }
 
 /** Library › Liked: the Liked songs list plus liked albums from every source. */
