@@ -330,12 +330,32 @@ export class SoundCloudClient {
 
   /** A profile link (soundcloud.com/name, m.soundcloud.com, on.soundcloud.com short links) → the user. */
   async resolveProfile(link: string): Promise<SoundCloudUser> {
-    const url = cleanSoundCloudLink(link);
+    let url = cleanSoundCloudLink(link);
     if (!url) throw new SoundCloudError('Paste a SoundCloud profile link, like soundcloud.com/your-name');
+    if (url.startsWith('https://on.soundcloud.com/')) url = await this.expandShortLink(url);
     const r = await this.get<{ kind?: string; id: number; user?: { id: number } }>('/resolve', { url });
     if (r.kind === 'user') return toUser(r as Parameters<typeof toUser>[0]);
     if (r.user?.id) return this.user(r.user.id);
     throw new SoundCloudError("That link isn't a SoundCloud profile");
+  }
+
+  /**
+   * The app's Share button gives on.soundcloud.com/<code> links, which SoundCloud's /resolve doesn't know: they're
+   * redirects to the real soundcloud.com address. Follows the redirect, else reads the address from the page it lands on.
+   */
+  private async expandShortLink(url: string): Promise<string> {
+    let res: Response;
+    try { res = await this.fetch(url, { headers: SITE_HEADERS }); } catch (e) { throw new SoundCloudError(`Couldn't reach SoundCloud: ${(e as Error).message}`); }
+    if (res.status === 404) throw new SoundCloudError('That SoundCloud share link has expired or is wrong; copy your profile link again', 404);
+    const landed = res.url ? cleanSoundCloudLink(res.url) : null;
+    if (landed && !landed.startsWith('https://on.soundcloud.com/')) return landed;
+    const html = res.ok ? await res.text().catch(() => '') : '';
+    const m = html.match(/<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']/i)
+      ?? html.match(/<meta[^>]+property=["']og:url["'][^>]*content=["']([^"']+)["']/i)
+      ?? html.match(/https?:\/\/(?:www\.|m\.)?soundcloud\.com\/[A-Za-z0-9_-][^"'\s<>?#]*/);
+    const found = m ? cleanSoundCloudLink(m[1] ?? m[0]) : null;
+    if (found && !found.startsWith('https://on.soundcloud.com/')) return found;
+    throw new SoundCloudError("Couldn't open that SoundCloud share link; paste your profile address (soundcloud.com/your-name) instead");
   }
 }
 
