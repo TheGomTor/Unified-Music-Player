@@ -6,5 +6,6 @@ const api = process.env.API_URL ?? `http://127.0.0.1:${process.env.PORT ?? 4000}
 export default defineConfig({
   plugins: [react()],
   server: { port: 5173, proxy: { '/api': { target: api, changeOrigin: false } } },
-  build: { outDir: 'dist', sourcemap: true },
+  // No source maps: they would put the whole source in the public APKs.
+  build: { outDir: 'dist', sourcemap: false },
 });

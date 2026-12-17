@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { installRequestGuard } from './requestGuard';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -99,6 +100,7 @@ const idsBody = (body: unknown): string[] => {
 export async function buildApp(config: Config, ctx: AppContext = createContext(config), opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   // Removing a whole library sends every song id (tens of thousands): allow bigger bodies than the 1 MiB default.
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 16 * 1024 * 1024 });
+  installRequestGuard(app, config);
   const { library, playlists, providers, service, art } = ctx;
   const likes = ctx.likes ?? new LikesRepository(ctx.db, library);
   const stats = new StatsRepository(ctx.db);

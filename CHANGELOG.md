@@ -5,6 +5,10 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.3.90 (build #296)
+- **Security fixes** from a vulnerability test: the APKs no longer include the app's source code; the computer version only answers requests sent to its own address and refuses changes from other websites; the error log hides more kinds of keys and tokens; other apps can no longer send widget or car buttons to Tunebridge; file sharing is limited to logs and updates; updated build tools with known issues.
+- Tunebridge 2: the Google Drive card is shown again.
+
 ## 1.3.87 (build #293)
 - **Update popup**: when a newer version is out, a popup shows the version, its size and what's new, with **Cancel** (skips that version until a newer one) and **Update** (downloads with progress, then Android's installer). Settings › About Tunebridge still offers a skipped version.
 

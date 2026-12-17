@@ -17,7 +17,7 @@ export const TIDAL_ENABLED: boolean = import.meta.env.VITE_EDITION === 'personal
 export const YT_BACKGROUND: boolean = import.meta.env.VITE_EDITION === 'personal';
 
 /**
- * Tunebridge 2 hides the Settings cards its owner doesn't use: Subsonic / Navidrome, Google Drive, OneDrive, Plex,
+ * Tunebridge 2 hides the Settings cards its owner doesn't use: Subsonic / Navidrome, OneDrive, Plex,
  * Jellyfin, Emby, Funkwhale and Android Auto. Only the cards are hidden; the code and any saved set-up stay, and 1.x shows them all.
  */
 export const HIDE_UNUSED_SOURCES: boolean = YT_BACKGROUND;

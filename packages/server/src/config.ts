@@ -8,6 +8,8 @@ import os from 'node:os';
 export interface Config {
   port: number;
   host: string;
+  /** Extra names the server may be reached by (besides localhost, IP addresses and HOST); see requestGuard.ts. */
+  allowedHosts: string[];
   /** Local music root to scan recursively. */
   musicDir: string;
   /** SQLite database file (":memory:" allowed in tests). */
@@ -41,6 +43,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: Number(env.PORT ?? 4000),
     host: env.HOST ?? '127.0.0.1',
+    allowedHosts: (env.ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
     musicDir: resolveFromRoot(musicDir),
     dbPath: resolveFromRoot(env.DB_PATH ?? 'data/library.db'),
     scanOnStart: bool(env.SCAN_ON_START, true),

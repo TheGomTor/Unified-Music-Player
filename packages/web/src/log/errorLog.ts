@@ -35,11 +35,18 @@ function save() {
 /** Takes out what must never leave the phone: tokens, keys, passwords, auth codes and e-mail addresses. */
 export function scrub(text: string): string {
   return text
-    .replace(/\b(access_token|refresh_token|id_token|token|key|api_?key|password|p|s|t|u|code|code_verifier|client_secret|sig|signature)=([^&\s"']+)/gi, '$1=…')
-    // The same names written as JSON ("access_token":"…", 'password': '…').
-    .replace(/(["']?)\b(access_token|refresh_token|id_token|token|api_?key|apikey|password|code_verifier|client_secret|secret|session_?key|signature)\1(\s*:\s*)(["'])(?:\\.|(?!\4).)*\4/gi, '$1$2$1$3$4…$4')
+    .replace(/\b(access_token|refresh_token|id_token|token|key|api_?key|password|p|s|t|u|code|code_verifier|client_secret|client_id|sig|signature|track_authorization|auth|session|jwt)=([^&\s"']+)/gi, '$1=…')
+    // Query parameters and form fields whose name ends in "token"/"secret" (X-Plex-Token=…, listenToken=…).
+    .replace(/\b([\w-]*(?:token|secret))=([^&\s"']+)/gi, '$1=…')
+    // The same names written as JSON ("access_token":"…", 'password': '…'), also camelCase ("refreshToken", "clientSecret").
+    .replace(/(["']?)\b(access_token|refresh_token|id_token|token|api_?key|apikey|password|code_verifier|client_secret|client_id|secret|session|session_?key|signature|track_authorization|[a-z]+(?:Token|Secret|Key|Password))\1(\s*:\s*)(["'])(?:\\.|(?!\4).)*\4/gi, '$1$2$1$3$4…$4')
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g, '$1 …')
+    // Headers written out (X-Emby-Token: …, X-Plex-Token: …, Authorization: …).
+    .replace(/\b(X-[\w-]*(?:Token|Key|Auth)|Authorization|Cookie|Set-Cookie)(\s*:\s*)[^\s,;]+/gi, '$1$2…')
     .replace(/\bAIza[0-9A-Za-z_-]{20,}/g, 'AIza…')
+    // Nostr private keys (nsec1…) and long hex secrets such as a raw key.
+    .replace(/\bnsec1[02-9ac-hj-np-z]{20,}/gi, 'nsec1…')
+    .replace(/\b[0-9a-f]{64}\b/gi, '…')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '…@…')
     .slice(0, MAX_TEXT);
 }

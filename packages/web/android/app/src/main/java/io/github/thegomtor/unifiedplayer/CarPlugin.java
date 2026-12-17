@@ -72,6 +72,7 @@ public class CarPlugin extends Plugin {
         String arg = intent.getStringExtra(CarMediaService.EXTRA_ARG);
         intent.removeExtra(CarMediaService.EXTRA_ACTION); // not again if the activity is recreated
         intent.removeExtra(CarMediaService.EXTRA_ARG);
+        if (!IntentGuard.ours(getContext(), intent)) return; // another app, not the car service
         fire(action, arg, launched);
     }
 

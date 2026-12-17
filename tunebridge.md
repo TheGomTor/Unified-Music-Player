@@ -508,7 +508,7 @@ packages/
   picture-in-picture, keep-screen-on or lock-screen takeover, and Android Auto lists include YouTube songs. Against YouTube's
   API terms (the key can be blocked): the owner's phone only, never for release. The 1.x edition keeps YouTube's rules.
   Tunebridge 2 also hides the Settings cards its owner doesn't use (`HIDE_UNUSED_SOURCES` in `backend/features.ts`):
-  Subsonic / Navidrome, Google Drive, OneDrive, Plex, Jellyfin, Emby, Funkwhale and Android Auto. Only the cards; code and saved set-up stay.
+  Subsonic / Navidrome, OneDrive, Plex, Jellyfin, Emby, Funkwhale and Android Auto (Google Drive is shown again). Only the cards; code and saved set-up stay.
 - **YouTube Music** (`#/youtube`, `web/src/youtube/`, `core/src/youtube.ts`, `backend/youtube.ts`): song and album search
   (albums are playlists: search.list type=playlist, then playlistItems + videos.list; every song is read, up to
   `YOUTUBE_PLAYLIST_MAX` = 5,000, 2 quota units per 50 songs, also for picked imports from the user's account) via the YouTube Data API v3 with the
@@ -1016,6 +1016,7 @@ See `.env.example`. Summary:
 | Var | Default | Notes |
 |---|---|---|
 | `PORT`, `HOST` | `4000`, `127.0.0.1` | Vite proxies `/api` to `PORT` (or `API_URL`) |
+| `ALLOWED_HOSTS` | unset | comma-separated extra names the server answers to (besides localhost, IP addresses and `HOST`); see "Request guard" |
 | `MUSIC_DIR` | `~/Music` | scanned recursively; hidden dirs skipped |
 | `DB_PATH` | `data/library.db` | `:memory:` allowed |
 | `SCAN_ON_START` | `true` | refresh all providers at boot |
@@ -1128,6 +1129,15 @@ See `.env.example`. Summary:
   sleep timer; presets and settings normalisation.
 
 ## Conventions
+- **Security rules** (from the December 2026 vulnerability test): no source maps in builds (`sourcemap: false` in
+  `packages/web/vite.config.ts`; the APKs are public). **Request guard** (`server/src/requestGuard.ts`): the computer
+  server answers only requests addressed to localhost, an IP address, `HOST` or `ALLOWED_HOSTS` (421 otherwise, against
+  DNS rebinding), and refuses changes (not GET/HEAD/OPTIONS) whose `Origin` differs from `Host`, is `null`, or that the
+  browser marks `Sec-Fetch-Site: cross-site` (403). Widget and car intents to the exported main screen carry a per-install
+  key (`IntentGuard.java`, prefs `intent_guard`, not in Android backup); without it their actions are ignored. The
+  FileProvider shares only `cache/logs/`, `cache/updates/` and Capacitor's capture folder. OneDrive ids may not start
+  with "." or contain "..". `scrub()` also hides camelCase JSON secrets, header values (`X-…-Token: …`), `client_id`,
+  `track_authorization`, `nsec1…` keys and 64-hex secrets. npm `overrides` pin patched `tar` and `uuid`.
 - `CHANGELOG.md` lists 1.x versions (first main build with a change). Add a section for each merge to main.
 - TypeScript everywhere, ESM, no build step for server/core (tsx/Vite/Vitest consume TS sources directly).
 - Never put credentials in `packages/web` or in API responses. `api.test.ts` asserts the Subsonic password never leaks.
