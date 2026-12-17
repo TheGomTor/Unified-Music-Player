@@ -60,6 +60,19 @@ describe('error log', () => {
     expect(s).toContain('"access_token":"…"');
   });
 
+  it('also removes camelCase keys, header values, client ids, signed addresses and private keys', () => {
+    const s = scrub([
+      '{"refreshToken":"rt1","accessToken":"at2","clientSecret":"cs3","title":"Song"}',
+      'X-Emby-Token: et4 X-Plex-Token=pt5 Authorization: Bearer bt6',
+      'https://api.example/x?client_id=ci7&track_authorization=ta8&listenToken=lt9&page=2',
+      '"session":"se10" nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq',
+      'key ' + 'ab'.repeat(32),
+    ].join(' '));
+    expect(s).not.toMatch(/rt1|at2|cs3|et4|pt5|bt6|ci7|ta8|lt9|se10|nsec1q|abab/);
+    expect(s).toContain('"title":"Song"');
+    expect(s).toContain('page=2');
+  });
+
   it('formats a shareable text file, newest first, with details indented', () => {
     logError('crash', 'App crashed: java.lang.IllegalStateException', 'line one\nline two');
     clock += 60_000; logWarn('eq', 'refused');

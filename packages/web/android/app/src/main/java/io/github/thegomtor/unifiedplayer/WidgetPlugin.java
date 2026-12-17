@@ -77,6 +77,7 @@ public class WidgetPlugin extends Plugin {
         String action = intent.getStringExtra(WidgetRenderer.EXTRA);
         if (action == null) return;
         intent.removeExtra(WidgetRenderer.EXTRA); // not again if the activity is recreated
+        if (!IntentGuard.ours(getContext(), intent)) return; // another app, not our widget
         fire(action, launched);
     }
 

@@ -43,7 +43,8 @@ final class OneDriveAccess {
     private static final String LOGIN = "https://login.microsoftonline.com/common/oauth2/v2.0/";
     private static final String GRAPH = "https://graph.microsoft.com/v1.0/";
     /** "<drive id>~<item id>" */
-    static final Pattern ITEM_ID = Pattern.compile("^([A-Za-z0-9!_.-]{1,200})~([A-Za-z0-9!_.-]{1,200})$");
+    /** drive id ~ item id. Each part starts with a letter, digit or "!" and has no "..", so it can't walk Graph's paths. */
+    static final Pattern ITEM_ID = Pattern.compile("^(?!.*\\.\\.)([A-Za-z0-9!][A-Za-z0-9!_.-]{0,199})~([A-Za-z0-9!][A-Za-z0-9!_.-]{0,199})$");
     private static final Pattern GUID = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final String PREFS = "onedrive";
     private static final String KEY_ALIAS = "ump_onedrive";

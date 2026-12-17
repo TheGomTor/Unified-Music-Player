@@ -181,10 +181,10 @@ final class WidgetRenderer {
     }
 
     static Intent launch(Context ctx, String action) {
-        return new Intent(ctx, AppActivity.class)
+        return IntentGuard.stamp(ctx, new Intent(ctx, AppActivity.class)
             .setAction(ACTION_PREFIX + "open." + action)
             .putExtra(EXTRA, action)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private static PendingIntent activity(Context ctx, String action, int code) {
