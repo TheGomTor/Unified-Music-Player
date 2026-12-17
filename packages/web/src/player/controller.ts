@@ -5,7 +5,7 @@ import {
   plainError, plainSongError,
 } from '@ump/core';
 import { PlaybackEngine, type EngineState } from './engine';
-import { logError, logWarn } from '../log/errorLog';
+import { logError, logInfo, logWarn } from '../log/errorLog';
 
 export interface PlayerSnapshot {
   queue: QueueState;
@@ -34,6 +34,8 @@ export interface StorageLike { getItem(k: string): string | null; setItem(k: str
 const STORAGE_KEY = 'ump.player.v1';
 /** Waits between tries when a station's connection drops (about a minute in all). */
 const STATION_RETRY_SEC = [2, 5, 10, 15, 15, 15];
+/** YouTube player errors a different upload of the same song can get around (blocked outside YouTube, removed). */
+const BLOCKED_VIDEO = /doesn't allow this video to play outside YouTube|was removed or made private|can't be played in the embedded player/;
 const HISTORY_KEY = 'ump.history.v1';
 const ENDLESS_KEY = 'ump.endless.v1';
 /** Endless radio asks for more songs once fewer than this many are left after the current one. */
@@ -403,6 +405,24 @@ export class PlayerController {
   /** Asked after a song fails: a source's own reason (e.g. the phone's SoundCloud proxy), logged under its area. */
   explainError?: (trackId: string) => Promise<{ area: string; reason: string } | null> | null;
 
+  /**
+   * Another playable copy of a YouTube song its owner won't let play outside YouTube (or that was removed), or null.
+   * The caller also moves likes and playlist places to it.
+   */
+  findReplacement?: (track: Track) => Promise<Track | null>;
+  private replaceTried = new Set<string>();
+
+  /** Swaps every queue entry of `from` for `to` and plays it where `from` was. */
+  private swapIn(from: Track, to: Track) {
+    this.queue = { ...this.queue, items: this.queue.items.map((i) => (i.track.id === from.id ? { ...i, track: to } : i)) };
+    this.history = this.history.map((t) => (t.id === from.id ? to : t));
+    try { this.storage?.setItem(HISTORY_KEY, JSON.stringify(this.history)); } catch { /* ignore */ }
+    this.persist();
+    const cur = this.queue.items.find((i) => i.uid === this.queue.order[this.queue.position]);
+    if (cur && cur.track.id === to.id) this.engine.load(to, { autoplay: this.wantPlay });
+    this.publish();
+  }
+
   private onError(_trackId: string, message: string) {
     const cur = this.snapshot.current;
     if (!this.quietErrors && this.retryStation(message)) return;
@@ -410,6 +430,32 @@ export class PlayerController {
     logError('playback', `${title}${cur ? ` – ${cur.artist} (${cur.providerId})` : ''}: ${message}${this.quietErrors ? ' (skipped quietly at start-up)' : ''}`, _trackId);
     const why = this.explainError?.(_trackId);
     if (why) void why.then((w) => { if (w) logError(w.area, `${title}: ${w.reason}`, _trackId); }, () => {});
+    if (cur && cur.id === _trackId && this.findReplacement && cur.providerId === 'youtube' && BLOCKED_VIDEO.test(message) && !this.replaceTried.has(cur.id)) {
+      this.replaceTried.add(cur.id);
+      const quiet = this.quietErrors;
+      if (!quiet) { this.notice = `"${title}" can't play here. Looking for another copy…`; this.publish(); }
+      this.findReplacement(cur).then((r) => {
+        if (this.snapshot.current?.id !== cur.id) return; // the user moved on meanwhile
+        if (r) {
+          logInfo('playback', `${title}: playing another copy (${r.id}) instead of the blocked ${cur.id}`, cur.id);
+          if (!quiet) this.flash(`Playing another copy of "${title}".`);
+          this.swapIn(cur, r);
+        } else {
+          if (this.notice?.startsWith(`"${title}" can't play here`)) this.notice = null;
+          this.failed(cur, message);
+        }
+      }, (e: unknown) => {
+        logWarn('playback', `${title}: couldn't look for another copy: ${e instanceof Error ? e.message : String(e)}`, cur.id);
+        if (this.snapshot.current?.id === cur.id) this.failed(cur, message);
+      });
+      return;
+    }
+    this.failed(cur, message);
+  }
+
+  /** Moves on from a song that couldn't play (or says so when nothing else can). */
+  private failed(cur: Track | null | undefined, message: string) {
+    const title = cur?.title ?? 'track';
     this.consecutiveErrors++;
     const canSkip = this.consecutiveErrors < Math.max(1, this.queue.order.length) && hasNext(this.queue);
     if (this.quietErrors) {

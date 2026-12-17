@@ -457,6 +457,38 @@ describe('YouTube songs in the queue (external player)', () => {
     expect(player.getSnapshot().notice).toMatch(/removed/);
   });
 
+  it('plays another copy of a YouTube song its owner blocks outside YouTube', async () => {
+    const asked: string[] = [];
+    player.findReplacement = async (t) => { asked.push(t.id); return t.id === 'youtube:Y1' ? { ...yt('Y9'), title: t.title } : null; };
+    player.playTracks([tr('L1'), yt('Y1'), tr('L2')], 1);
+    await flush();
+    ext.events!.error("The owner doesn't allow this video to play outside YouTube.");
+    await flush();
+    expect(asked).toEqual(['youtube:Y1']);
+    expect(player.getSnapshot().current!.id).toBe('youtube:Y9');
+    expect(player.getSnapshot().queue.items.map((i) => i.track.id)).toEqual(['local:L1', 'youtube:Y9', 'local:L2']);
+    expect(ext.log.at(-1)).toBe('load youtube:Y9 true');
+    expect(player.getSnapshot().notice).toMatch(/another copy/);
+
+    // The copy fails too, or nothing is found: skipped like any broken song, and not looked up twice.
+    ext.events!.error("The owner doesn't allow this video to play outside YouTube.");
+    await flush();
+    expect(asked).toEqual(['youtube:Y1', 'youtube:Y9']);
+    expect(player.getSnapshot().current!.id).toBe('local:L2');
+    player.findReplacement = undefined;
+  });
+
+  it('skips other YouTube errors without looking for a copy', async () => {
+    let asked = 0;
+    player.findReplacement = async () => { asked++; return null; };
+    player.playTracks([yt('Y1'), tr('L1')]);
+    ext.events!.error('YouTube player error 5000.');
+    await flush();
+    expect(asked).toBe(0);
+    expect(player.getSnapshot().current!.id).toBe('local:L1');
+    player.findReplacement = undefined;
+  });
+
   it('tells the widget which buttons land on a YouTube song', async () => {
     player.playTracks([tr('L1'), yt('Y1'), tr('L2')]);
     await flush();

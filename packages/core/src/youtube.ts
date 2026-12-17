@@ -1,4 +1,5 @@
 import type { Track } from './track';
+import { duplicateKey } from './duplicates';
 /**
  * Minimal YouTube Data API v3 client for searching music, used by the Android app.
  * Environment-agnostic like SubsonicClient: `fetch` is injected.
@@ -331,4 +332,28 @@ export function youtubeToTrack(v: YouTubeVideo, album?: { title: string; artist:
     hasArtwork: true,
     format: 'youtube',
   };
+}
+
+/** The search for another copy of a YouTube song its owner won't let play outside YouTube. */
+export function replacementQuery(t: Pick<Track, 'title' | 'artist'>): string {
+  return `${t.artist} ${t.title}`.trim();
+}
+
+/**
+ * Another upload of the same song: same title and artist (cleaned like duplicates: "(Official Video)", " - Topic"…),
+ * a different video, and a length within 6 s when both are known; the closest length wins, then search order.
+ */
+export function pickYouTubeReplacement(original: Track, candidates: YouTubeVideo[]): Track | null {
+  const key = duplicateKey(original);
+  if (!key) return null;
+  let best: { t: Track; diff: number } | null = null;
+  for (const v of candidates) {
+    const t = youtubeToTrack(v);
+    if (t.id === original.id || duplicateKey(t) !== key) continue;
+    const a = original.durationSec, b = t.durationSec;
+    const diff = a != null && b != null ? Math.abs(a - b) : 3;
+    if (diff > 6) continue;
+    if (!best || diff < best.diff) best = { t, diff };
+  }
+  return best ? { ...best.t, album: original.album, albumArtist: original.albumArtist, trackNo: original.trackNo, year: original.year ?? best.t.year } : null;
 }

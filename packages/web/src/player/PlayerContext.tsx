@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { findYouTubeReplacement } from '../youtube/replacement';
 import { hlsAttacher, preloadHls } from './hlsStream';
 import { PlaybackEngine } from './engine';
 import { createVisibility, YouTubeExternalPlayer } from '../youtube/externalPlayer';
@@ -53,7 +54,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // needed), else in the Spotify app (App Remote, Android app only). The first player that handles a song plays it.
     if (backend.spotify) {
       const sp = backend.spotify;
-      engine.addExternalPlayer(new SpotifyInAppPlayer(sharedSpotifyDriver(() => sp.playbackToken())));
+      const inApp = new SpotifyInAppPlayer(sharedSpotifyDriver(() => sp.playbackToken()));
+      if (YT_BACKGROUND) { inApp.resumeOwnPauses = true; if (nativePlayback) inApp.inCall = () => nativePlayback!.callState().then((r) => r.inCall); }
+      engine.addExternalPlayer(inApp);
     }
     if (nativeSpotify && backend.spotify) {
       const sp = backend.spotify;
@@ -84,6 +87,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const sc = id.startsWith('soundcloud:') ? backend.soundcloud?.playbackError : undefined;
       return sc ? sc.call(backend.soundcloud, id).then((reason) => (reason ? { area: 'soundcloud', reason } : null)) : null;
     };
+    controller.findReplacement = backend.youtube ? (t) => findYouTubeReplacement(backend, t) : undefined;
     controller.onListen = (id, outcome, info) => { backend.recordListen(id, outcome, info).then(() => notifyStats(id), (e) => logWarn('playback', `Couldn't save a play count: ${e instanceof Error ? e.message : e}`)); };
     vis = createVisibility((hidden, screenOff) => { if (hidden) youtube.appHidden(); controller.setHidden(hidden, { screenOff }); });
     controller.setHidden(vis.hidden());

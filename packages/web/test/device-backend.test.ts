@@ -1077,6 +1077,22 @@ describe('DeviceBackend likes and saved YouTube songs', () => {
     expect(await b.syncSavedAlbum('Big Mix', 'Tuber', alb(['e', 'a', 'f']))).toEqual({ added: 0, removed: 0 });
   });
 
+  it('replaces a blocked YouTube song by another copy: likes and playlist places move to it', async () => {
+    const { deps } = makeDeps();
+    const b = new DeviceBackend(deps);
+    await b.refreshAll();
+    await b.saveTracks([yt('old')]);
+    await b.setTracksLiked(['youtube:old'], true);
+    const pl = await b.createPlaylist('Mix', ['local:1', 'youtube:old']);
+    expect(await b.replaceSavedTrack('youtube:old', yt('new'))).toBe(true);
+    expect((await b.likes()).tracks.map((t) => t.trackId)).toEqual(['youtube:new']);
+    expect((await b.playlist(pl.id)).entries.map((e) => e.track?.id)).toEqual(['local:1', 'youtube:new']);
+    expect((await b.removedTracks()).tracks.map((t) => t.id)).toContain('youtube:old');
+    // A song that isn't saved is left alone.
+    expect(await b.replaceSavedTrack('youtube:never', yt('other'))).toBe(false);
+    expect((await b.tracks({ q: 'Video other' })).tracks).toHaveLength(0);
+  });
+
   it('saves YouTube songs into the library, mixes them with local songs, and keeps likes across restarts', async () => {
     const { deps } = makeDeps();
     const b = new DeviceBackend(deps);

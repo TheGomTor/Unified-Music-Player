@@ -225,14 +225,45 @@ export class SpotifyInAppPlayer extends SpotifyExternalPlayer {
     document.addEventListener('umpvisible', () => { this.hiddenAt = null; });
   }
   pause() { this.pauseAskedAt = Date.now(); super.pause(); }
+  private stateUri: string | null = null;
   onState(s: SpotifyPlayerState) {
     this.watchVisibility();
+    this.stateUri = s.uri;
     const wasPlaying = this.last !== null && !this.last.paused;
     super.onState(s);
     if (wasPlaying && s.paused && Date.now() - this.pauseAskedAt > 3000 && s.positionMs > 0 && s.positionMs < s.durationMs - 3000) {
       const where = this.hiddenAt !== null ? `${Math.round((Date.now() - this.hiddenAt) / 1000)} s after Tunebridge left the screen` : 'while Tunebridge was on screen';
       logWarn('spotify', `In-app player: Spotify paused by itself at ${Math.round(s.positionMs / 1000)} s, ${where}`);
+      if (this.resumeOwnPauses && this.hiddenAt !== null) void this.resumeLater(this.pauseAskedAt);
+    } else if (!s.paused) this.resumes = 0;
+  }
+
+  /**
+   * Tunebridge 2: a pause Spotify made by itself while Tunebridge was out of sight (a call taking the sound, mostly) is
+   * undone: once any call has ended (checked every 3 s, up to 2 h), unless the user paused or something else started
+   * meanwhile. At most 3 times in a row without playing in between, so a pause that keeps coming back is left alone.
+   */
+  resumeOwnPauses = false;
+  inCall: () => Promise<boolean> = async () => false;
+  private resumes = 0;
+  private async resumeLater(askedAt: number) {
+    if (this.resumes >= 3) { logWarn('spotify', 'In-app player: paused by itself again; not starting it a 4th time'); return; }
+    this.resumes++;
+    const song = this.stateUri;
+    const still = () => this.pauseAskedAt === askedAt && this.last !== null && this.last.paused && song !== null && this.stateUri === song;
+    const started = Date.now();
+    let waitedForCall = false;
+    await new Promise((r) => setTimeout(r, 300));
+    while (still() && Date.now() - started < 2 * 3600_000) {
+      let calling = false;
+      try { calling = await this.inCall(); } catch { calling = false; }
+      if (!calling) break;
+      waitedForCall = true;
+      await new Promise((r) => setTimeout(r, 3000));
     }
+    if (!still()) return;
+    logWarn('spotify', `In-app player: started Spotify again${waitedForCall ? ' after the call ended' : ''}`);
+    this.play();
   }
 }
 

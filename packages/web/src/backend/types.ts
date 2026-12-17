@@ -353,6 +353,8 @@ export interface Backend {
    * put in playlists, browsed and searched. Re-adds them if they were removed. On-device only.
    */
   saveTracks?(tracks: Track[]): Promise<void>;
+  /** Only on-device: a saved song replaced by another copy (likes, playlist places and counts move to it); false if it wasn't saved. */
+  replaceSavedTrack?(oldId: string, track: Track): Promise<boolean>;
   /**
    * A liked YouTube album opened again: make its saved copy match `tracks` (the album as YouTube has it now). Missing
    * songs are saved; saved songs of the album YouTube dropped leave the library, unless also liked or in a playlist.
