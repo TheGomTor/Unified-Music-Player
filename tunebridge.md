@@ -502,7 +502,7 @@ packages/
   doesn't pause the WebView) the controller (`setHidden`) skips YouTube songs so other songs keep playing, and preloads
   past them. YouTube songs are never preloaded. While a YouTube song plays, `player/keepScreen.tsx` keeps the screen on (`PlaybackPlugin.setKeepScreenOn`,
   FLAG_KEEP_SCREEN_ON; Screen Wake Lock in a browser) and dims it after 30 s without a touch (`setDimmed`, window
-  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default).
+  brightness); a full-screen shield eats the waking tap. Settings › YouTube playback (`ump.ytKeepScreenOn.v1`, on by default; 1.x only, Tunebridge 2 has no such card).
   While a YouTube song is current, `ShowOverLockScreen` (keepScreen.tsx, `ump.ytLockScreen.v1`, on by default) calls
   `PlaybackPlugin.setShowWhenLocked` so the player shows over the lock screen. The power button can't be stopped:
   `MainActivity.onStop` sends `umpscreenoff` before `umphidden` when the screen is off, `createVisibility` reports
