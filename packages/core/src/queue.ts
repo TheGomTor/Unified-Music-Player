@@ -1,5 +1,5 @@
 import type { Track } from './track';
-import { mulberry32, shuffled } from './random';
+import { mulberry32, shuffled, spreadShuffle } from './random';
 
 /**
  * Pure, immutable playback-queue state machine.
@@ -36,7 +36,9 @@ export interface QueueState {
 }
 
 export type QueueAction =
-  | { type: 'set'; tracks: Track[]; startIndex?: number }
+  /** With shuffle on: `shuffleStart` starts on the first song of the new order instead of `startIndex`; `recent` (song ids
+   *  heard lately) go towards the end. */
+  | { type: 'set'; tracks: Track[]; startIndex?: number; shuffleStart?: boolean; recent?: readonly string[] }
   | { type: 'enqueue'; tracks: Track[] }
   | { type: 'playNext'; tracks: Track[] }
   | { type: 'remove'; uid: string }
@@ -44,7 +46,7 @@ export type QueueAction =
   | { type: 'jump'; uid: string }
   | { type: 'next'; auto?: boolean }
   | { type: 'previous' }
-  | { type: 'setShuffle'; shuffle: boolean }
+  | { type: 'setShuffle'; shuffle: boolean; recent?: readonly string[] }
   | { type: 'setRepeat'; repeat: RepeatMode }
   | { type: 'cycleRepeat' }
   | { type: 'clear' };
@@ -107,10 +109,22 @@ function rng(s: QueueState): { rand: () => number; seed: number } {
   return { rand, seed };
 }
 
-/** Shuffle so that `pinnedUid` (if any) is first and the rest are random. */
-function shuffleOrder(uids: string[], pinnedUid: string | null, rand: () => number): string[] {
-  const rest = uids.filter((u) => u !== pinnedUid);
-  const sh = shuffled(rest, rand);
+const fold = (v: string | null | undefined) => (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const spreadKeys = (i: QueueItem) => {
+  const artist = fold(i.track.albumArtist || i.track.artist);
+  return { artist, album: `${artist}\u0000${fold(i.track.album)}` };
+};
+
+/**
+ * Smart shuffle: `pinnedUid` (if any) first, then the rest in a random order spread by artist and album, with songs heard
+ * lately (`recent`) after the others.
+ */
+function shuffleOrder(items: QueueItem[], pinnedUid: string | null, rand: () => number, recent: readonly string[] = []): string[] {
+  const heard = new Set(recent);
+  const rest = items.filter((i) => i.uid !== pinnedUid);
+  const fresh = rest.filter((i) => !heard.has(i.track.id));
+  const later = rest.filter((i) => heard.has(i.track.id));
+  const sh = [...spreadShuffle(fresh, rand, spreadKeys), ...spreadShuffle(later, rand, spreadKeys)].map((i) => i.uid);
   return pinnedUid ? [pinnedUid, ...sh] : sh;
 }
 
@@ -125,7 +139,7 @@ export function queueReducer(s: QueueState, a: QueueAction): QueueState {
       const uids = items.map((i) => i.uid);
       if (!s.shuffle) return { ...s, items, order: uids, position: start, ended: false, nextUid };
       const { rand, seed } = rng(s);
-      return { ...s, items, order: shuffleOrder(uids, uids[start], rand), position: 0, ended: false, nextUid, seed };
+      return { ...s, items, order: shuffleOrder(items, a.shuffleStart ? null : uids[start], rand, a.recent), position: 0, ended: false, nextUid, seed };
     }
 
     case 'enqueue': {
@@ -204,7 +218,8 @@ export function queueReducer(s: QueueState, a: QueueAction): QueueState {
       if (s.shuffle && p === 0 && s.position === s.order.length - 1 && s.order.length > 1) {
         const { rand, seed } = rng(s);
         const last = s.order[s.position];
-        let order = shuffled(s.order, rand);
+        const byUid = new Map(s.items.map((i) => [i.uid, i]));
+        let order = shuffleOrder(s.order.map((u) => byUid.get(u)!).filter(Boolean), null, rand);
         // Avoid replaying the same track back-to-back.
         if (order[0] === last) order = [...order.slice(1), last];
         return { ...s, order, position: 0, seed, ended: false };
@@ -224,7 +239,7 @@ export function queueReducer(s: QueueState, a: QueueAction): QueueState {
       const cur = currentItem(s);
       if (a.shuffle) {
         const { rand, seed } = rng(s);
-        const order = shuffleOrder(s.items.map((i) => i.uid), cur?.uid ?? null, rand);
+        const order = shuffleOrder(s.items, cur?.uid ?? null, rand, a.recent);
         return { ...s, shuffle: true, order, position: cur ? 0 : -1, seed };
       }
       const order = s.items.map((i) => i.uid);

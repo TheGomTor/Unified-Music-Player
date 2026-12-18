@@ -76,6 +76,13 @@ packages/
   and tokens never reach the client, and the engine never branches on source type (except YouTube songs, which it hands
   to YouTube's visible player; see YouTube Music below).
 - **Queue logic is a pure reducer in `core`.** It is exhaustively unit-tested; the controller is thin glue.
+- **Smart shuffle** (core `spreadShuffle` in `random.ts`, `shuffleOrder` in `queue.ts`): every shuffle (Shuffle buttons, the shuffle
+  switch, a repeat-all wrap) is a new random order spread by artist and album (the next song is the first of the next 40 random
+  candidates by another artist, else from another album; an artist with half or more of the songs left comes next where it can),
+  with songs in Recently played (`recent` = the player's history, 50) after the others. Shuffle buttons call
+  `controller.shuffleTracks(tracks)`: the order's first song starts (`set` with `shuffleStart`), so it isn't one heard lately; a
+  tapped song with shuffle on still plays first. Play/Shuffle on Library › Songs and Home's Shuffle take **every** matching song
+  (`allTracks` in `pages/shared.tsx`, pages of 1,000; `PlayRow loadAll`), not just the 200 loaded on screen.
 - **Gapless:** the controller preloads `peekNext()` on the standby element and swaps on `ended`. This is
   near-gapless (no network or decoder start-up gap), not sample-accurate: true sample-accurate gapless
   would need Web Audio decoding of whole files, which doesn't work for long or remote streams.

@@ -550,6 +550,16 @@ export class PlayerController {
   // ---------- public API ----------
   /** The user started playback: from now on a failing song is reported (quiet skipping is only for the restored song). */
   private userStarted() { this.quietErrors = false; this.consecutiveErrors = 0; this.stopStationRetry(); }
+  /** Songs heard lately (Recently played), which a shuffle puts towards the end. */
+  private recentIds(): string[] { return this.history.map((t) => t.id); }
+  /** Shuffle: a new smart order every time, starting on a song not heard lately. */
+  shuffleTracks(tracks: Track[]) {
+    if (!tracks.length) return;
+    this.userStarted();
+    this.movedOn = true;
+    if (!this.queue.shuffle) this.queue = { ...this.queue, shuffle: true };
+    this.apply({ type: 'set', tracks, shuffleStart: true, recent: this.recentIds() }, { forceReload: true });
+  }
   playTracks(tracks: Track[], startIndex = 0) {
     this.userStarted();
     this.movedOn = true;
@@ -669,7 +679,7 @@ export class PlayerController {
 
   setVolume(v: number) { this.engine.setVolume(v); this.persist(); }
   setMuted(m: boolean) { this.engine.setMuted(m); this.persist(); }
-  setShuffle(on: boolean) { this.apply({ type: 'setShuffle', shuffle: on }); }
+  setShuffle(on: boolean) { this.apply({ type: 'setShuffle', shuffle: on, recent: this.recentIds() }); }
   toggleShuffle() { this.setShuffle(!this.queue.shuffle); }
   setRepeat(r: RepeatMode) { this.apply({ type: 'setRepeat', repeat: r }); }
   cycleRepeat() { this.apply({ type: 'cycleRepeat' }); }

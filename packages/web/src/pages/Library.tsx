@@ -12,7 +12,7 @@ import { RemovedList } from '../components/RemovedList';
 import { Artwork, useDebounced } from '../components/common';
 import { Icon } from '../ui/icons';
 import { go, href, type LibraryTab } from '../ui/router';
-import { PageHead, PlayRow, plural, useLoad } from './shared';
+import { PageHead, PlayRow, allTracks, plural, useLoad } from './shared';
 import { LikedTab } from './Liked';
 import { GenresTab, YearsTab } from './Browse';
 import { FoldersTab } from './Folders';
@@ -231,7 +231,7 @@ function Songs({ q, source }: { q: string; source: SourceFilter }) {
       {sel.selected
         ? <SelectBar sel={sel} noun="songs" action="Edit info" icon="edit" onAction={() => setEditing(true)} />
         : <>
-          <PlayRow tracks={tracks} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={
+          <PlayRow tracks={tracks} loadAll={tracks.length < data.total ? () => allTracks({ q, source, sort }) : undefined} title={q ? `Songs matching “${q}”` : 'All songs'} subtitle={plural(data.total, 'song')} extra={
             <select className="select" value={sort} onChange={(e) => setSort(cleanTrackSort(e.target.value))} aria-label="Sort songs">
               {TRACK_SORTS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
             </select>} />

@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Logo } from '../ui/Logo';
 import type { Track } from '@ump/core';
+import type { TracksQuery } from '../backend/types';
+import { backend } from '../backend';
 import { usePlayer } from '../player/PlayerContext';
 import { Icon } from '../ui/icons';
 import { goBack } from '../ui/router';
@@ -30,15 +32,29 @@ export function PageHead({ title, back, actions, sub, brand }: { title?: string;
   return brand ? <div className="page-head-wrap"><Brand />{head}</div> : head;
 }
 
-/** Play / Shuffle / ⋯ row for albums, artists, playlists and lists of songs. */
-export function PlayRow({ tracks, title, subtitle, extra }: { tracks: Track[]; title: string; subtitle?: string; extra?: ReactNode }) {
+/** Every song a library query finds, page by page (a page on screen holds only the first 200). */
+export async function allTracks(query: Omit<TracksQuery, 'limit' | 'offset'>): Promise<Track[]> {
+  const out: Track[] = [];
+  for (;;) {
+    const page = await backend.tracks({ ...query, limit: 1000, offset: out.length });
+    out.push(...page.tracks);
+    if (!page.tracks.length || out.length >= page.total) return out;
+  }
+}
+
+/**
+ * Play / Shuffle / ⋯ row for albums, artists, playlists and lists of songs. `loadAll` gives every song when `tracks` is only
+ * the part loaded on screen, so Play and Shuffle take the whole list.
+ */
+export function PlayRow({ tracks, title, subtitle, extra, loadAll }: { tracks: Track[]; title: string; subtitle?: string; extra?: ReactNode; loadAll?: () => Promise<Track[]> }) {
   const player = usePlayer();
   const openMenu = useTrackMenu();
   const n = tracks.length;
+  const whole = async () => (loadAll ? loadAll().catch(() => tracks) : tracks);
   return (
     <div className="play-row">
-      <button className="play-btn lg accent" disabled={!n} onClick={() => { player.setShuffle(false); player.playTracks(tracks, 0); }} aria-label={`Play ${title}`}><Icon name="play" size={28} /></button>
-      <button className="pill" disabled={!n} onClick={() => { player.setShuffle(true); player.playTracks(tracks, Math.floor(Math.random() * n)); }}><Icon name="shuffle" size={18} /> Shuffle</button>
+      <button className="play-btn lg accent" disabled={!n} onClick={async () => { const all = await whole(); player.setShuffle(false); player.playTracks(all, 0); }} aria-label={`Play ${title}`}><Icon name="play" size={28} /></button>
+      <button className="pill" disabled={!n} onClick={async () => player.shuffleTracks(await whole())}><Icon name="shuffle" size={18} /> Shuffle</button>
       {extra}
       <button className="icon-btn" disabled={!n} aria-label="More actions" onClick={() => openMenu({ tracks, title, subtitle, allowRemove: false })}><Icon name="more" /></button>
     </div>
