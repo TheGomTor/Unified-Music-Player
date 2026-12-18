@@ -25,6 +25,7 @@ import { GoogleDriveService, type CloudFolderService } from './drive';
 import { OneDriveService } from './onedrive';
 import { FunkwhaleService } from './funkwhale';
 import type { ImportWriter } from './playlistImport';
+import { youTubeCopy } from '../youtube/replacement';
 import { DeviceArt, type ArtOptions } from './deviceArt';
 import { SharedPlaylists } from './sharedPlaylists';
 import { logError, logInfo, logWarn } from '../log/errorLog';
@@ -338,14 +339,23 @@ export class DeviceBackend implements Backend {
       saveTracks: (tracks) => this.saveTracks(tracks, false),
       like: async (ids) => { await this.setTracksLiked(ids, true); },
       playlistExists: async (id) => { await this.ready; return this.playlistStore.has(id); },
-      createPlaylist: async (name, ids, source) => {
-        const p = await this.createPlaylist(name, ids);
+      createPlaylist: async (name, entries, source) => {
+        const p = await this.createPlaylist(name);
         this.playlistStore.setSource(p.id, source);
+        await this.importEntries(p.id, entries);
         await this.persistPlaylists();
         this.emit();
         return p.id;
       },
-      setPlaylist: async (id, ids) => { await this.setPlaylistEntries(id, ids); this.emit(); },
+      setPlaylist: async (id, entries) => { await this.importEntries(id, entries); this.emit(); },
+      available: async (ids) => { await this.ready; return new Set(this.catalog.getMany(ids).keys()); },
+      replacement: async (track, search) => {
+        await this.ready;
+        const same = this.findSame(track);
+        const here = same && same !== track.id ? this.catalog.getMany([same]).get(same) : undefined;
+        if (here) return here;
+        return isYouTubeTrack(track) ? youTubeCopy(this.youtube, track, Date.now(), search) : null;
+      },
       markSource: async (id, source) => {
         await this.ready;
         const cur = this.playlistStore.toJSON().playlists.find((p) => p.id === id)?.source;
@@ -903,6 +913,8 @@ export class DeviceBackend implements Backend {
     // Songs removed from the library since stay out.
     return this.edited(id, this.mutate(() => this.playlistStore.restoreEntries(id, entries.filter((e) => !this.removed.has(e.trackId)))));
   }
+  /** An imported playlist's places as the service has them: songs hidden here stay, shown as unavailable. */
+  private importEntries(id: number, entries: EntrySnapshot[]) { return this.edited(id, this.mutate(() => this.playlistStore.restoreEntries(id, entries))); }
   appendToPlaylist(id: number, trackIds: string[]) { return this.edited(id, this.mutate(() => this.playlistStore.append(id, trackIds))); }
   async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); await this.shared?.leave(id); }
 

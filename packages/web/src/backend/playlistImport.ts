@@ -1,6 +1,6 @@
 import type { PlaylistSource, Track } from '@ump/core';
 import type { ImportChoice, ImportProgress } from './types';
-import { logError, logWarn } from '../log/errorLog';
+import { logError, logInfo, logWarn } from '../log/errorLog';
 
 export const LIKED_ID = 'liked';
 
@@ -19,10 +19,22 @@ export interface ImportWriter {
   saveTracks(tracks: Track[]): Promise<void>;
   like(trackIds: string[]): Promise<void>;
   playlistExists(id: number): Promise<boolean>;
-  createPlaylist(name: string, trackIds: string[], source: PlaylistSource): Promise<number>;
-  setPlaylist(id: number, trackIds: string[]): Promise<void>;
+  createPlaylist(name: string, entries: ImportEntry[], source: PlaylistSource): Promise<number>;
+  setPlaylist(id: number, entries: ImportEntry[]): Promise<void>;
+  /** Which of these songs show in the library (not removed, deleted for good or otherwise hidden). */
+  available(trackIds: string[]): Promise<Set<string>>;
+  /** A working copy of a song that's hidden here: the same song in the library, else (YouTube) another upload. */
+  replacement(track: Track, search: boolean): Promise<Track | null>;
   markSource(id: number, source: PlaylistSource): Promise<void>;
 }
+
+/** A playlist place; a song that isn't available keeps its title/artist and shows as unavailable. */
+export interface ImportEntry { trackId: string; title: string | null; artist: string | null }
+
+/** At most this many online searches for working copies per import (YouTube: 100 quota units each). */
+export const IMPORT_COPY_SEARCHES = 10;
+
+export interface ImportTally { replaced: number; unavailable: number; searches: number }
 
 /** The user's library on a streaming service. */
 export interface RemoteLibrary {
@@ -107,26 +119,43 @@ export class PlaylistImport {
     this.emit();
   }
 
-  private async importPlaylist(w: ImportWriter, st: ImportState, id: string, name: string): Promise<void> {
+  private async importPlaylist(w: ImportWriter, st: ImportState, id: string, name: string, tally: ImportTally): Promise<void> {
     const tracks = await this.remote.playlistTracks(id);
     await w.saveTracks(tracks);
-    const ids = tracks.map((t) => t.id);
+    const ok = await w.available(tracks.map((t) => t.id));
+    const entries: ImportEntry[] = [];
+    const copies: Track[] = [];
+    let replaced = 0, unavailable = 0;
+    for (const t of tracks) {
+      if (ok.has(t.id)) { entries.push({ trackId: t.id, title: t.title, artist: t.artist }); continue; }
+      // Hidden here (removed, deleted for good, or swapped after YouTube blocked it): a working copy takes its place.
+      const search = tally.searches < IMPORT_COPY_SEARCHES;
+      const copy = await w.replacement(t, search).catch(() => null);
+      if (search && t.providerId === 'youtube') tally.searches++;
+      if (copy && copy.id !== t.id) { copies.push(copy); entries.push({ trackId: copy.id, title: copy.title, artist: copy.artist }); replaced++; }
+      else { entries.push({ trackId: t.id, title: t.title, artist: t.artist }); unavailable++; }
+    }
+    if (copies.length) await w.saveTracks(copies);
     const source: PlaylistSource = { service: this.service, remoteId: id };
     const known = st.playlistMap[id];
     if (known && (await w.playlistExists(known.appId))) {
-      await w.setPlaylist(known.appId, ids);
+      await w.setPlaylist(known.appId, entries);
       await w.markSource(known.appId, source);
     } else {
-      st.playlistMap[id] = { appId: await w.createPlaylist(name, ids, source) };
+      st.playlistMap[id] = { appId: await w.createPlaylist(name, entries, source) };
     }
+    tally.replaced += replaced;
+    tally.unavailable += unavailable;
+    if (replaced || unavailable) logInfo('import', `"${name}": ${replaced} replaced with a working copy, ${unavailable} unavailable`);
   }
 
   /** Imports the picked ones (`liked` = liked songs). Already-imported playlists are updated. */
-  async importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped: { name: string; reason: string }[] }> {
+  async importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped: { name: string; reason: string }[]; replaced: number; unavailable: number }> {
     const want = new Set(ids);
     let playlists = 0;
     let likes = 0;
     const skipped: { name: string; reason: string }[] = [];
+    const tally: ImportTally = { replaced: 0, unavailable: 0, searches: 0 };
     await this.go('Starting…', async (w, st) => {
       if (want.has(LIKED_ID)) {
         const liked = await this.remote.liked((n, total) => { this.run.progress = `${this.remote.likedName} ${n}${total ? `/${total}` : ''}`; this.emit(); });
@@ -145,7 +174,7 @@ export class PlaylistImport {
         this.emit();
         // One playlist the service won't share doesn't stop the others.
         try {
-          await this.importPlaylist(w, st, pl.id, pl.name);
+          await this.importPlaylist(w, st, pl.id, pl.name, tally);
           playlists++;
         } catch (e) {
           const reason = (e as Error).message;
@@ -155,7 +184,7 @@ export class PlaylistImport {
       }
       st.playlists = Object.keys(st.playlistMap).length;
     });
-    return { playlists, likes, skipped };
+    return { playlists, likes, skipped, replaced: tally.replaced, unavailable: tally.unavailable };
   }
 
   /** Re-fetches one imported playlist (our playlist id) from the service. */
@@ -164,7 +193,7 @@ export class PlaylistImport {
     if (!pl) throw new Error(`This playlist is no longer in your ${this.service === 'spotify' ? 'Spotify' : 'YouTube'} library`);
     await this.go(`Updating ${pl.name}…`, async (w, st) => {
       st.playlistMap[remoteId] = { appId };
-      await this.importPlaylist(w, st, remoteId, pl.name);
+      await this.importPlaylist(w, st, remoteId, pl.name, { replaced: 0, unavailable: 0, searches: 0 });
     });
   }
 }

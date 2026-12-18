@@ -34,13 +34,16 @@ export function ImportPicker({ open, onClose, source, service }: { open: boolean
       await Promise.all([reloadPlaylists(), refreshLikes()]).catch(() => {});
       const parts = [r.playlists ? plural(r.playlists, 'playlist') : '', r.likes ? plural(r.likes, 'new liked song') : ''].filter(Boolean);
       const skipped = r.skipped ?? [];
+      // Songs hidden here (removed, or blocked by YouTube) keep their place: swapped for a working copy, else unavailable.
+      const notes = [r.replaced ? `${plural(r.replaced, 'song')} swapped for a working copy` : '', r.unavailable ? `${plural(r.unavailable, 'song')} unavailable` : ''].filter(Boolean);
+      const extra = notes.length ? `. ${notes.join(', ')}` : '';
       if (skipped.length) {
         // Keep the sheet open so it's clear which ones didn't come across, and why.
-        if (parts.length) toast(`Imported ${parts.join(' and ')} from ${service}`);
+        if (parts.length) toast(`Imported ${parts.join(' and ')} from ${service}${extra}`);
         setError(`${skipped.length === 1 ? `"${skipped[0].name}" couldn't be imported` : `${skipped.length} playlists couldn't be imported: ${skipped.map((x) => `"${x.name}"`).join(', ')}`}. ${skipped[0].reason}`);
         return;
       }
-      toast(parts.length ? `Imported ${parts.join(' and ')} from ${service}` : `Up to date with ${service}`);
+      toast(parts.length ? `Imported ${parts.join(' and ')} from ${service}${extra}` : `Up to date with ${service}${extra}`);
       onClose();
     } catch (e) {
       setError((e as Error).message);

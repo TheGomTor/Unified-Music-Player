@@ -1,5 +1,5 @@
 import { pickYouTubeReplacement, replacementQuery, type Track } from '@ump/core';
-import type { Backend } from '../backend/types';
+import type { Backend, YouTubeSource } from '../backend/types';
 import { logWarn } from '../log/errorLog';
 
 /**
@@ -19,20 +19,26 @@ function save(m: Memo) {
   try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* full: forget */ }
 }
 
-export async function findYouTubeReplacement(backend: Backend, track: Track, now = Date.now()): Promise<Track | null> {
-  const yt = backend.youtube;
+/**
+ * Another playable upload of the same song, remembered like above. `search` false = only a remembered answer (no
+ * quota spent). Nothing in the library changes here.
+ */
+export async function youTubeCopy(yt: Pick<YouTubeSource, 'hasKey' | 'search'> | undefined, track: Track, now = Date.now(), search = true): Promise<Track | null> {
   if (!yt || !(await yt.hasKey())) return null;
   const memo = load();
   const known = memo[track.id];
-  let found: Track | null = null;
-  if (known && 'track' in known) found = known.track;
-  else if (known && 'none' in known && now - known.none < NONE_DAYS * 86_400_000) return null;
-  else {
-    const page = await yt.search(replacementQuery(track));
-    found = pickYouTubeReplacement(track, page.items);
-    memo[track.id] = found ? { track: found } : { none: now };
-    save(memo);
-  }
+  if (known && 'track' in known) return known.track;
+  if (known && 'none' in known && now - known.none < NONE_DAYS * 86_400_000) return null;
+  if (!search) return null;
+  const page = await yt.search(replacementQuery(track));
+  const found = pickYouTubeReplacement(track, page.items);
+  memo[track.id] = found ? { track: found } : { none: now };
+  save(memo);
+  return found;
+}
+
+export async function findYouTubeReplacement(backend: Backend, track: Track, now = Date.now()): Promise<Track | null> {
+  const found = await youTubeCopy(backend.youtube, track, now);
   if (!found) return null;
   try { await backend.replaceSavedTrack?.(track.id, found); } catch (e) {
     logWarn('playback', `Couldn't move "${track.title}" to its other copy in the library: ${e instanceof Error ? e.message : String(e)}`, track.id);

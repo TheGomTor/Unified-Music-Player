@@ -875,6 +875,11 @@ packages/
   Discover Weekly: 403) is skipped with its reason (`importSelected` → `skipped`, logged under "import") and the others still
   come across; the picker stays open listing them. Spotify playlist songs are read from `/playlists/{id}/items`, falling back to
   `/tracks` on 403/404.
+  **Songs hidden here** (removed, deleted for good, or swapped after YouTube blocked them) don't stop a playlist any more: each
+  keeps its place, taken by a working copy when one is found (`ImportWriter.replacement`: the same song in the library by
+  `duplicateKey`, else for YouTube songs another upload via `youTubeCopy` in `youtube/replacement.ts`, sharing the blocked-song memo
+  `ump.ytReplaced.v1`; at most `IMPORT_COPY_SEARCHES` = 10 searches per import), else shown unavailable with its title/artist
+  (written with `restoreEntries`, `importEntries`). The import's message says how many were swapped / unavailable (logged under "import").
   AppData reloads playlists whenever the library changes, so imports show without a restart.
 - **Sign in with Google for YouTube** (brought back from the `phase-3` branch; `GooglePlugin.java` with
   `play-services-auth` `AuthorizationClient`, scope `youtube.readonly`; consent shown through `WriteConsentActivity`,
@@ -1164,6 +1169,8 @@ See `.env.example`. Summary:
 - `core/test/sharedPlaylist.test.ts`, `web/test/shared-playlists.test.ts` (shared playlists, two phones on a fake Drive): merging in
   time order, markers for removed places, clocks out of step, edits as changes, broken files, links, share/join/edit at once/rename,
   own files matched by title, restart, leave, offline edits kept.
+- `web/test/youtube-account.test.ts` (import): a playlist with removed, deleted and blocked songs imports; copies from the library or
+  YouTube take their place, the rest show unavailable, no repeat search at the next update.
 - `web/test/setup-assistant.test.ts`: the assistant shows only on a new install; existing data marks an existing user.
 - `web/test/device-backend.test.ts` (covers) + `web/test/pick-image.test.ts`: cover written and shown from the file, new address per
   change, kept across a restart, reset, refusal, other songs of the album unchanged; picture size.

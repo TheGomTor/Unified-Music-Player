@@ -38,7 +38,7 @@ export interface PlaylistImporter {
   /** Liked songs and the user's playlists on the service. */
   importChoices(): Promise<ImportChoice[]>;
   /** Liked songs become likes (new ones only); playlists go to Playlists, marked with the service (re-imported ones are updated). */
-  importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped?: { name: string; reason: string }[] }>;
+  importSelected(ids: string[]): Promise<{ playlists: number; likes: number; skipped?: { name: string; reason: string }[]; replaced?: number; unavailable?: number }>;
   /** Fetches an imported playlist again (app playlist id + the service's playlist id from its `source`). */
   updatePlaylist(appId: number, remoteId: string): Promise<void>;
 }
