@@ -926,6 +926,12 @@ packages/
   edit both together. The dashboard steps were written without access to the live sites; fix them if a user reports a
   different button name.
 
+## Planned: Windows desktop app (parked until the owner's go-ahead)
+Tunebridge 2 on Windows with Electron, owner only, unsigned. Plan and work list: `docs/plans/windows-desktop.md` (desktop shell +
+`DesktopBackend` replacing the Capacitor plugins and `/_ump_*` proxies, PC music files via the server's scanner and tag editor,
+streaming services one per chunk (Spotify needs Widevine via castLabs Electron), phone ↔ PC library sync (simple Drive-file merge
+or a proper change log, to be decided), Windows extras, CI installer + electron-updater). Branch `windows-desktop-plan`, not merged.
+
 ## Planned: phase 7 (agreed order, one chunk at a time, each its own branch and APK)
 1. [done] Lyrics fixes: search and pick, add your own + share on LRCLIB, lyrics colours (see "Lyrics").
 1b. [done] TIDAL songs through TIDAL's embed player with a Nostr key (Tunebridge 2 only, see "TIDAL embed").

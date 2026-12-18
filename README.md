@@ -101,6 +101,12 @@ Apple developer account), Deezer (only 30-second previews), Amazon Music and Pan
 - Plain-language error messages with a fix button, an **error log** you can share, a crash screen, **Storage** (sizes, clear
   caches, weekly tidy-up), and links that open inside the app so the music doesn't stop.
 
+## Planned: Windows desktop app (parked)
+
+Tunebridge 2 as a Windows app (Electron), for the owner's own PC: music files on the PC, the streaming services, the
+same library as the phone, media keys, tray and auto-update. Nothing is built yet; it waits for the go-ahead. The work
+list is in [docs/plans/windows-desktop.md](docs/plans/windows-desktop.md).
+
 ## Computer version
 
 The same UI with a small Node server that scans a music folder and streams it (plus a Subsonic server if configured).
