@@ -53,6 +53,7 @@ function createBackend(): Backend {
   });
   // Plays waiting for Last.fm/ListenBrainz are retried in the background.
   backend.scrobble.start();
+  backend.shared?.start();
   // Songs of streaming services switched off in Settings are hidden until switched back on.
   backend.setHiddenProviders(streamingOff());
   subscribeStreamingOn(() => backend.setHiddenProviders(streamingOff()));

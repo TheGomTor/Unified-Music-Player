@@ -218,7 +218,7 @@ export const nativeTidal: TidalNative | null = Capacitor.isNativePlatform() ? Ti
 export interface GoogleNative {
   available(): Promise<{ available: boolean }>;
   /** A current access token; interactive=false never shows a screen (rejects with code NEEDS_SIGN_IN). */
-  authorize(o: { interactive: boolean; scope?: 'youtube' | 'drive' }): Promise<{ token: string }>;
+  authorize(o: { interactive: boolean; scope?: 'youtube' | 'drive' | 'driveFull' }): Promise<{ token: string }>;
 }
 
 /** Google Drive songs on the phone (DrivePlugin.java); streaming is MediaWebViewClient's /_ump_drive_/. */
@@ -266,6 +266,8 @@ export interface DiagnosticsNative {
   /** The report of a crash since the last start (then forgotten). */
   takeCrash(): Promise<{ report?: string; at?: number }>;
   shareText(o: { text: string; fileName: string; title?: string; mimeType?: string }): Promise<void>;
+  /** Shares a line of text through Android's share sheet (newer builds only). */
+  shareLink?(o: { text: string; title?: string }): Promise<void>;
 }
 const DiagnosticsJs = registerPlugin<DiagnosticsNative>('Diagnostics');
 /** Present only inside the Android app. */

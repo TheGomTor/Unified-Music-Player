@@ -20,6 +20,7 @@ import { SelectBar, useSelection } from '../components/Select';
 import { useRemoveFromLibrary } from '../components/RemoveSongs';
 import { BatchEditSheet } from '../components/BatchEdit';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { JoinSheet } from '../components/SharedPlaylist';
 
 const TAB_LABEL: Record<LibraryTab, string> = { playlists: 'Playlists', liked: 'Liked', albums: 'Albums', artists: 'Artists', genres: 'Genres', years: 'Years', folders: 'Folders', songs: 'Songs', removed: 'Removed' };
 const SOURCE_LABEL: Record<SourceFilter, string> = { all: 'All', local: backendLocalLabel(), streaming: 'Streaming' };
@@ -80,6 +81,7 @@ export function Library({ tab: routeTab }: { tab: LibraryTab | null }) {
 function Playlists() {
   const { playlists, smartPlaylists, reloadPlaylists, toast } = useAppData();
   const [editor, setEditor] = useState(false);
+  const [joining, setJoining] = useState(false);
   const importM3U = useImportM3U();
   const create = async () => {
     const name = window.prompt('Playlist name');
@@ -99,13 +101,18 @@ function Playlists() {
         <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="sparkle" size={26} /></span>
         <span className="trow-text"><span className="trow-title">New smart playlist</span><span className="trow-sub">Fills itself from rules: plays, ratings, dates, genre…</span></span>
       </button>
+      {backend.shared?.available && <button className="link-row" onClick={() => setJoining(true)}>
+        <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="shared" size={26} /></span>
+        <span className="trow-text"><span className="trow-title">Join a shared playlist</span><span className="trow-sub">Paste the link someone sent you</span></span>
+      </button>}
+      <JoinSheet open={joining} onClose={() => setJoining(false)} />
       <button className="link-row" onClick={() => void importM3U()}>
         <span className="pl-tile add" style={{ width: 56, height: 56 }}><Icon name="listPlus" size={26} /></span>
         <span className="trow-text"><span className="trow-title">Import a playlist file</span><span className="trow-sub">.m3u / .m3u8 from another player or computer</span></span>
       </button>
       {smartPlaylists.map((p) => <LinkRow key={p.id} to={href.smart(p.id)} art={<PlaylistTile name={p.name} size={56} art={p.art} smart />} title={p.name} sub={`Smart playlist · ${plural(p.trackCount, 'song')}`} />)}
       <SmartEditor open={editor} onClose={() => setEditor(false)} onSaved={(p) => { setEditor(false); void reloadPlaylists(); toast(`Created ${p.name}`); go(href.smart(p.id)); }} />
-      {playlists.map((p) => <LinkRow key={p.id} to={href.playlist(p.id)} art={<PlaylistTile name={p.name} size={56} art={p.art} source={p.source} />} title={p.name} sub={`${p.source ? `${SOURCE_NAME[p.source.service]} playlist` : 'Playlist'} · ${plural(p.trackCount, 'song')}`} />)}
+      {playlists.map((p) => <LinkRow key={p.id} to={href.playlist(p.id)} art={<PlaylistTile name={p.name} size={56} art={p.art} source={p.source} />} title={p.name} sub={`${p.source ? (p.source.service === 'shared' ? 'Shared playlist' : `${SOURCE_NAME[p.source.service]} playlist`) : 'Playlist'} · ${plural(p.trackCount, 'song')}`} />)}
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { shareM3U } from '../components/M3u';
 import { go, href } from '../ui/router';
 import { PageHead, PlayRow, formatLong, plural } from './shared';
 import { ErrorNotice } from '../components/ErrorNotice';
+import { SharedPanel, ShareSheet } from '../components/SharedPlaylist';
 
 export function PlaylistPage({ id }: { id: number }) {
   const player = usePlayer();
@@ -21,6 +22,7 @@ export function PlaylistPage({ id }: { id: number }) {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sharing, setSharing] = useState(false);
   // Selection keys are entry positions (a song can be in a playlist twice).
   const sel = useSelection(pl ? pl.entries.map((e) => String(e.position)) : []);
 
@@ -61,7 +63,8 @@ export function PlaylistPage({ id }: { id: number }) {
     const name = window.prompt('Rename playlist', pl.name);
     if (name?.trim()) { setPl(await backend.renamePlaylist(id, name)); await reloadPlaylists(); }
   };
-  const importer = pl.source ? (pl.source.service === 'spotify' ? backend.spotify : pl.source.service === 'soundcloud' ? backend.soundcloud : backend.youtubeAccount) : undefined;
+  const isShared = pl.source?.service === 'shared';
+  const importer = pl.source && !isShared ? (pl.source.service === 'spotify' ? backend.spotify : pl.source.service === 'soundcloud' ? backend.soundcloud : backend.youtubeAccount) : undefined;
   // Imported playlists change only when the user asks.
   const update = async () => {
     if (!pl.source || !importer) return;
@@ -71,8 +74,10 @@ export function PlaylistPage({ id }: { id: number }) {
     finally { setBusy(false); }
   };
   const remove = async () => {
-    if (!window.confirm(`Delete playlist "${pl.name}"? The songs stay in your library.`)) return;
-    await backend.deletePlaylist(id); await reloadPlaylists(); toast(`Deleted ${pl.name}`); go(href.library('playlists'));
+    if (!window.confirm(isShared
+      ? `Leave the shared playlist "${pl.name}"? It's removed from this phone; the others keep it, with the songs you added.`
+      : `Delete playlist "${pl.name}"? The songs stay in your library.`)) return;
+    await backend.deletePlaylist(id); await reloadPlaylists(); toast(isShared ? `Left ${pl.name}` : `Deleted ${pl.name}`); go(href.library('playlists'));
   };
 
   return (
@@ -83,17 +88,20 @@ export function PlaylistPage({ id }: { id: number }) {
       <div className="detail-hero">
         <div className="detail-art"><PlaylistTile name={pl.name} art={art} source={pl.source} /></div>
         <div className="detail-text">
-          <span className="eyebrow">{pl.source ? <><Icon name={pl.source.service} size={13} /> {SOURCE_NAME[pl.source.service]} playlist</> : 'Playlist'}</span>
+          <span className="eyebrow">{pl.source ? <><Icon name={pl.source.service} size={13} /> {isShared ? 'Shared playlist' : `${SOURCE_NAME[pl.source.service]} playlist`}</> : 'Playlist'}</span>
           <h1>{pl.name}</h1>
           <span className="muted small">{[art.genre ? `Mostly ${art.genre}` : null, plural(pl.entries.length, 'song'), total ? formatLong(total) : null, unavailable ? `${unavailable} unavailable` : null].filter(Boolean).join(' · ')}</span>
         </div>
       </div>
+      {isShared && <SharedPanel playlistId={id} name={pl.name} onSynced={load} />}
+      <ShareSheet open={sharing} playlistId={id} name={pl.name} onClose={() => setSharing(false)} onShared={() => { void load(); void reloadPlaylists(); }} />
       {editing ? (
         <>
           <div className="row-gap">
             <button className="pill" onClick={rename}><Icon name="edit" size={16} /> Rename</button>
             <button className="pill" onClick={() => void shareM3U(playable.map((t) => t.id), pl.name, toast)}><Icon name="listPlus" size={16} /> Export as M3U</button>
-            <button className="pill danger" onClick={remove}><Icon name="trash" size={16} /> Delete playlist</button>
+            {!pl.source && backend.shared?.available && <button className="pill" onClick={() => setSharing(true)}><Icon name="shared" size={16} /> Share with others</button>}
+            <button className="pill danger" onClick={remove}><Icon name="trash" size={16} /> {isShared ? 'Leave shared playlist' : 'Delete playlist'}</button>
           </div>
           {pl.entries.length === 0 ? <div className="empty">This playlist is empty.</div> : (
             <ReorderList items={pl.entries} keyOf={(e) => String(e.position)} removeLabel="Remove from playlist"

@@ -12,7 +12,8 @@ export interface PlaylistEntry {
 }
 
 /** Where an imported playlist came from (phone app), so it can be marked and updated on request. */
-export interface PlaylistSource { service: 'spotify' | 'youtube' | 'soundcloud'; remoteId: string }
+/** Where a playlist came from: imported from a service, or 'shared' (a shared playlist: remoteId = its Drive folder). */
+export interface PlaylistSource { service: 'spotify' | 'youtube' | 'soundcloud' | 'shared'; remoteId: string }
 
 export interface PlaylistSummary {
   id: number;

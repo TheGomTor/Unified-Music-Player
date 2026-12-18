@@ -44,3 +44,4 @@ export * from './plainError';
 export * from './genreTag';
 export * from './genreLookup';
 export * from './updates';
+export * from './sharedPlaylist';

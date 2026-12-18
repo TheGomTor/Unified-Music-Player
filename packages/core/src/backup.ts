@@ -80,7 +80,7 @@ export function parseBackup(text: string): BackupFile {
     data: {
       playlists: arr<BackupPlaylist>(d.playlists).filter((p) => p && typeof p.name === 'string' && Array.isArray(p.entries)).map((p) => ({
         name: p.name, ...(str(p.createdAt) ? { createdAt: str(p.createdAt) } : {}),
-        ...(p.source && typeof p.source.remoteId === 'string' && (p.source.service === 'spotify' || p.source.service === 'youtube') ? { source: { service: p.source.service, remoteId: p.source.remoteId } } : {}),
+        ...(p.source && typeof p.source.remoteId === 'string' && (p.source.service === 'spotify' || p.source.service === 'youtube' || p.source.service === 'shared') ? { source: { service: p.source.service, remoteId: p.source.remoteId } } : {}),
         entries: p.entries.filter((e) => e && typeof e.trackId === 'string' && e.trackId.includes(':')).map((e) => ({ trackId: e.trackId, title: str(e.title), artist: str(e.artist) })),
       })),
       likes: { tracks: arr(likes.tracks), albums: arr(likes.albums) },

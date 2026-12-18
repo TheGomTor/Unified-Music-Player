@@ -404,6 +404,8 @@ export interface Backend {
   };
   /** Only on-device: music in picked Google Drive folders. */
   drive?: DriveSource;
+  /** Only on-device: playlists several people edit, kept in a Google Drive folder shared by link (sharedPlaylists.ts). */
+  shared?: SharedSource;
   /** Only on-device: OneDrive folders (OneDrivePlugin; the app's Microsoft registration is built in). */
   onedrive?: DriveSource;
   /** Only on-device: YouTube Music search (needs the user's YouTube Data API key). */
@@ -485,4 +487,17 @@ export interface StorageSource {
   clearCaches(): Promise<{ cleared: number }>;
   /** Drop stored copies nothing uses (at most weekly unless forced). */
   tidy(force?: boolean): Promise<TidyResult>;
+}
+
+export interface SharedSource {
+  readonly available: boolean;
+  info(playlistId: number): Promise<import('./sharedPlaylists').SharedPlaylistInfo | null>;
+  /** Makes the playlist shared (asks for Google sign-in); returns the link to send. */
+  share(playlistId: number, name: string): Promise<string>;
+  /** Joins a shared playlist from a pasted link; returns its playlist id here. */
+  join(link: string): Promise<number>;
+  signIn(): Promise<void>;
+  syncAll(): Promise<void>;
+  syncOne(folderId: string): Promise<void>;
+  subscribe(cb: () => void): () => void;
 }
