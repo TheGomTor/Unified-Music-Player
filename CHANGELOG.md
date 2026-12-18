@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.14 (build #320)
+- **Smart shuffle**: every Shuffle gives a new order, spread out so songs by the same artist or from the same album don't come right after each other, with recently played songs at the end and a start on a song you haven't just heard. Shuffle and Play in Library › Songs and Home's Shuffle now use all your songs, not just the first 200 (or 1,000) in A–Z order.
+
 ## 1.4.12 (build #318)
 - **Folders**: Google Drive and OneDrive folders now show in Library › Folders. Once a cloud has songs, Folders opens on "On this phone", "Google Drive" and "OneDrive", each with its folders inside, with Play and Shuffle at every level.
 
