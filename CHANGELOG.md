@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.06 (build #312)
+- Updates: Tunebridge now looks for a new version 20 s after every start-up, not just once a day, so builds released the same day show the update popup too. The switch in About Tunebridge is now called **Check at every start-up**. A version you cancelled still doesn't pop up again.
+
 ## 1.4.05 (build #311)
 - Radio stations load more reliably: Tunebridge also tries the station list's newer servers, learns its current server list, and tries the server that worked last first.
 
