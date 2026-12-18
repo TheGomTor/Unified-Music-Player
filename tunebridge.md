@@ -169,7 +169,7 @@ packages/
   holds user names, "Scrobble Spotify songs" (on by default) and the last error, kv `scrobble.queue.v1` the plays waiting (max 3,000).
   Sent in batches (Last.fm 50, ListenBrainz 100) on each play, at start-up, on `online` and every 10 min; a network/5xx error
   keeps them, a broken sign-in signs that service out, plays older than 14 days are dropped for Last.fm. YouTube titles are
-  cleaned like for lyrics. Guide `docs/guides/scrobbling-setup.md` (`#/guide/lastfm`). Clients call `fetch` unbound (window.fetch
+  cleaned like for lyrics. Guide `docs/guides/scrobbling-setup.md` (`#/guide/lastfm`; the Libre.fm card shows the same steps numbered, also while waiting for the allow). Clients call `fetch` unbound (window.fetch
   throws "Illegal invocation" as a method).
 - **Removing songs:** "Remove from library" (any source) hides a song by global id and deletes it from every playlist
   and the queue. Server: `removed_tracks` table (schema v2) with a title/artist/album snapshot; every repository read

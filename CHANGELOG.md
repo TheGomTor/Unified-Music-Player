@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.16 (build #322)
+- **Libre.fm sign-in, step by step**: the scrobbling guide and Settings › Scrobbling › Libre.fm now walk through it in numbered steps, including what to do when it says Tunebridge isn't allowed yet.
+
 ## 1.4.14 (build #320)
 - **Smart shuffle**: every Shuffle gives a new order, spread out so songs by the same artist or from the same album don't come right after each other, with recently played songs at the end and a start on a song you haven't just heard. Shuffle and Play in Library › Songs and Home's Shuffle now use all your songs, not just the first 200 (or 1,000) in A–Z order.
 
