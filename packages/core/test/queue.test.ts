@@ -239,3 +239,34 @@ describe('queue: shuffle', () => {
     expect(new Set(seen).size).toBe(12);
   });
 });
+
+describe('smart shuffle', () => {
+  const song = (i: number, artist: string, album = `${artist} LP`) => ({ id: `local:${i}`, providerId: 'local', sourceId: String(i), kind: 'local', title: `S${i}`, artist, album, durationSec: 1, hasArtwork: false } as Track);
+  const titles = (s: QueueState) => playOrder(s).map((i) => i.track.title);
+
+  it('gives a new order each time, spreads artists, and puts recently heard songs last', () => {
+    // 3 artists × 6 songs: pure chance would often put two of an artist together.
+    const tracks = Array.from({ length: 18 }, (_, i) => song(i, ['A', 'B', 'C'][i % 3]));
+    for (let seed = 1; seed <= 40; seed++) {
+    let s = queueReducer(createQueue(seed), { type: 'setShuffle', shuffle: true });
+    const seen = new Set<string>();
+    for (let k = 0; k < 8; k++) {
+      s = queueReducer(s, { type: 'set', tracks, shuffleStart: true, recent: ['local:0', 'local:1'] });
+      const order = playOrder(s).map((i) => i.track);
+      seen.add(order.map((t) => t.id).join());
+      for (let i = 1; i < order.length - 2; i++) expect(order[i].artist).not.toBe(order[i - 1].artist);
+      expect(order.slice(-2).map((t) => t.id).sort()).toEqual(['local:0', 'local:1']);
+      expect(s.position).toBe(0);
+    }
+    expect(seen.size).toBe(8);
+    expect(titles(s)).toHaveLength(18);
+    }
+  });
+
+  it('a tapped song still plays first', () => {
+    const tracks = Array.from({ length: 10 }, (_, i) => song(i, `X${i}`));
+    let s = queueReducer(createQueue(3), { type: 'setShuffle', shuffle: true });
+    s = queueReducer(s, { type: 'set', tracks, startIndex: 4 });
+    expect(titles(s)[0]).toBe('S4');
+  });
+});

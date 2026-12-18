@@ -244,6 +244,23 @@ describe('PlayerController', () => {
     expect(engine.preloadedTrackId).toBe(s.queue.items.find((i) => i.uid === nextUid)!.track.id);
   });
 
+  it('Shuffle starts a new order every time, on a song not heard lately', async () => {
+    const tracks = Array.from({ length: 30 }, (_, i) => tr(`L${i}`));
+    const firsts = new Set<string>();
+    const orders = new Set<string>();
+    for (let k = 0; k < 6; k++) {
+      player.shuffleTracks(tracks);
+      await flush();
+      const s = player.getSnapshot();
+      expect(s.queue.shuffle).toBe(true);
+      expect(s.queue.position).toBe(0);
+      firsts.add(s.current!.id);
+      orders.add(s.queue.order.map((u) => s.queue.items.find((i) => i.uid === u)!.track.id).join());
+    }
+    expect(orders.size).toBe(6);
+    expect(firsts.size).toBeGreaterThan(1);
+  });
+
   it('notifies subscribers and keeps snapshot identity stable between changes', () => {
     const cb = vi.fn();
     player.subscribe(cb);

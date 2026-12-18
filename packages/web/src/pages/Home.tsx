@@ -5,7 +5,7 @@ import { usePlayer, usePlayerState } from '../player/PlayerContext';
 import { AlbumCard, ArtistCard, PlaylistCard, Shelf, SmartCard, TrackCard } from '../components/Cards';
 import { Icon } from '../ui/icons';
 import { href } from '../ui/router';
-import { PageHead, plural, useLoad } from './shared';
+import { PageHead, allTracks, plural, useLoad } from './shared';
 import { Sheet } from '../ui/Sheet';
 import { useRemoveFromLibrary } from '../components/RemoveSongs';
 
@@ -36,10 +36,7 @@ export function Home() {
   const empty = stats !== null && stats.total === 0;
 
   const shuffleAll = async () => {
-    const page = await backend.tracks({ limit: 1000 });
-    if (!page.tracks.length) return;
-    player.setShuffle(true);
-    player.playTracks(page.tracks, Math.floor(Math.random() * page.tracks.length));
+    player.shuffleTracks(await allTracks({}));
   };
 
   const markCleared = () => {
