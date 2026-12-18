@@ -8,8 +8,6 @@ export const UPDATE_REPO = 'TheGomTor/Tunebridge-releases';
 /** Every update download must start with this; nothing else is ever downloaded or installed. */
 export const UPDATE_DOWNLOAD_PREFIX = `https://github.com/${UPDATE_REPO}/releases/download/`;
 export const UPDATE_RELEASES_URL = `https://api.github.com/repos/${UPDATE_REPO}/releases?per_page=10`;
-/** Automatic checks: at most this often. */
-export const UPDATE_CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
 export interface ReleaseAsset { name: string; browser_download_url: string; size?: number }
 export interface ReleaseInfo {
@@ -65,7 +63,3 @@ export function pickUpdate(releases: unknown, o: { edition: 1 | 2; currentBuild:
   return best;
 }
 
-/** Whether an automatic check is due (never checked, or the last check is a day old or from the future). */
-export function updateCheckDue(lastCheck: number | null, now: number): boolean {
-  return lastCheck === null || !Number.isFinite(lastCheck) || lastCheck > now || now - lastCheck >= UPDATE_CHECK_EVERY_MS;
-}

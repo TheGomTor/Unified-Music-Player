@@ -19,7 +19,7 @@ This repository holds only the finished apps. Each release is one build and has 
 
 ## Updates
 
-Tunebridge looks here once a day and tells you when a new version is out. Tap **Update**, allow **Install unknown apps**
+Tunebridge looks here each time it starts and tells you when a new version is out. Tap **Update**, allow **Install unknown apps**
 for Tunebridge the first time, then **Update** in Android's installer. Your music, playlists and settings stay.
 You can also check by hand in Settings › Backup & help › About Tunebridge › **Check for updates**.
 

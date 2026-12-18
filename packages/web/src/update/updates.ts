@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { pickUpdate, updateCheckDue, UPDATE_RELEASES_URL, type UpdateOffer } from '@ump/core';
+import { pickUpdate, UPDATE_RELEASES_URL, type UpdateOffer } from '@ump/core';
 import { nativeDiagnostics, nativeUpdates } from '../backend/native';
 import { YT_BACKGROUND } from '../backend/features';
 import { logInfo, logWarn } from '../log/errorLog';
@@ -97,15 +97,12 @@ export async function installUpdate(offer: UpdateOffer): Promise<void> {
   }
 }
 
-/** Shell: once a day (if switched on), 20 s after start-up, look for an update and open the popup (`UpdatePrompt`) for it,
+/** Shell: 20 s after every start-up (if switched on), look for an update and open the popup (`UpdatePrompt`) for it,
  * unless it's the version the user skipped (or older). Returns the offer to show and a way to close the popup. */
 export function useAutoUpdateCheck(): [UpdateOffer | null, () => void] {
   const [prompt, setPrompt] = useState<UpdateOffer | null>(null);
   useEffect(() => {
     if (!updatesSupported || !autoUpdateOn()) return;
-    let last: number | null = null;
-    try { const v = localStorage.getItem(CHECKED_KEY); last = v === null ? null : Number(v); } catch { /* ignore */ }
-    if (!updateCheckDue(last, Date.now())) return;
     const t = setTimeout(() => {
       void checkForUpdate().then((offer) => {
         if (offer && offer.build > skippedBuild()) setPrompt(offer);

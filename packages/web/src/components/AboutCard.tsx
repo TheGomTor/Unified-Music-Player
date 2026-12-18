@@ -67,7 +67,7 @@ function UpdatesSection() {
       </div>
       <label className="toggle">
         <input type="checkbox" checked={auto} onChange={(e) => { setAutoUpdate(e.target.checked); setAuto(e.target.checked); }} />
-        {' '}Check once a day by itself
+        {' '}Check at every start-up
       </label>
       {offer?.notes && st.kind === 'available' && <details className="small"><summary>What's new</summary><pre className="about-notes">{offer.notes}</pre></details>}
     </div>

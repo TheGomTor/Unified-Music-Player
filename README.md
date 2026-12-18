@@ -19,7 +19,7 @@ If Tunebridge is useful to you, you can support it on **[Ko-fi](https://ko-fi.co
 - **First install:** download the newest APK from the public releases repo (**TheGomTor/Tunebridge-releases** › Releases),
   or from this repo's **Actions › Android APK** (the `Tunebridge-apk` artifact, a zip with the APK). Open it on the phone
   and allow installing from your browser or file manager once.
-- **Updates:** Tunebridge checks for a newer version once a day (Settings › Backup & help › About Tunebridge, where you can
+- **Updates:** Tunebridge checks for a newer version each time it starts (Settings › Backup & help › About Tunebridge, where you can
   also **Check for updates**). Tap **Update**, allow "Install unknown apps" for Tunebridge the first time, then **Update** in
   Android's installer. Your library, playlists and settings stay. Only builds of `main` (merged changes) are offered, never
   test builds. One-time setup for the owner: [docs/release/updates.md](docs/release/updates.md).

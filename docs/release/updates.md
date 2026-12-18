@@ -36,8 +36,8 @@ Tunebridge-releases, with two APKs. Without the secret the build still works, wi
 
 ## On the phone
 
-- Settings › Backup & help › **About Tunebridge** › **Check for updates**. With **Check once a day by itself** on (the default),
-  Tunebridge also looks 20 s after start-up, at most once a day, and shows "Tunebridge X is available" with **Update**.
+- Settings › Backup & help › **About Tunebridge** › **Check for updates**. With **Check at every start-up** on (the default),
+  Tunebridge also looks 20 s after every start-up and shows "Tunebridge X is available" with **Update**.
 - The first time, Android asks to **Allow from this source** for Tunebridge (the "Install unknown apps" switch). Turn it on,
   go back, and tap Update again.
 - Android's installer then asks **Update**. Your music, playlists and settings stay.

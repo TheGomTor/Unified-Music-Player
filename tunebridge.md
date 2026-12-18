@@ -903,14 +903,14 @@ packages/
 - **About Tunebridge** (`components/AboutCard.tsx`, last card in Settings › Backup & help, closed by default): the app's version and
   build (`DiagnosticsPlugin.info().app`, "2.0.07 (build 164)", split by `splitAppVersion`; "Computer version" without the native
   side) and edition (Tunebridge 2 personal when `YT_BACKGROUND`, else standard 1.x). Its header line shows the version.
-- **In-app updates** (core `updates.ts`: `pickUpdate`, `UPDATE_REPO` = `TheGomTor/Tunebridge-releases`, `updateCheckDue`; `update/updates.ts`;
+- **In-app updates** (core `updates.ts`: `pickUpdate`, `UPDATE_REPO` = `TheGomTor/Tunebridge-releases`; `update/updates.ts`;
   `UpdatePlugin.java`; setup `docs/release/updates.md`): the code repo is private, so CI publishes every **main push** build (merges only,
   never test branches, pull requests or manual runs) as a release `build-<run>` with both editions' APKs and the newest CHANGELOG section in
   the public releases repo (secret `RELEASES_TOKEN`, a token that can only write there; missing = a warning, nothing published). The app
   reads `api.github.com/repos/<repo>/releases` without a token and offers the newest build above its own of its own edition (1.x → 1.x,
   Tunebridge 2 → 2.x); drafts, pre-releases and downloads not under `github.com/<repo>/releases/download/` are ignored. About Tunebridge ›
-  **Check for updates** / **Update to X** (progress, What's new) and **Check once a day by itself** (`ump.autoUpdate.v1`, on; last check
-  `ump.updateCheckedAt.v1`): 20 s after start-up, at most daily, a popup (`update/UpdatePrompt.tsx`, opened by `useAutoUpdateCheck` in
+  **Check for updates** / **Update to X** (progress, What's new) and **Check at every start-up** (`ump.autoUpdate.v1`, on; last check
+  `ump.updateCheckedAt.v1`): 20 s after every start-up (no daily limit since 1.4.06), a popup (`update/UpdatePrompt.tsx`, opened by `useAutoUpdateCheck` in
   App's Shell): the logo, "Update available", the version and size, What's new (the release notes through `ui/Markdown`), **Cancel**
   (skips that version: `ump.updateSkipped.v1`, only a newer build opens the popup again; About Tunebridge still offers it; Android
   back = Cancel) and **Update** (download progress in the popup, which closes when Android's installer opens). Install:
