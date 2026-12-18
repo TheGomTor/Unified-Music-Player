@@ -25,14 +25,24 @@ several.
 
 ## Part 2: Libre.fm (free)
 
-Libre.fm is a free, open-source site that works like Last.fm. There's nothing to copy.
+Libre.fm is a free, open-source site that works like Last.fm. There's nothing to copy: you allow Tunebridge on
+Libre.fm's own page.
 
-1. In a browser, go to **libre.fm** and create a free account (or log in).
-2. In Tunebridge, go to **Settings** › **Scrobbling** and tap **Sign in with Libre.fm**. A Libre.fm page opens.
-3. Allow Tunebridge on that page.
-4. Go back to Tunebridge. It finishes signing in by itself; if it doesn't, tap **I've allowed it**.
+1. **Make an account.** In your phone's browser, go to **libre.fm** and tap **Sign up** (or **Log in** if you already
+   have an account). If Libre.fm e-mails you a link to confirm the account, tap it first.
+2. **Stay logged in.** Make sure you're logged in on libre.fm in that browser, so the next page knows who you are.
+3. **Start signing in.** In Tunebridge, go to **Settings** › **Scrobbling** and, under **Libre.fm**, tap
+   **Sign in with Libre.fm**. A Libre.fm page opens in the browser.
+4. **Allow Tunebridge.** That page asks whether Tunebridge may use your account. Tap the button that allows it
+   (something like **Yes, allow access**). If it asks you to log in first, log in and make sure the "allow" page
+   comes up afterwards.
+5. **Come back to Tunebridge.** It finishes signing in by itself. If it doesn't, tap **I've allowed it**.
 
 **What you should see now:** "Signed in as" with your Libre.fm user name under **Libre.fm**.
+
+**If it says "Libre.fm says Tunebridge isn't allowed yet":** the allow step didn't happen, usually because Libre.fm asked
+you to log in and didn't show the "allow" page afterwards. Tap **Start again**, check you're logged in on libre.fm,
+then tap **Sign in with Libre.fm** again: this time you go straight to the "allow" page.
 
 ## Part 3: Last.fm (needs Last.fm Pro)
 

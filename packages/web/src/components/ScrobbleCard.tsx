@@ -129,6 +129,11 @@ export function ScrobbleCard() {
       ) : st.librefm.waiting ? (
         <>
           <p className="small">Allow Tunebridge on the Libre.fm page that opened, then come back here.</p>
+          <ol className="small steps-list">
+            <li>On the Libre.fm page, log in if it asks, then tap the button that allows Tunebridge (e.g. <strong>Yes, allow access</strong>).</li>
+            <li>Come back here and tap <strong>I've allowed it</strong>.</li>
+            <li>No "allow" page after logging in? Tap <strong>Start again</strong>, then <strong>Sign in with Libre.fm</strong> once more while logged in.</li>
+          </ol>
           <div className="actions-row">
             <button className="pill accent" onClick={finishLibre} disabled={busy === 'libre'}>{busy === 'libre' ? 'Checking…' : "I've allowed it"}</button>
             <button className="pill" onClick={() => { void sc.cancelLibrefm(); setMsg((m) => ({ ...m, libre: undefined })); }}>Start again</button>
@@ -136,11 +141,12 @@ export function ScrobbleCard() {
         </>
       ) : (
         <>
-          <p className="muted small">
-            A free, open-source site that works like Last.fm. Make a free account at{' '}
-            <a href="https://libre.fm/register.php" target="_blank" rel="noreferrer" data-external-browser>libre.fm ↗</a>, then sign in here.
-            Nothing to copy: you allow Tunebridge on Libre.fm's own page.
-          </p>
+          <p className="muted small">A free, open-source site that works like Last.fm. Nothing to copy: you allow Tunebridge on Libre.fm's own page.</p>
+          <ol className="small steps-list">
+            <li><a href="https://libre.fm/register.php" target="_blank" rel="noreferrer" data-external-browser>Open libre.fm ↗</a> and sign up (or log in). If Libre.fm e-mails you a confirmation link, tap it first.</li>
+            <li>Stay logged in there, then tap <strong>Sign in with Libre.fm</strong> below. A Libre.fm page opens.</li>
+            <li>Tap the button that allows Tunebridge, then come back here. It finishes by itself, or tap <strong>I've allowed it</strong>.</li>
+          </ol>
           <div className="actions-row"><button className="pill accent" onClick={startLibre} disabled={busy === 'libre'}>{busy === 'libre' ? 'Opening…' : 'Sign in with Libre.fm'}</button></div>
         </>
       )}
