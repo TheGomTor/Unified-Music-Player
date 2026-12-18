@@ -38,7 +38,52 @@ Do this in the same Google Cloud project as YouTube Part 4. It takes about 5 min
 > **What you should see now:** "Google Drive API" under **APIs & Services › Enabled APIs & services**, and
 > `.../auth/drive.readonly` in the scopes list. People can sign in a few minutes later.
 
+## Part 3: Shared playlists (optional)
+
+A **shared playlist** is one playlist that several Tunebridge users edit together: everyone can add, remove and reorder
+songs, and sees the others' changes when the app opens and every 2 minutes. It's kept in a folder in Google Drive.
+
+**Setting it up (the person who looks after Tunebridge, once):**
+
+1. Do Part 2, steps 1–2 and 5 if you haven't (the Google Drive API and the Android client).
+2. In **Google Auth Platform › Data access**, tap **Add or remove scopes**, tick the one ending in `/auth/drive`
+   (see, edit, create and delete all of your Google Drive files), tap **Update**, then **Save**. Shared playlists need it
+   because each person saves their changes into a folder someone else made.
+3. In **Audience**, add the Google account (Gmail address) of **everyone** you'll share playlists with under
+   **Test users** (up to 100).
+
+> **What you should see now:** `.../auth/drive` in the scopes list and everyone's address under **Test users**.
+
+**Sharing a playlist:**
+
+1. Open the playlist, tap **Edit**, then **Share with others**, then **Share**.
+2. Google asks which account to use and whether Tunebridge may see and edit your Drive files: tap **Continue** / **Allow**.
+   (If Google says the app hasn't been verified, tap **Continue**.)
+3. Tap **Send the link** and send it by WhatsApp, e-mail or anything else.
+
+**Joining one:**
+
+1. Copy the link you were sent.
+2. In Tunebridge open **Library › Playlists › Join a shared playlist**, paste the link and tap **Join**.
+3. Allow Google access the same way.
+
+> **What you should see now:** the playlist with a blue people mark, "Shared playlist" above its name, and under it who's
+> in it and when it last synced. **Invite** sends the link again; **Sync now** checks for changes straight away.
+
+Good to know:
+- Songs from YouTube, Spotify, SoundCloud, Audius and Mixcloud play for everyone (they're saved to each person's library).
+  Songs from your phone's own files play for others only if they have the same song (same title and artist); otherwise
+  they show greyed out.
+- The playlist lives in a folder called "<name> (Tunebridge shared playlist)" in the Google Drive of the person who shared it.
+  Anyone with the link can open and edit that folder, so only send it to people you want in it.
+- **Leave shared playlist** (Edit) removes it from your phone only; the others keep it, with the songs you added.
+
 ## If something goes wrong
+
+- **Shared playlist says "Sign in to Google to sync shared playlists":** tap **Sign in to Google** on the playlist page.
+  If Google's screen closes without signing in, your account isn't under **Test users** (Part 3, step 3).
+- **"Google Drive refused" when sharing or joining:** Part 3, step 2 (the `/auth/drive` scope) is missing, or the link
+  was turned off in Drive.
 
 - **"The Google Drive API isn't turned on in your Google Cloud project":** Part 2, step 2 is missing. Enable the API,
   wait a minute or two, then tap **Add a folder** again (or **Rescan all sources** in Settings › Sources if folders

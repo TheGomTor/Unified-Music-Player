@@ -3,7 +3,7 @@ import {
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack, isAudiusTrack, isMixcloudTrack,
 } from '@ump/core';
-import { phoneIdMapper, MISSING_PHONE_PREFIX, sameSongKey } from '@ump/core';
+import { phoneIdMapper, MISSING_PHONE_PREFIX, sameSongKey, duplicateKey, type Playlist } from '@ump/core';
 import { STORAGE_GROUP_LABEL, TIDY_EVERY_MS, isClearableCache, planTidy, storageGroupOf, storedSize, type StorageGroup } from '@ump/core';
 import type { StorageSource, StorageUse, TidyResult } from './types';
 import type { AddedFolder, AddedFoldersSource, Backend, PlexSettings, JellyfinSettings, JellyfinSettingsInput, BatchTagChange, BatchTagResult, EntrySnapshot, RefreshResult, RefreshStatus, SubsonicSettings, SubsonicSettingsInput, TrackPage, TracksQuery } from './types';
@@ -26,6 +26,7 @@ import { OneDriveService } from './onedrive';
 import { FunkwhaleService } from './funkwhale';
 import type { ImportWriter } from './playlistImport';
 import { DeviceArt, type ArtOptions } from './deviceArt';
+import { SharedPlaylists } from './sharedPlaylists';
 import { logError, logInfo, logWarn } from '../log/errorLog';
 
 /** One row from Android's MediaStore, as returned by the native MediaLibrary plugin. */
@@ -127,6 +128,8 @@ export interface DeviceDeps {
   /** OneDrive songs (OneDrivePlugin); without it there's no OneDrive source. */
   oneDriveNative?: OneDriveNative | null;
   funkwhaleNative?: FunkwhaleNative | null;
+  /** Tests: a fake Drive API for shared playlists (also turns them on without the native side). */
+  sharedBaseUrl?: string;
   /** Tests: open Funkwhale's sign-in page here instead of the browser. */
   funkwhaleOpenUrl?: (url: string) => void;
   /** Tests: a fake Graph API and token (also turn the OneDrive source on without the native side). */
@@ -291,6 +294,8 @@ export class DeviceBackend implements Backend {
   readonly spotify: SpotifyService;
   readonly youtubeAccount: YouTubeAccountService;
   readonly drive: GoogleDriveService | undefined;
+  /** Shared playlists through a Google Drive folder (Android app; Google Play services). */
+  readonly shared: SharedPlaylists | undefined;
   readonly onedrive: OneDriveService | undefined;
   readonly funkwhale: FunkwhaleService;
   readonly tidal: TidalService | undefined;
@@ -356,6 +361,23 @@ export class DeviceBackend implements Backend {
     this.drive = deps.driveNative || deps.driveBaseUrl ? new GoogleDriveService({
       kv: deps.kv, google: deps.googleNative ?? null, native: deps.driveNative ?? null, fetch: deps.fetch, baseUrl: deps.driveBaseUrl,
       onSignOut: async () => { await this.ready; this.dropCloud('gdrive'); await this.persistCatalog(); this.emit(); },
+    }) : undefined;
+    this.shared = deps.googleNative || deps.sharedBaseUrl ? new SharedPlaylists({
+      kv: deps.kv, google: deps.googleNative ?? null, fetch: deps.fetch, baseUrl: deps.sharedBaseUrl, now: deps.now,
+      log: (m) => logInfo('shared', m),
+      host: {
+        ready: () => this.ready,
+        rawEntries: (id) => this.playlistStore.rawEntries(id),
+        replaceAll: (id, entries, name) => this.playlistStore.replaceAll(id, entries, name),
+        createPlaylist: (name) => this.playlistStore.create(name).id,
+        markShared: (id, folderId) => { this.playlistStore.setSource(id, { service: 'shared', remoteId: folderId }); },
+        sharedPlaylists: () => this.playlistStore.withSource('shared'),
+        lookup: (id) => this.lookupTrack(id),
+        isRemoved: (id) => this.removed.has(id),
+        findSame: (song) => this.findSame(song),
+        saveSongs: (tracks) => this.saveTracks(tracks, false),
+        changed: async () => { await this.persistPlaylists(); this.emit(); },
+      },
     }) : undefined;
     this.onedrive = deps.oneDriveNative || deps.oneDriveBaseUrl ? new OneDriveService({
       kv: deps.kv, native: deps.oneDriveNative ?? null, fetch: deps.fetch, baseUrl: deps.oneDriveBaseUrl, testToken: deps.oneDriveToken,
@@ -875,14 +897,37 @@ export class DeviceBackend implements Backend {
     return radioFromLibrary(this.catalog.browseTracks(), seeds, exclude, count, (id) => this.statsStore.get(id), liked);
   }
   createPlaylist(name: string, trackIds: string[] = []) { return this.mutate(() => this.playlistStore.create(name, trackIds)); }
-  renamePlaylist(id: number, name: string) { return this.mutate(() => this.playlistStore.rename(id, name)); }
-  setPlaylistEntries(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.setEntries(id, trackIds)); }
+  renamePlaylist(id: number, name: string) { return this.edited(id, this.mutate(() => this.playlistStore.rename(id, name)), name); }
+  setPlaylistEntries(id: number, trackIds: string[]) { return this.edited(id, this.mutate(() => this.playlistStore.setEntries(id, trackIds))); }
   restorePlaylistEntries(id: number, entries: EntrySnapshot[]) {
     // Songs removed from the library since stay out.
-    return this.mutate(() => this.playlistStore.restoreEntries(id, entries.filter((e) => !this.removed.has(e.trackId))));
+    return this.edited(id, this.mutate(() => this.playlistStore.restoreEntries(id, entries.filter((e) => !this.removed.has(e.trackId)))));
   }
-  appendToPlaylist(id: number, trackIds: string[]) { return this.mutate(() => this.playlistStore.append(id, trackIds)); }
-  async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); }
+  appendToPlaylist(id: number, trackIds: string[]) { return this.edited(id, this.mutate(() => this.playlistStore.append(id, trackIds))); }
+  async deletePlaylist(id: number) { await this.mutate(() => this.playlistStore.delete(id)); await this.shared?.leave(id); }
+
+  /** A playlist edited by the user: a shared one turns the edit into this phone's changes (the list may come back merged). */
+  private async edited(id: number, done: Promise<Playlist>, rename?: string): Promise<Playlist> {
+    const out = await done;
+    if (!this.shared?.isShared(id)) return out;
+    await this.shared.localEdit(id, rename);
+    return this.playlistStore.get(id) ?? out;
+  }
+
+  private sameCache: { at: number; map: Map<string, string> } | null = null;
+  /** The same song in this library by title and artist (own files first), for songs from someone else's shared playlist. */
+  private findSame(song: { title: string; artist: string }): string | null {
+    const key = duplicateKey(song);
+    if (!key) return null;
+    const now = Date.now();
+    if (!this.sameCache || now - this.sameCache.at > 5000) {
+      const map = new Map<string, string>();
+      const tracks = this.catalog.browseTracks().sort((a, b) => Number(b.kind === 'local') - Number(a.kind === 'local'));
+      for (const t of tracks) { const k = duplicateKey(t); if (k && !map.has(k)) map.set(k, t.id); }
+      this.sameCache = { at: now, map };
+    }
+    return this.sameCache.map.get(key) ?? null;
+  }
 
   // ---------- liked songs/albums and saved YouTube songs ----------
 

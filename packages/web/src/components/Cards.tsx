@@ -69,13 +69,13 @@ export function playlistHue(name: string) {
  * one cover when there are fewer albums), else a coloured tile from the name.
  */
 /** "Spotify" / "YouTube" for a playlist imported from there. */
-export const SOURCE_NAME = { spotify: 'Spotify', youtube: 'YouTube', soundcloud: 'SoundCloud' } as const;
+export const SOURCE_NAME = { spotify: 'Spotify', youtube: 'YouTube', soundcloud: 'SoundCloud', shared: 'Shared' } as const;
 
 /** Small mark on an imported playlist's cover. */
 function SourceMark({ source, smart }: { source?: PlaylistSource; smart?: boolean }) {
   if (smart) return <span className="pl-source smart" title="Smart playlist: fills itself from rules"><Icon name="sparkle" size={14} /></span>;
   if (!source) return null;
-  return <span className={`pl-source ${source.service}`} title={`Imported from ${SOURCE_NAME[source.service]}`}><Icon name={source.service} size={14} /></span>;
+  return <span className={`pl-source ${source.service}`} title={source.service === 'shared' ? 'Shared playlist' : `Imported from ${SOURCE_NAME[source.service]}`}><Icon name={source.service} size={14} /></span>;
 }
 
 export function PlaylistTile({ name, size = 'fill', art, source, smart }: { name: string; size?: number | 'fill'; art?: PlaylistArt | null; source?: PlaylistSource; smart?: boolean }) {

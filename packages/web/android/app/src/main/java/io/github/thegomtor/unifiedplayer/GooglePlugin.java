@@ -31,8 +31,14 @@ import java.util.Collections;
 public class GooglePlugin extends Plugin {
     static final String YOUTUBE_READONLY = "https://www.googleapis.com/auth/youtube.readonly";
 
-    private AuthorizationRequest request(boolean drive) {
-        if (drive) return DriveAccess.request();
+    /** Full Drive access, asked for only by shared playlists (members write into a folder someone else made). */
+    private static final String DRIVE_FULL = "https://www.googleapis.com/auth/drive";
+
+    private AuthorizationRequest request(String scope) {
+        if ("drive".equals(scope)) return DriveAccess.request();
+        if ("driveFull".equals(scope)) {
+            return AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(new Scope(DRIVE_FULL))).build();
+        }
         return AuthorizationRequest.builder()
             .setRequestedScopes(Collections.singletonList(new Scope(YOUTUBE_READONLY)))
             .build();
@@ -52,10 +58,10 @@ public class GooglePlugin extends Plugin {
     @PluginMethod
     public void authorize(PluginCall call) {
         boolean interactive = call.getBoolean("interactive", false);
-        boolean drive = "drive".equals(call.getString("scope", "youtube"));
+        String scope = call.getString("scope", "youtube");
         Activity activity = getActivity();
         if (activity == null) { call.reject("The app isn't ready yet", "NOT_READY"); return; }
-        Identity.getAuthorizationClient(activity).authorize(request(drive))
+        Identity.getAuthorizationClient(activity).authorize(request(scope))
             .addOnSuccessListener(result -> {
                 if (result.hasResolution()) {
                     PendingIntent pi = result.getPendingIntent();
@@ -90,9 +96,11 @@ public class GooglePlugin extends Plugin {
 
     private void resolveWith(PluginCall call, AuthorizationResult r) {
         String token = r.getAccessToken();
-        boolean drive = "drive".equals(call.getString("scope", "youtube"));
+        String scope = call.getString("scope", "youtube");
+        boolean drive = "drive".equals(scope) || "driveFull".equals(scope);
         if (token == null) { call.reject("Google didn't give access to " + (drive ? "Google Drive" : "YouTube") + ". Try again and tap Allow.", "NO_ACCESS"); return; }
-        if (drive) DriveAccess.remember(token);
+        // Only the music folders' read-only token is handed to the native Drive streaming; shared playlists keep theirs in the page.
+        if ("drive".equals(scope)) DriveAccess.remember(token);
         call.resolve(new JSObject().put("token", token));
     }
 

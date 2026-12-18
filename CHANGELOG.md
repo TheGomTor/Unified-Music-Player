@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.08 (build #314)
+- **Shared playlists**: several Tunebridge users edit one playlist together. Playlist › Edit › **Share with others** puts it in a Google Drive folder and gives you a link to send; others join with Library › Playlists › **Join a shared playlist**. Everyone can add, remove, reorder and rename; changes sync when the app opens, every 2 minutes and with **Sync now**, and edits made at the same time never overwrite each other. Streaming songs play for everyone; your own files play for others who have the same song. Needs Google sign-in with full Drive access and every member on the Google Cloud project's test users (Google Drive guide, Part 3).
+
 ## 1.4.06 (build #312)
 - Updates: Tunebridge now looks for a new version 20 s after every start-up, not just once a day, so builds released the same day show the update popup too. The switch in About Tunebridge is now called **Check at every start-up**. A version you cancelled still doesn't pop up again.
 

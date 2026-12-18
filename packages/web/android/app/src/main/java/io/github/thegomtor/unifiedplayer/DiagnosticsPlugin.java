@@ -77,4 +77,21 @@ public class DiagnosticsPlugin extends Plugin {
             call.reject("Couldn't share the file: " + e.getMessage());
         }
     }
+
+    /** Shares a line of text (a shared playlist's invite link) through Android's share sheet. */
+    @PluginMethod
+    public void shareLink(PluginCall call) {
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, call.getString("text", ""))
+                .putExtra(Intent.EXTRA_SUBJECT, call.getString("title", "Tunebridge"));
+            Intent chooser = Intent.createChooser(send, call.getString("title", "Share"));
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(chooser);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Couldn't share the link: " + e.getMessage());
+        }
+    }
 }

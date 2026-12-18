@@ -47,6 +47,8 @@ TIDAL through its embed player signed in with a Nostr key). They're for the owne
 - **Albums, Artists, Songs, Genres, Years, Folders, Liked** and **Playlists**, with fast search. Songs with several artists
   ("feat.", ";") count under each one.
 - **Hide voice notes and recordings** (WhatsApp voice notes, call and meeting recordings; on by default), and switch off any folder.
+- **Shared playlists**: several Tunebridge users edit one playlist together (add, remove, reorder; changes sync every 2 minutes),
+  kept in a Google Drive folder shared by link. Streaming songs play for everyone; your own files play for others who have the same song.
 - **Find duplicates** across all sources and keep the best copy (your own file over streaming, lossless over MP3), moving likes,
   play counts and playlist places to it.
 - **Edit info** (title, artist, album, also for several songs at once) is written **into the music file**, with Reset to original.

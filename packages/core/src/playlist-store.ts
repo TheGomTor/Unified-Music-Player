@@ -176,6 +176,30 @@ export class PlaylistStore {
     return n;
   }
 
+  /** Every stored entry in order, also hidden ones (shared playlists compare these to find a change). */
+  rawEntries(id: number): { trackId: string; title: string | null; artist: string | null }[] | null {
+    const p = this.find(id);
+    return p ? p.entries.map((e) => ({ ...e })) : null;
+  }
+
+  /** Playlists with this kind of source (also hidden ones). */
+  withSource(service: PlaylistSource['service']): { id: number; name: string; remoteId: string }[] {
+    return this.data.playlists.filter((p) => p.source?.service === service).map((p) => ({ id: p.id, name: p.name, remoteId: p.source!.remoteId }));
+  }
+
+  /** Replaces the whole list as is, hidden entries included (a shared playlist brought up to date). */
+  replaceAll(id: number, entries: { trackId: string; title: string | null; artist: string | null }[], name?: string): boolean {
+    const p = this.find(id);
+    if (!p) return false;
+    const same = p.entries.length === entries.length && p.entries.every((e, i) => e.trackId === entries[i].trackId && e.title === entries[i].title && e.artist === entries[i].artist);
+    const clean = name ? this.name(name) : p.name;
+    if (same && clean === p.name) return false;
+    p.entries = entries.map((e) => ({ trackId: e.trackId, title: e.title, artist: e.artist }));
+    p.name = clean;
+    p.updatedAt = this.now();
+    return true;
+  }
+
   /** The playlist exists, even if hidden because its service is switched off. */
   /** Whether any playlist (also hidden entries) holds this song. */
   containsTrack(trackId: string): boolean { return this.data.playlists.some((p) => p.entries.some((e) => e.trackId === trackId)); }

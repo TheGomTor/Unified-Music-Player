@@ -564,6 +564,7 @@ button.see-all { background: none; border: 0; padding: 0; font: inherit; font-si
 .pl-source.spotify { background: #1db954; }
 .pl-source.youtube { background: #ff0033; }
 .pl-source.soundcloud { background: #ff5500; }
+.pl-source.shared { background: #2f80ed; }
 .sc-cover { display: grid; place-items: center; object-fit: cover; aspect-ratio: 1; border-radius: 8px; background: linear-gradient(135deg, #ff7a1a, #ff3300); color: #fff; }
 .sc-cover.round { border-radius: 999px; }
 .au-cover { background: linear-gradient(135deg, #cc0fe0, #7e1bcc); }
@@ -988,3 +989,7 @@ h3 .badge { margin-left: 6px; vertical-align: middle; height: 20px; font-size: 1
 .update-pop-actions .pill { min-width: 110px; justify-content: center; }
 .update-pop-note { margin: 0; text-align: right; }
 .update-pop .error-text { color: #f87171; margin: 0; }
+
+/* Shared playlists: who's in it and when it last synced, under the playlist's title. */
+.shared-panel { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.shared-panel .muted { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }

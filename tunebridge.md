@@ -217,6 +217,30 @@ packages/
   (`useSelection`, `SelectBar`), `AlbumCard` `selected`/`onToggle`, toasts with an action (`toast(msg, {label, run})`).
   Restores are written oldest first so likes from the same moment keep their order. Server `setEntries` keeps the
   snapshot of an entry that's unavailable but kept (same as core `PlaylistStore`).
+- **Shared playlists** (Android, both editions; core `sharedPlaylist.ts`: `mergeShared`, `diffShared`, `parseMemberFile`,
+  `sharedSongOf`/`trackOfSharedSong`, `sharedFolderIdFrom`, `SharedDriveClient`; `backend/sharedPlaylists.ts` `SharedPlaylists` =
+  `backend.shared`; `components/SharedPlaylist.tsx`): a playlist several Tunebridge users edit, kept in a Google Drive folder that anyone
+  with its link can edit ("<name> (Tunebridge shared playlist)" in the sharer's My Drive). Each phone writes only its own
+  `member-<member id>.json` (format `tunebridge-shared-playlist` v1: member {id, name} + its changes: `add` {uid, after, song},
+  `remove` {uid}, `name`), so nobody overwrites anyone; every phone merges all files in time order (ties: member id, then
+  their own order; removed places stay as markers so later adds find their spot; unknown spot = the end; latest name wins).
+  Local edits (append, reorder/remove via `setPlaylistEntries`, Undo restores, rename) go through `DeviceBackend.edited` →
+  `localEdit`, which diffs the stored list (`PlaylistStore.rawEntries`, hidden entries included) against the last merged view
+  (longest common run kept, the rest removes + adds: a move is a remove and an add), then re-merges and writes the result back
+  (`PlaylistStore.replaceAll`); saved to Drive 1.5 s later. Library removals and duplicate merges aren't edits of the shared
+  list. Songs: YouTube/Spotify/TIDAL/SoundCloud/Audius/Mixcloud (`PORTABLE_PROVIDERS`) are saved to each phone's library
+  (unless removed there); others match by `duplicateKey` (own files first), else show unavailable with the title/artist.
+  Sync: at start-up (`backend.shared.start()`), every 2 min while on screen (`SHARED_SYNC_MS`), on coming back, on opening
+  the playlist and **Sync now**; unchanged member files (same modifiedTime) aren't read again; a failed sync keeps the
+  changes (`pending`) and shows the reason. kv `shared.playlists.v1` (folder → playlist id, member, own changes, merged view,
+  the others' files). Playlists are marked `source: {service: 'shared', remoteId: <folder id>}` (blue people mark, "Shared
+  playlist"; kept in backups, and a restored one joins again by itself, `adopt`). UI: playlist Edit › **Share with others**
+  (explains, then `share`: folder + link-writer permission + own file) and **Leave shared playlist** (delete = leave; files stay
+  for the others); `SharedPanel` under the title (who's in it, last sync, **Invite** = Android share sheet via
+  `DiagnosticsPlugin.shareLink`, **Sync now** / **Sign in to Google**); Library › Playlists › **Join a shared playlist** (paste the
+  link; `sharedFolderIdFrom` takes Drive folder links or a bare id). Needs full Drive access (`GooglePlugin.authorize` scope
+  `driveFull` = `.../auth/drive`, asked only when sharing/joining; the music-folders feature keeps `drive.readonly`), the
+  Drive API, and every member as a test user of the owner's Google Cloud project (guide `drive-setup.md` Part 3).
 - **Play counts, skips and ratings** (`core/stats.ts`: `StatsStore`, `listenOutcome`, `compareStats`; all sources, by global id,
   kept when a song is removed): Last.fm's rule, a play after half the song or 4 minutes (songs over 30 s), a skip when the user
   moves on (next, previous, tapping a song) before that; an error, a stop or seeking to the end counts as nothing, and only steady
@@ -1137,6 +1161,9 @@ See `.env.example`. Summary:
   sizes, caches vs fixes, the tidy-up plan, unused covers and lookups dropped, weekly gating, progress at most every 5 s while hidden.
 - `core/test/plainError.test.ts`: status wordings, sign-in/outage/not-found/limit/network sentences and fixes, plain messages kept,
   song failures by source, a service's own reason kept.
+- `core/test/sharedPlaylist.test.ts`, `web/test/shared-playlists.test.ts` (shared playlists, two phones on a fake Drive): merging in
+  time order, markers for removed places, clocks out of step, edits as changes, broken files, links, share/join/edit at once/rename,
+  own files matched by title, restart, leave, offline edits kept.
 - `web/test/setup-assistant.test.ts`: the assistant shows only on a new install; existing data marks an existing user.
 - `web/test/device-backend.test.ts` (covers) + `web/test/pick-image.test.ts`: cover written and shown from the file, new address per
   change, kept across a restart, reset, refusal, other songs of the album unchanged; picture size.
