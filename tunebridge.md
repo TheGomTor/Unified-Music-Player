@@ -930,7 +930,9 @@ packages/
 Tunebridge 2 on Windows with Electron, owner only, unsigned. Plan and work list: `docs/plans/windows-desktop.md` (desktop shell +
 `DesktopBackend` replacing the Capacitor plugins and `/_ump_*` proxies, PC music files via the server's scanner and tag editor,
 streaming services one per chunk (Spotify needs Widevine via castLabs Electron), phone ↔ PC library sync (simple Drive-file merge
-or a proper change log, to be decided), Windows extras, CI installer + electron-updater). Branch `windows-desktop-plan`, not merged.
+or a proper change log, to be decided), Windows extras, CI installer + electron-updater). The plan also lists which MIT-licensed Soranix code can be reused (castLabs Electron +
+VMP signing for Spotify, Windows shell extras, local server, installer) and which can't (its hidden-session Spotify/YouTube, yt-dlp).
+Branch `windows-desktop-plan`, not merged.
 
 ## Planned: phase 7 (agreed order, one chunk at a time, each its own branch and APK)
 1. [done] Lyrics fixes: search and pick, add your own + share on LRCLIB, lyrics colours (see "Lyrics").

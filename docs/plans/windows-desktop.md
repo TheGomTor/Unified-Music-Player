@@ -31,7 +31,7 @@ the computer version's Node code (scanner, tag editor) where it fits.
 | Service | Work on Windows |
 |---|---|
 | YouTube | Mostly as is (web player). Sign in with Google needs a new **Desktop OAuth client** in the Google project. Background play is free on desktop. |
-| Spotify | In-app Web Playback SDK needs **Widevine**: castLabs' Electron build + their (free) signing service. Biggest risk. App Remote mode goes. Sign-in redirect `http://127.0.0.1:<port>/callback` added in the Spotify dashboard. |
+| Spotify | In-app Web Playback SDK needs **Widevine**: castLabs' Electron build (`electron` from `castlabs/electron-releases`, `components.whenReady()`) + castLabs VMP signing (free EVS account, secrets `EVS_ACCOUNT_NAME` / `EVS_PASSWD`); Soranix shows this works on Windows (see below). App Remote mode goes. Sign-in redirect `http://127.0.0.1:<port>/callback` added in the Spotify dashboard. |
 | SoundCloud | Port `SoundCloudAccess.java` (client ID, HLS list rewrite, segments) to Node; hls.js already in the page. |
 | TIDAL embed | Port the frame script (Nostr sign-in) to an Electron preload injected into embed.tidal.com frames. TIDAL SDK (previews) goes. |
 | Audius, Mixcloud | Small Node redirect proxy for Audius; Mixcloud's widget already works. |
@@ -62,5 +62,33 @@ Node Cast library), the in-app browser.
 ## Size and risks
 About 8–10 chunks. Shell + music files first (a working player on its own, with radio, podcasts, YouTube and Audius),
 then one streaming service per chunk, then sync, then extras and the installer.
-Risks: Spotify Widevine in Electron; new desktop sign-in clients for Google and Spotify; which kind of sync.
+Risks: Spotify Widevine in Electron (lower now: Soranix shows it works with castLabs signing); new desktop sign-in clients for Google and Spotify; which kind of sync.
 Testing: installers can be built and smoke-tested on GitHub's Windows runners; playback and sign-ins are tested on the owner's PC.
+
+## Reusing Soranix code
+Soranix (github.com, MIT licence, "Copyright (c) 2026 mixooo and Soranix contributors"; keep that notice with anything copied) is a
+Winamp-style Electron player. Its UI is one large plain-JS page, so no screens carry over; its Electron main-process code and build
+setup do.
+
+**Directly usable (small changes)**
+- castLabs Electron + Widevine (`package.json`, `components.whenReady()` in `main.js`): what in-app Spotify needs.
+- castLabs VMP signing (`build.js`, `.github/workflows/build-windows.yml`): without it Spotify won't play; template for our Windows CI job.
+- Windows extras in `main.js`: single-instance lock, app user model id, tray + close to tray, taskbar thumbnail buttons, global media
+  hotkeys, start with Windows (`setLoginItemSettings`).
+- Local server on `127.0.0.1:<port>` serving the page and files with Range (`main.js`, `local.js`); the fixed address doubles as the
+  Spotify / Google sign-in redirect.
+- GitHub-releases update check limited to the repo's own downloads (`main.js`); we may use `electron-updater` instead.
+- Installer templates: `installer/Soranix.wxs` + `build-msi.ps1` (MSI) or `electron-builder.yml`.
+
+**Optional extras**: MilkDrop visualizer (`vendor/butterchurn*`, MIT; could serve the phone app too), Winamp skins (`skin.js`),
+TuneIn radio (`tunein-main.js`, undocumented API).
+
+**Only if the owner decides**: Spotify EQ (`eq-frame.js`, Web Audio inside Spotify's SDK frame). Spotify's terms forbid changing its
+audio, and it must first be checked not to get around Spotify's protection.
+
+**Not usable (methods already ruled out)**: Spotify Free through the hidden open.spotify.com session and internal API (`spf.js`,
+`spw-preload.js`); YouTube Music through a hidden window posing as Chrome for Google sign-in (`ytm*.js`); yt-dlp downloads
+(`downloads.js`, `import-dl.js`); Pandora (`pandora-main.js`); SoundCloud via a hidden site session and song comments (`main.js`,
+`chat.js`; Tunebridge keeps its own SoundCloud code).
+
+**Already covered by Tunebridge**: radio-browser (`radio-main.js`), Plex, Navidrome/Subsonic, tag reading (`local-tags.js`).
