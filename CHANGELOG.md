@@ -5,6 +5,9 @@ out). The version is set by the build number: **1.0.N** = build N (up to #101), 
 **1.2.NN** = build − 106 (1.2.00 = build #106). Tunebridge 2 (personal edition) gets the same changes; it isn't
 listed here. Newest first. Features and notable fixes only.
 
+## 1.4.12 (build #318)
+- **Folders**: Google Drive and OneDrive folders now show in Library › Folders. Once a cloud has songs, Folders opens on "On this phone", "Google Drive" and "OneDrive", each with its folders inside, with Play and Shuffle at every level.
+
 ## 1.4.10 (build #316)
 - **Importing playlists**: a song that's hidden in Tunebridge (removed, deleted for good, or blocked on YouTube) no longer stops the whole playlist. It keeps its place, taken by a working copy when one is found (the same song in your library, else another YouTube upload), otherwise shown as unavailable. The message after importing says how many were swapped or unavailable.
 

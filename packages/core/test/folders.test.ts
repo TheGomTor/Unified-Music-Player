@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { browseFolder, isRecordingFolder, cleanExcluded, cleanFolder, folderOfFile, folderTracks, inFolders, listMusicFolders, CatalogStore, type FolderFile, type Track } from '../src/index';
+import { withSourceRoots, PHONE_ROOT, browseFolder, isRecordingFolder, cleanExcluded, cleanFolder, folderOfFile, folderTracks, inFolders, listMusicFolders, CatalogStore, type FolderFile, type Track } from '../src/index';
 
 let n = 0;
 const tr = (title: string, o: Partial<Track> = {}): Track => ({ id: `local:${++n}`, providerId: 'local', sourceId: String(n), kind: 'local', title, artist: 'A', album: 'X', durationSec: 1, hasArtwork: false, ...o });
@@ -68,5 +68,15 @@ describe('isRecordingFolder', () => {
       'Music/Voice Recorder', 'Documents/Zoom/2026-12-15', 'Download/Microsoft Teams', 'Meet Recordings', 'Voice Memos']) expect(isRecordingFolder(f), f).toBe(true);
     for (const f of ['Music', 'Music/Recording Artists', 'Download', 'WhatsApp/Media/WhatsApp Audio', 'Music/Live Recordings 1999', 'Music/Zoom Out', 'Telegram/Telegram Audio'])
       expect(isRecordingFolder(f), f).toBe(false);
+  });
+});
+
+describe('withSourceRoots', () => {
+  const t = (id: string) => ({ id } as never);
+  it('keeps phone folders at the top without cloud songs, else puts each source under its own folder', () => {
+    const phone = [{ track: t('local:1'), folder: 'Music/Rock' }];
+    expect(withSourceRoots(phone, [{ name: 'Google Drive', files: [] }])).toEqual(phone);
+    const both = withSourceRoots(phone, [{ name: 'Google Drive', files: [{ track: t('gdrive:a'), folder: 'Music' }] }, { name: 'OneDrive', files: [] }]);
+    expect(both.map((f) => f.folder)).toEqual([`${PHONE_ROOT}/Music/Rock`, 'Google Drive/Music']);
   });
 });

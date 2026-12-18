@@ -109,7 +109,10 @@ packages/
   `listMusicFolders`): local songs by folder, relative to the storage root (phone: MediaStore `RELATIVE_PATH`, kept as
   `CatalogEntry.path`; server: path under MUSIC_DIR), "/"-separated, case-insensitive. Library › **Folders** (`pages/Folders.tsx`)
   opens on the top level (a lone top folder is skipped into), `#/folder/<path>` shows sub-folders then "Songs here";
-  Play/Shuffle take the folder and everything inside it. **Settings › Music folders** (`MusicFoldersCard`) lists every
+  Play/Shuffle take the folder and everything inside it. **Cloud folders** (phone): once Google Drive or OneDrive has songs, the top
+  level lists "On this phone", "Google Drive" and "OneDrive" (core `withSourceRoots`, `PHONE_ROOT`; `CatalogStore.cloudFolderFiles`), each
+  with its folders as in the cloud (the picked folder's name first); without cloud songs it's the phone's folders as before. Cloud
+  folders have no switches in Music folders (which Drive folders join is picked in their Settings card). **Settings › Music folders** (`MusicFoldersCard`) lists every
   folder holding songs with a switch: off hides its songs (and those of folders inside it) from the library, search,
   albums/artists/genres/years, folders and radio; nothing is deleted. In playlists and Liked they show as unavailable,
   like songs from an offline server. Switching a folder on also clears switched-off folders around and inside it; the top

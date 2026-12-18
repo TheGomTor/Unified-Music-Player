@@ -1,5 +1,5 @@
 import {
-  CatalogStore, PlaylistStore, funkwhaleToRecord, funkwhaleStreamUrl, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, embyServerInfo, jellyfinSignIn, cleanJellyfinUrl, MEDIA_SERVER_LABEL, type MediaServerKind, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
+  CatalogStore, PlaylistStore, funkwhaleToRecord, funkwhaleStreamUrl, albumKey, findDuplicates, cleanMerges, combineStats, type DuplicateMerge, SubsonicClient, JellyfinClient, jellyfinServerInfo, embyServerInfo, jellyfinSignIn, cleanJellyfinUrl, MEDIA_SERVER_LABEL, type MediaServerKind, randomSalt, plexCreatePin, plexCheckPin, plexAccount, plexServers, plexPickConnection, PlexServerClient, plexToRecord, plexServerOf, plexStreamUrl, plexArtUrl, PLEX_TV, type PlexIdentity, type PlexConnection, type PlexServer, summarizeAlbums, summarizeArtists, summarizeGenres, summarizeYears, browseSongs, browseFolder, folderTracks, withSourceRoots, listMusicFolders, cleanExcluded, cleanFolder, inFolders, type GenreQuery, type SongSelection, type SourceFilter, browseTrackIds, type BrowseSelection, type AlbumQuery, type ArtistQuery, DEMO_CATALOG, demoCoverSvg, synthesizeWav,
   type CatalogInput, type PlaylistStoreData, type RemovedTrack, type ProviderInfo, type Track, type CatalogEntry,
   type Lyrics, type LyricsPick, cleanSongTags, canEditTagsOf, isAddedFolderSong, toPublicTrack, makeListenRecord, listeningStats, yearRecap, type ListenInfo, type StatsPeriod, type SongTags, LikesStore, StatsStore, SmartStore, smartSummary, radioFromLibrary, EMPTY_RESULT, mergeStats, smartToAdd, playlistsToAdd, parseM3U, matchM3U, writeM3U, m3uLocation, type BackupData, type BackupResult, type SmartPlaylist, type SmartPlaylistInput, type SmartDetail, type TrackStats, type ListenOutcome, type LikesState, type LikedTrack, type LikedAlbum, type PlaylistEntry, isYouTubeTrack, youtubeThumbnail, isSpotifyTrack, isTidalTrack, isSoundCloudTrack, isAudiusTrack, isMixcloudTrack,
 } from '@ump/core';
@@ -614,8 +614,15 @@ export class DeviceBackend implements Backend {
   async genres(q: GenreQuery = {}) { await this.ready; return summarizeGenres(this.catalog.browseTracks(), q); }
   async years(q: { source?: SourceFilter } = {}) { await this.ready; return summarizeYears(this.catalog.browseTracks(), q); }
   async browseSongs(sel: SongSelection) { await this.ready; return browseSongs(this.catalog.browseTracks(), sel); }
-  async folder(path: string) { await this.ready; return browseFolder(this.catalog.folderFiles(), path); }
-  async folderTracks(path: string) { await this.ready; return folderTracks(this.catalog.folderFiles(), path); }
+  /** Library › Folders: phone folders, plus Google Drive / OneDrive folders as their own top-level entries. */
+  private allFolderFiles() {
+    return withSourceRoots(this.catalog.folderFiles(), [
+      { name: 'Google Drive', files: this.catalog.cloudFolderFiles('gdrive') },
+      { name: 'OneDrive', files: this.catalog.cloudFolderFiles('onedrive') },
+    ]);
+  }
+  async folder(path: string) { await this.ready; return browseFolder(this.allFolderFiles(), path); }
+  async folderTracks(path: string) { await this.ready; return folderTracks(this.allFolderFiles(), path); }
   async musicFolders() { await this.ready; return { folders: listMusicFolders(this.catalog.folderFiles(true), this.excludedFolders), excluded: this.excludedFolders }; }
   async setFolderExcluded(path: string, excluded: boolean) {
     await this.ready;

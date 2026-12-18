@@ -112,6 +112,19 @@ export function browseFolder(files: readonly FolderFile[], folder = ''): FolderV
   };
 }
 
+/**
+ * Phone folders plus cloud folders (Google Drive, OneDrive) as one tree: once a cloud has songs, each source becomes a
+ * top-level folder ("On this phone", "Google Drive", …) with its own folders inside. Without cloud songs the phone's
+ * folders stay at the top, as before.
+ */
+export const PHONE_ROOT = 'On this phone';
+export function withSourceRoots(phone: readonly FolderFile[], clouds: readonly { name: string; files: readonly FolderFile[] }[]): FolderFile[] {
+  const used = clouds.filter((c) => c.files.length);
+  if (!used.length) return [...phone];
+  const under = (root: string, files: readonly FolderFile[]) => files.map((f) => ({ track: f.track, folder: cleanFolder(`${root}/${f.folder}`) }));
+  return [...under(PHONE_ROOT, phone), ...used.flatMap((c) => under(c.name, c.files))];
+}
+
 /** The songs of a folder and every folder inside it (Play / Shuffle a folder), in folder then album order. */
 export function folderTracks(files: readonly FolderFile[], folder: string): Track[] {
   const k = lower(cleanFolder(folder));
