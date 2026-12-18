@@ -235,6 +235,17 @@ export class CatalogStore {
     return out;
   }
 
+  /** Songs of a cloud provider (Google Drive, OneDrive) by the folder they're in there; only songs that show. */
+  cloudFolderFiles(providerId: string): FolderFile[] {
+    const out: FolderFile[] = [];
+    if (this.hiddenProviders.has(providerId)) return out;
+    for (const { entry: e } of this.byId.values()) {
+      if (e.providerId !== providerId || !e.path || this.hidden.has(e.id)) continue;
+      out.push({ track: this.pub(e), folder: folderOfFile(e.path) });
+    }
+    return out;
+  }
+
   /** Every stored song of one provider, also removed or switched-off ones. */
   providerEntries(providerId: string): CatalogEntry[] {
     const out: CatalogEntry[] = [];

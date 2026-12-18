@@ -805,6 +805,14 @@ describe('DeviceBackend + Google Drive', () => {
     expect(b.streamUrl(intro)).toBe('/_ump_drive_/song00000001');
     expect(b.artworkUrl(intro)).toBe('/_ump_drive_art_/song00000001');
     expect(native.kept).toEqual(['song00000001']);
+    // Library › Folders shows Drive as its own top-level folder, with the folders inside as in Drive.
+    const top = await b.folder('');
+    expect(top.folders.find((f) => f.name === 'Google Drive')?.trackCount).toBe(3);
+    expect(top.folders.map((f) => f.name)).toContain('On this phone');
+    const music = await b.folder('Google Drive/Music');
+    expect(music.folders.map((f) => [f.name, f.trackCount])).toEqual([['Blue Album', 2]]);
+    expect(music.tracks.map((t) => t.title)).toEqual(['Loose Track']);
+    expect((await b.folderTracks('Google Drive')).map((t) => t.sourceId).sort()).toEqual(['song00000001', 'song00000002', 'song00000003']);
     expect(reads.sort()).toEqual(['song00000001', 'song00000002', 'song00000003']);
 
     // A rescan reads only new or changed files.
