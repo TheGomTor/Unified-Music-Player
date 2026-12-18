@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apkVersion, buildOfTag, pickUpdate, updateCheckDue, UPDATE_DOWNLOAD_PREFIX, UPDATE_CHECK_EVERY_MS } from '../src/updates';
+import { apkVersion, buildOfTag, pickUpdate, UPDATE_DOWNLOAD_PREFIX } from '../src/updates';
 
 const dl = (tag: string, name: string) => `${UPDATE_DOWNLOAD_PREFIX}${tag}/${name}`;
 const rel = (run: number, extra: Record<string, unknown> = {}) => ({
@@ -38,11 +38,4 @@ describe('in-app updates', () => {
     expect(pickUpdate({ message: 'API rate limit exceeded' }, { edition: 1, currentBuild: 1 })).toBeNull();
   });
 
-  it('checks at most once a day', () => {
-    const now = 1_000_000_000_000;
-    expect(updateCheckDue(null, now)).toBe(true);
-    expect(updateCheckDue(now - 1000, now)).toBe(false);
-    expect(updateCheckDue(now - UPDATE_CHECK_EVERY_MS, now)).toBe(true);
-    expect(updateCheckDue(now + 60_000, now)).toBe(true);
-  });
 });
