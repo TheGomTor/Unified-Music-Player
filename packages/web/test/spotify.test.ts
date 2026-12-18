@@ -255,7 +255,7 @@ describe('SpotifyService: sign-in and library import', () => {
     const choices = await b.spotify.importChoices();
     expect(choices.map((c) => [c.id, c.name, c.imported])).toEqual([['liked', 'Liked Songs', false], ['p1', 'Road trip', false], ['mix', 'Daily Mix 1', false]]);
     // Only liked songs.
-    expect(await b.spotify.importSelected(['liked'])).toEqual({ playlists: 0, likes: 2, skipped: [] });
+    expect(await b.spotify.importSelected(['liked'])).toEqual({ playlists: 0, likes: 2, skipped: [], replaced: 0, unavailable: 0 });
     expect((await b.likes()).tracks.map((l) => l.trackId).sort()).toEqual(['spotify:1', 'spotify:2']);
     expect((await b.playlists()).playlists).toEqual([]);
     // Then the playlist: it lands in Playlists, marked as Spotify.
